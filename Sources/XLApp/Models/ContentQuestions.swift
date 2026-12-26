@@ -79,11 +79,8 @@ public enum ContentQuestions {
     private static func additions(
         _ consent: ContentConsent, _ fixes: [ContentFix], hasMacros: Bool
     ) -> [RepairAddition] {
-        let google = fixes.filter { $0.kind.mode == .adapt }
-        var additions =
-            google.isEmpty
-            ? []
-            : ContentWording.googleAdditions(google).compactMap(UIKey.init(rawValue:)).map(RepairAddition.google)
+        var additions = ContentWording.googleAdditions(fixes).compactMap(UIKey.init(rawValue:))
+            .map(RepairAddition.google)
         if consent.recalculates, consent.kind != .recalculate { additions.append(.recalculates) }
         let references = fixes.reduce(0) { $0 + $1.renamedReferences }
         if references > 0 { additions.append(.references(references)) }

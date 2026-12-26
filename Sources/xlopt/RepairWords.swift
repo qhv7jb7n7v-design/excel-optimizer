@@ -156,7 +156,7 @@ struct RepairWords {
     }
 
     private func additions(_ consent: ContentConsent, _ fixes: [ContentFix], _ hasMacros: Bool) -> [String] {
-        var lines = ContentWording.googleAdditions(fixes.filter { $0.kind.mode == .adapt }).map { text($0) }
+        var lines = ContentWording.googleAdditions(fixes).map { text($0) }
         if consent.recalculates, consent.kind != .recalculate { lines.append(text("ui.repair.q.also.recalculates")) }
         let references = fixes.reduce(0) { $0 + $1.renamedReferences }
         if references > 0 { lines.append(text("ui.repair.q.also.references", [.integer(Int64(references))])) }

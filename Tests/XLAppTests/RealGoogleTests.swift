@@ -114,7 +114,7 @@ extension RealRepairTests {
 
         /// The adaptation is a choice: the ordinary copy can be saved before it, and again after coming back.
         @Test(arguments: [ViewMode.simple, .advanced]) func theOrdinaryWayStays(mode: ViewMode) async throws {
-            let walk = try await RepairWalk("GSHEET-002/pos_frozen_values.xlsx", mode: mode)
+            let walk = try await RepairWalk("GSHEET-002/pos_frozen_values.xlsx", mode: mode, isLoose: true)
             let ordinary = try #require(walk.model)
             await ordinary.settle()
             walk.refresh()
@@ -124,7 +124,9 @@ extension RealRepairTests {
                     Issue.record("\(shown.screen)")
                     return
                 }
+                // there is something to make smaller: two ways, and that of the copy is the main one
                 #expect(found.opening == nil && found.problemAction?.action == .adapt)
+                #expect(shown.chrome.primary?.action == .save)
                 #expect(found.lines.last == SimpleLine(kind: .warning, text: words(.googleAdvOpens)))
             }
             #expect(walk.session?.copyTarget?.defaultName == "pos_frozen_values (optimized).xlsx")

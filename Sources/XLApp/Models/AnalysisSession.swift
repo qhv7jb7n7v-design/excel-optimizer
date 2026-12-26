@@ -343,7 +343,7 @@ public final class AnalysisSession {
             current = OptimizationModel(
                 service: makeOptimization(preflight, file), source: mark, analyzed: AnalyzedRanges(result.snapshot),
                 opening: opening, isOpeningChecked: OpeningWarning.isChecked(result.snapshot.modules))
-            if opening.isEmpty, findings.contains(where: { Self.adaptable.contains($0.code.rawValue) }),
+            if opening.isEmpty, findings.contains(where: { ProblemCatalog.isAdaptable($0.code.rawValue) }),
                 let repairing = makeRepair?(preflight, file)
             {
                 adaptation = makeRepairModel(repairing, of: result, preflight, isOptional: true, expected: .adapt)
@@ -384,12 +384,6 @@ public final class AnalysisSession {
         model.onRepairAgain = { [weak repair] in repair?.repairAgain() }
         corrected = model
     }
-
-    /// What Excel shows wrong in a workbook of Google Sheets that it opens.
-    static let adaptable: Set<String> = [
-        "GSHEET-001.frozenFormulas", "GSHEET-001.frozenErrors", "GSHEET-001.unknownFunctions",
-        "GSHEET-001.unknownSaved",
-    ]
 
     /// Only the formulas of Google Sheets keep Excel from opening it, as far as the findings tell: `ROUND(A1)` is
     /// among the causes of others too.

@@ -100,16 +100,44 @@ func correctedFiles() -> [URL] {
         excel: ExcelOpener(application: { nil }, launch: { _, _ in nil }), threshold: .zero,
         flow: SimpleFlow(reading: .zero), reveal: { _ in })
 
-    init(_ book: String, mode: ViewMode = .simple) async throws {
+    /// - Parameter isLoose: a sheet gets a long comment and is packed badly, so there is something to make smaller.
+    init(_ book: String, mode: ViewMode = .simple, isLoose: Bool = false) async throws {
         folder = try Workfolder()
         self.mode = mode
         file = try folder.copy(book)
+        if isLoose { try Self.loosen(file) }
         session = AnalysisSession(language: .en)
         session?.open([file])
         await session?.task?.value
         await repair?.task?.value
         await session?.adaptation?.task?.value
         refresh()
+    }
+
+    private static func loosen(_ file: URL) throws {
+        let parts = try Workfolder()
+        defer { parts.remove() }
+        let packed = parts.url.appending(path: "packed.xlsx")
+        let content = parts.url.appending(path: "parts")
+        for (tool, arguments) in [
+            ("unzip", ["-q", file.path, "-d", content.path]),
+            ("zip", ["-q", "-1", "-X", "-D", "-r", packed.path, "."]),
+        ] {
+            if tool == "zip" {
+                let sheet = content.appending(path: "xl/worksheets/sheet1.xml")
+                let comment = "<!--" + (1...20_000).map(String.init).joined(separator: " ") + "-->"
+                try (Data(contentsOf: sheet) + Data(comment.utf8)).write(to: sheet)
+            }
+            let process = Process()
+            process.executableURL = URL(filePath: "/usr/bin/" + tool)
+            process.arguments = arguments
+            process.currentDirectoryURL = tool == "zip" ? content : parts.url
+            try process.run()
+            process.waitUntilExit()
+            try #require(process.terminationStatus == 0)
+        }
+        try FileManager.default.removeItem(at: file)
+        try FileManager.default.moveItem(at: packed, to: file)
     }
 
     var repair: ContentModel? { session?.repair }

@@ -648,13 +648,14 @@ public struct ContentPresenter: Sendable {
 
     // MARK: The words other places take from here
 
-    /// "Adapt for Excel" on the ordinary step "Findings" of a workbook that opens as it is.
-    func offer(on found: SimpleFoundScreen) -> SimpleFoundScreen {
+    /// "Adapt for Excel" on the ordinary step "Findings" of a workbook that opens as it is; without a button when it is
+    /// the main one of the step.
+    func offer(on found: SimpleFoundScreen, isMain: Bool) -> SimpleFoundScreen {
         var found = found
         // "there is no reason to save a copy" is not true here
         if found.isCompact { found.lines = [] }
         found.lines.append(SimpleLine(kind: .warning, text: string(.googleAdvOpens)))
-        found.problemAction = button(.googleStart, .adapt)
+        if !isMain { found.problemAction = button(.googleStart, .adapt) }
         return found
     }
 

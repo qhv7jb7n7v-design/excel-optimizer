@@ -108,7 +108,7 @@ struct SimpleRootView: View {
             policy: policy, unavailable: unavailable, screen: screen, plan: plan, threshold: desk.threshold)
         var input = SimpleChromeInput(
             step: step, finding: finding, plan: plan, screen: screen, fileName: source.name,
-            notice: model?.notice, excelFailure: desk.excelFailure)
+            notice: model?.notice, excelFailure: desk.excelFailure, canAdapt: context.session.canAdapt)
 
         if step == .copy, let model,
             let state = presenter.copyState(
@@ -131,7 +131,10 @@ struct SimpleRootView: View {
         return (
             presenter.chrome(input),
             .found(
-                context.session.canAdapt ? ContentPresenter(language: language, mode: .adapt).offer(on: found) : found)
+                input.canAdapt
+                    ? ContentPresenter(language: language, mode: .adapt).offer(
+                        on: found, isMain: input.isOnlyAdaptation)
+                    : found)
         )
     }
 

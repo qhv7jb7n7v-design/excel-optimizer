@@ -131,6 +131,15 @@ public enum ProblemCatalog {
         return !causes.isEmpty && causes.allSatisfy { RepairFixer.mayFix($0, mainPart: format.mainPart) }
     }
 
+    /// What Excel shows wrong in a workbook of Google Sheets that it opens, and "Adapt for Excel" can answer for. Only
+    /// for the screens: a report does not speak of it.
+    public static func isAdaptable(_ code: String) -> Bool { adaptable.contains(code) }
+
+    private static let adaptable: Set<String> = [
+        "GSHEET-001.frozenFormulas", "GSHEET-001.frozenErrors", "GSHEET-001.unknownFunctions",
+        "GSHEET-001.unknownSaved",
+    ]
+
     /// For the JSON report: `topic` of a finding.
     public static let topics = FindingTopics { topic(of: $0)?.rawValue }
 

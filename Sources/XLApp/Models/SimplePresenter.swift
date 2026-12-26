@@ -28,6 +28,13 @@ struct SimpleChromeInput: Sendable {
     /// Excel did not open the copy.
     var excelFailure: ExcelOpener.Failure?
     var isExcelInstalled = true
+    /// The workbook is of Google Sheets, and "Adapt for Excel" may be pressed.
+    var canAdapt = false
+
+    /// Nothing else can be done with the workbook on this step.
+    var isOnlyAdaptation: Bool {
+        canAdapt && step == .found && finding != .loading && finding != .optimizable
+    }
 }
 
 struct SimplePresenter: Sendable {
@@ -615,7 +622,9 @@ struct SimplePresenter: Sendable {
         if input.step == .copy { return copyButtons(input, back: back, another: another) }
         switch input.finding {
         case .loading: return Buttons(back: back)
-        case .refused, .noPlan, .compact: return Buttons(primary: another)
+        case .refused, .noPlan, .compact:
+            return input.isOnlyAdaptation
+                ? Buttons(primary: button(.googleStart, .adapt), back: another) : Buttons(primary: another)
         case .optimizable: break
         }
         var row = Buttons(back: back)

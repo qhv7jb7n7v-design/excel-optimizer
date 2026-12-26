@@ -22,8 +22,10 @@ extension ContentWording {
         kind.mode == .adapt ? localizer.string("ui.google.kind.\(kind.rawValue)") : nil
     }
 
-    /// What a person has to know besides the text of the checkbox, as far as these fixes need it.
-    public static func googleAdditions(_ fixes: [ContentFix]) -> [String] {
+    /// What a person has to know besides the text of the checkbox, as far as the fixes of Google Sheets under it need it.
+    public static func googleAdditions(_ all: [ContentFix]) -> [String] {
+        let fixes = all.filter { $0.kind.mode == .adapt }
+        guard !fixes.isEmpty else { return [] }
         func has(_ kinds: FixKind...) -> Bool { fixes.contains { kinds.contains($0.kind) } }
         let formulas = fixes.compactMap { fix in fix.edits.contains(where: Self.isFormula) ? fix.after?.value : nil }
         // a word inside of a text says the same once too often, which does no harm
@@ -31,7 +33,8 @@ extension ContentWording {
             formulas.contains { text in names.contains { text.range(of: $0 + "(", options: .caseInsensitive) != nil } }
         }
         let conditions: [(name: String, isNeeded: Bool)] = [
-            ("names", has(.functionPrefix)),
+            // beside the fixes of a repair, the text of the checkbox says already what comes without them
+            ("names", has(.functionPrefix) && fixes.count == all.count),
             ("rest", has(.frozenResult)),
             ("frozen", has(.frozenFormula)),
             ("sort", calls("_xlws.SORT")),

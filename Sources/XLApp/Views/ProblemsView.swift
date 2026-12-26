@@ -47,6 +47,11 @@ struct RepairOffer: View {
     /// There is no way from a finding to the repair: it is done, or a cause stays and there is none.
     static func isClosed(_ state: RepairState) -> Bool { isOver(state) || isBlocked(state) }
 
+    /// Not over a write, a sheet or a panel of the ordinary copy.
+    static func isHeld(_ context: RepairContext) -> Bool {
+        context.ordinary.map { $0.isWriting || $0.isChoosing } == true
+    }
+
     static func isOver(_ state: RepairState) -> Bool {
         if case .repaired = state { true } else { false }
     }
@@ -59,7 +64,7 @@ struct RepairOffer: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Button(text(Self.title(context)), action: context.open)
                     .buttonStyle(.borderedProminent)
-                    .disabled(context.ordinary.map { $0.isWriting || $0.isChoosing } == true)
+                    .disabled(Self.isHeld(context))
             }
         }
     }
@@ -85,9 +90,7 @@ struct ProblemsView: View {
             VStack(alignment: .leading, spacing: 12) {
                 ReportSubheading(topic.title)
                 ForEach(topic.rows) { row in
-                    ProblemRow(
-                        problem: row, text: text,
-                        repair: repair.flatMap { RepairOffer.isClosed($0.model.state) ? nil : $0 })
+                    ProblemRow(problem: row, text: text, repair: road(row))
                 }
                 if topic.topic == .opening, let repair {
                     RepairOffer(context: repair, text: text, lead: .canFix)
@@ -108,6 +111,14 @@ struct ProblemsView: View {
         }
     }
 
+    /// From a finding to the step that corrects it. One list corrects both, so a finding of Google may lead to a repair.
+    func road(_ row: ReportProblemRow) -> RepairContext? {
+        if row.isRepairable, let repair, !RepairOffer.isClosed(repair.model.state) { return repair }
+        guard ProblemCatalog.isAdaptable(row.finding.code) else { return nil }
+        if let adaptation, adaptation.model.isOffered { return adaptation }
+        return repair.flatMap { RepairOffer.isClosed($0.model.state) ? nil : $0 }
+    }
+
     private var title: String {
         let count = notes.reduce(0) { $0 + $1.rows.count }
         return text.localizer.string(UIKey.findingsNotes.rawValue, [.integer(Int64(count))])
@@ -117,7 +128,7 @@ struct ProblemsView: View {
 struct ProblemRow: View {
     let problem: ReportProblemRow
     let text: ReportText
-    /// Opens the step of the repair.
+    /// Opens the step that corrects it; nil: there is none.
     var repair: RepairContext?
 
     private var finding: ReportFindingRow { problem.finding }
@@ -136,8 +147,9 @@ struct ProblemRow: View {
                 if let why = problem.why { labelled(why) }
                 if let advice = problem.advice { labelled(advice) }
                 if let fix = problem.fix { line(fix) }
-                if problem.isRepairable, let repair {
+                if let repair {
                     Button(text(RepairOffer.title(repair)), action: repair.open).buttonStyle(.link)
+                        .disabled(RepairOffer.isHeld(repair))
                 }
                 DisclosureGroup(text(.details)) {
                     FindingDetails(finding: finding, text: text)

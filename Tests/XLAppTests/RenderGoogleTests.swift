@@ -109,7 +109,10 @@ extension RealRepairTests {
                     == [.record, .fontSize, .googleDifference, .formulaRewritten, .formulaToValue, .errorValue])
             // the invisible changes of both are one checkbox: what the repair says, and what is true of the formulas
             #expect(choice.rows[0].text.hasPrefix(words(.repairQRecordText)))
-            #expect(choice.rows[0].text.contains(words(.googleQAlsoNames)))
+            // what comes without them is said once
+            #expect(!choice.rows[0].text.contains(words(.googleQAlsoNames)))
+            #expect(choice.rows[0].text.contains(words(.googleQAlsoRest)))
+            #expect(choice.rows[2].text.contains(words(.googleQAlsoNames)))
             #expect(choice.rows[0].list.rows.count == 4 && choice.rows[1].text.hasPrefix(words(.repairQFontSizeText)))
             #expect(choice.rows[2].text.hasPrefix(words(.googleQDifferenceText)))
             #expect(choice.about != nil && choice.notes?.groups.map(\.places.count) == [5, 1, 1, 1])
@@ -131,6 +134,7 @@ extension RealRepairTests {
         }
 
         @Test func theRoadOfRealBooks() async throws {
+            let words = { (key: UIKey) in Localizer(language: .en).t(key) }
             func draw(_ walk: RepairWalk, _ name: String, expanded: Bool = false) throws {
                 for language in ReportLanguage.allCases {
                     for size in simpleSizes {
@@ -147,11 +151,15 @@ extension RealRepairTests {
             await shown.model?.settle()
             shown.refresh()
             try draw(shown, "found")
-            guard case .found(let found) = try shown.root().shown.screen else {
+            let first = try shown.root().shown
+            guard case .found(let found) = first.screen else {
                 Issue.record("no findings")
                 return
             }
-            #expect(found.lines.map(\.kind) == [.warning] && found.problemAction?.action == .adapt)
+            // nothing to make smaller: the adaptation is what this step is for
+            #expect(found.lines.map(\.kind) == [.warning] && found.problemAction == nil)
+            #expect(first.chrome.primary == SimpleButton(title: words(.googleStart), action: .adapt))
+            #expect(first.chrome.back == SimpleButton(title: words(.simpleAnother), action: .anotherBook))
             if shown.repair == nil { try shown.adapt() }
             shown.tickAll()
             try draw(shown, "chosen", expanded: true)
@@ -160,6 +168,12 @@ extension RealRepairTests {
             _ = try await shown.save()
             try draw(shown, "saved", expanded: true)
             await shown.finish()
+
+            let smaller = try await RepairWalk("GSHEET-002/pos_frozen_values.xlsx", isLoose: true)
+            await smaller.model?.settle()
+            smaller.refresh()
+            try draw(smaller, "found-smaller")
+            await smaller.finish()
 
             let blocked = try await RepairWalk("GSHEET-002/neg_sort_computed.xlsx")
             try draw(blocked, "cannot")
@@ -182,7 +196,12 @@ extension RealRepairTests {
             #expect(RepairOffer.title(context) == .googleStart)
             for language in ReportLanguage.allCases {
                 let screen = ReportPresenter(language: language).screen(result)
-                #expect(screen.problems.contains { $0.topic == .compatibility })
+                let topic = try #require(screen.problems.first { $0.topic == .compatibility })
+                // a button by every finding it answers for, and none by "The workbook was downloaded from Google Sheets"
+                let view = ProblemsView(
+                    topics: [topic], notes: [], text: ReportText(language: language), adaptation: context)
+                #expect(topic.rows.map { view.road($0) != nil } == topic.rows.map { $0.finding.severity != .info })
+                #expect(topic.rows.contains { view.road($0) != nil } && topic.rows.allSatisfy { !$0.isRepairable })
                 let section = ReportSectionContent(
                     screen: screen, section: .findings, text: ReportText(language: language), adaptation: context)
                 try drawSimpleEverywhere(ScrollView { section }, "google-report-\(language.rawValue)")
