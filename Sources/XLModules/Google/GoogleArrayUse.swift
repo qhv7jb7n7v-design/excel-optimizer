@@ -136,11 +136,11 @@ struct GoogleArrayUse {
             }) || outline.braces.contains(where: { !$0.isConstant })
         else { return .ordinary }
         var use = GoogleArrayUse(outline)
-        let whole = use.kind(of: 0..<outline.tokens.count, Place(isWhole: isGroup))
+        let outcome = use.kind(of: 0..<outline.tokens.count, Place(isWhole: isGroup))
         if use.isMissed { return .lost }
         guard !isGroup, use.isReduced else { return .ordinary }
         if use.hasArea { return .unclear }
-        let isWide = whole.rawValue >= Kind.array.rawValue
+        let isWide = outcome.rawValue >= Kind.array.rawValue
         return use.isLost ? .array(isWide: isWide) : .precaution(isWide: isWide)
     }
 
