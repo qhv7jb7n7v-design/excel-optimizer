@@ -1955,6 +1955,23 @@
   "removed": [],
   "warnings": []
  },
+ "neg_heading_no_cells.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [
+   {
+    "at": "Data",
+    "cause": "K2",
+    "part": "xl/worksheets/sheet1.xml",
+    "why": "noCells"
+   }
+  ],
+  "note": "there is no list of rows to write a heading into",
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
  "neg_heading_same_number.xlsx": {
   "changed": {},
   "copy": false,

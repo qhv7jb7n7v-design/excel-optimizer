@@ -644,3 +644,29 @@ func strangePlaceIsLeft(_ rows: String) async throws {
     #expect(left(repaired) == ["A-09.damagedPart unreadable"])
     #expect(try await left(repair(book("One", more: [drawing]))).isEmpty)
 }
+
+@Test("A heading with a blank text of the list is another heading", arguments: ["", " "])
+func blankHeadingIsShown(_ text: String) async throws {
+    let strings = PackagePart("xl/sharedStrings.xml", "<sst xmlns=\"\(main)\"><si><t>\(text)</t></si></sst>")
+    let table = PackagePart(
+        "xl/tables/table1.xml",
+        "<table xmlns=\"\(main)\" id=\"1\" name=\"T\" displayName=\"T\" ref=\"A1:A2\">"
+            + "<tableColumns count=\"1\"><tableColumn id=\"1\" name=\"Qty\"/></tableColumns></table>")
+    let rels = PackagePart(
+        "xl/worksheets/_rels/sheet1.xml.rels",
+        "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
+            + "<Relationship Id=\"r1\" Type=\"\(office)/table\" Target=\"../tables/table1.xml\"/></Relationships>")
+    var parts = book(
+        "One", rows: "<row r=\"1\"><c r=\"A1\" t=\"s\"><v>0</v></c></row>",
+        after: "<tableParts count=\"1\"><tablePart xmlns:r=\"\(office)\" r:id=\"r1\"/></tableParts>",
+        more: [strings, table, rels],
+        links: "<Relationship Id=\"r9\" Type=\"\(office)/sharedStrings\" Target=\"sharedStrings.xml\"/>")
+    #expect(try await left(repair(parts)) == ["A-09.emptyHeading ambiguous"])
+    let sheet =
+        "<Override PartName=\"/xl/worksheets/sheet1.xml\" ContentType=\"application/"
+        + "vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>"
+    let types = String(decoding: parts[0].data, as: UTF8.self)
+    parts[0] = PackagePart("[Content_Types].xml", types.replacing("</Types>", with: sheet + "</Types>"))
+    let fix = try #require(try await repair(parts).proposal.fixes.first)
+    #expect(fix.kind == .otherHeading && fix.before?.value == text && fix.after?.value == "Qty")
+}

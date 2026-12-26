@@ -134,7 +134,8 @@ private let codes: [String: String] = [
     "29": "A-09.validationLostSheet", "31": "A-01.noContentType",
     "32": "A-01.brokenRelationship", "33": "A-02.sheetPartMissing", "34": "A-02.duplicateSheetName",
     "35": "A-09.cellOrder", "37": "A-08.lostLinks",
-    "K1": "A-09.lostString", "K4": "A-09.lostFormatPart", "K5": "A-09.lostCellFormat", "K8": "A-09.calcChain",
+    "K1": "A-09.lostString", "K2": "A-09.emptyHeading", "K4": "A-09.lostFormatPart", "K5": "A-09.lostCellFormat",
+    "K8": "A-09.calcChain",
     "K9": "A-09.tableName",
     "K10": "A-09.sharedFormula", "args": "A-09.missingArgument",
 ]

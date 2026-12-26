@@ -837,6 +837,9 @@ def candidates():
          loose=[S1], note="the heading with a formula stays as it is and does not stop the repair (waits for 116-a)")
     book("pos_heading_lost_string.xlsx", F.book(data={"B1": '<c r="B1" t="s"><v>99</v></c>'}, tables=table), E("K2", "noticeable", S1, "Data!B1", "", "Qty"),
          change={S1: [('<c r="B1" t="s"><v>99</v></c>', inline("B1", "Qty"))]}, loose=[S1], note="K1 and K2 in one cell are one edit")
+    whole = F.book(tables=table)
+    book("neg_heading_no_cells.xlsx", {**whole, S1: re.sub(r"<sheetData>.*</sheetData>", "", whole[S1], flags=re.S)},
+         left=[L("K2", S1, "Data", "noCells")], note="there is no list of rows to write a heading into")
     book("neg_heading_same_number.xlsx", F.book(data={"B1": '<c r="B1"><v>2026</v></c>'}, tables=F.table(["Name", "2026", "Code", "State"])),
          note="no cause until an experiment in Excel says otherwise (waits for 116-d)")
     cols, defaults = '<cols><col min="1" max="1" width="20" customWidth="1"/></cols>', '<sheetFormatPr defaultRowHeight="15"/>'

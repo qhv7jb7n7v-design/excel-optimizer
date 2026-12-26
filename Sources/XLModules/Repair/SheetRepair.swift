@@ -247,12 +247,13 @@ extension RepairRun {
                 found.leave(.opening(rule), .ambiguous, [place])
                 continue
             }
+            // a cell that shows a blank text does hold one
+            let isBlank = cell.hasLostString || text.isEmpty && !cell.hasValue
             found.add(
                 RepairDraft(
-                    // a cell that shows a blank text does hold one
-                    kind: isEmpty && (cell.hasLostString || !cell.hasValue) ? .emptyHeading : .otherHeading,
+                    kind: isBlank ? .emptyHeading : .otherHeading,
                     place: place,
-                    before: text.isEmpty && !cell.hasValue ? nil : .content(text), after: .content(heading.name),
+                    before: isBlank ? nil : .content(text), after: .content(heading.name),
                     loss: .noticeable,
                     edits: [
                         ContentEdit(
