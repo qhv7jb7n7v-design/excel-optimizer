@@ -2625,6 +2625,22 @@
         }
       }
     },
+    "ui.repair.was.emptyLinkID": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a link inside the file has no number of its own"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "у внутренней ссылки файла нет своего номера"
+          }
+        }
+      }
+    },
     "ui.repair.was.emptyList": {
       "localizations": {
         "en": {
@@ -3069,6 +3085,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "в фильтре отмечены «Пустые»"
+          }
+        }
+      }
+    },
+    "ui.repair.will.emptyLinkID": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the link has a number of its own and leads to the same place"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "у ссылки свой номер, ведёт она туда же"
           }
         }
       }
