@@ -84,6 +84,9 @@ private struct Case {
         return report.failures.map(\.reason)
     }
 
+    /// A text in a formula of the first sheet says the old name of a sheet, and the person knows.
+    private static let told = ContentMention(kind: .formulaText, part: PartName(zipEntryName: sheet), count: 1)
+
     static func fix(
         _ kind: FixKind, _ loss: ContentLoss, recalculates: Bool = false, before: String? = nil, after: String? = nil,
         ordinal: Int = 1, _ edits: ContentEdit...
@@ -93,7 +96,7 @@ private struct Case {
             before: before.map { SensitiveText(value: $0, sensitivity: .content) },
             after: after.map { SensitiveText(value: $0, sensitivity: .content) }, loss: loss,
             recalculates: recalculates,
-            edits: edits)
+            mentions: kind == .longSheetName ? [told] : [], edits: edits)
     }
 
     static func node(_ part: String, _ path: [NodeStep], _ operation: ContentOperation) -> ContentEdit {
@@ -316,6 +319,16 @@ private struct Case {
         }
         #expect(try await result("NaN", more: [asks]) == [])
         #expect(try await result("7", type: " t=\"s\"", more: [asks]) == [])
+        // the values of an array are of all its cells
+        let array = try await cell(
+            "<c r=\"A1\" t=\"s\"><f t=\"array\" ref=\"A1:B1\">1/0</f><v>7</v></c>",
+            "<c r=\"A1\"><f t=\"array\" ref=\"A1:B1\">1/0</f></c>",
+            [
+                Case.fix(
+                    .missingStringFormula, .none, recalculates: true, try Case.cell(1, .value, .remove),
+                    try Case.cell(1, .type, .remove))
+            ], more: [asks])
+        #expect(array == [.heavierLoss])
         #expect(try await result("#NAME?", type: " t=\"e\"", more: [asks]) == [])
         // a good value
         #expect(try await result("5", more: [asks]) == [.heavierLoss])
@@ -587,6 +600,53 @@ private struct Case {
                 [Case.fix(.missingRuleFormat, .alreadyLost, edit)], [(Case.sheet, " dxfId=\"1\"", "")])
             #expect(result == reasons)
         }
+    }
+
+    @Test func pivotTypes() async throws {
+        let part = "xl/pivotCache/pivotCacheDefinition1.xml"
+        let space = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+        func result(
+            _ old: String, _ values: String, _ new: [String: String?], _ written: String
+        ) async throws -> [ContentL2Failure.Reason] {
+            func field(_ attributes: String) -> String { "<sharedItems \(attributes)>\(values)</sharedItems>" }
+            let parts = Case.parts(more: [
+                PackagePart(
+                    part,
+                    "<pivotCacheDefinition xmlns=\"\(space)\"><cacheFields><cacheField name=\"a\">\(field(old))</cacheField></cacheFields></pivotCacheDefinition>"
+                )
+            ])
+            let path = [NodeStep("cacheFields", 0), NodeStep("cacheField", 0), NodeStep("sharedItems", 0)]
+            let fix = ContentFix(
+                id: FixID(.pivotTypes, 1), place: .workbook, loss: .none,
+                edits: new.map { Case.node(part, path, .setAttribute(XMLName(nil, $0.key), $0.value)) })
+            return try await Case.check(parts, [fix], [(part, old, written)])
+        }
+        let numbers: [String: String?] = [
+            "containsNumber": nil, "containsInteger": nil, "minValue": nil, "maxValue": nil,
+        ]
+        let words = " containsNumber=\"1\" containsInteger=\"1\" minValue=\"1\" maxValue=\"2\""
+        let dates = "containsDate=\"1\" containsMixedTypes=\"1\""
+        let list = "<d v=\"2026-01-01T00:00:00\"/><n v=\"1\"/>"
+        #expect(try await result(dates + words, list, numbers, dates) == [])
+        #expect(try await result(dates + words, "", numbers, dates) == [])
+        // other values among the dates, and the field does not say so
+        let unmixed = "containsDate=\"1\""
+        #expect(try await result(unmixed + words, list, numbers, unmixed) == [.heavierLoss])
+        #expect(try await result(unmixed + words, "<d v=\"2026-01-01T00:00:00\"/><m/>", numbers, unmixed) == [])
+        // no dates in the list, one word left, one more changed
+        #expect(try await result(dates + words, "<n v=\"1\"/>", numbers, dates) == [.heavierLoss])
+        var some = numbers
+        some["maxValue"] = .none
+        #expect(try await result(dates + words, list, some, dates + " maxValue=\"2\"") == [.heavierLoss])
+        var more = numbers
+        more["containsBlank"] = "1"
+        #expect(try await result(dates + words, list, more, dates + " containsBlank=\"1\"") == [.heavierLoss])
+        // numbers alone keep their words
+        #expect(
+            try await result(
+                "containsSemiMixedTypes=\"0\"" + words, "<n v=\"1\"/>", numbers, "containsSemiMixedTypes=\"0\"") == [
+                    .heavierLoss
+                ])
     }
 
     @Test func validations() async throws {

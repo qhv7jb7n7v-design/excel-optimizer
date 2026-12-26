@@ -104,7 +104,9 @@ final class ContentRules {
                 return Self.unproven(fix, .formula)
             }
             let isUseless = isLost || Self.isNotNumber(old) || old.type == "e" && old.value == "#NAME?"
-            if new.value == nil, new.inline == nil, old.inline == nil, isUseless { return .loses(.none) }
+            // the values of an array are of all its cells, not of the first one alone
+            let isShared = isLost && ["array", "dataTable"].contains(before.attributes["t"])
+            if new.value == nil, new.inline == nil, old.inline == nil, isUseless, !isShared { return .loses(.none) }
             return Self.unproven(fix, .data)
         }
         if old.formula != nil { return Self.unproven(fix, isSameText(old.value, new.value) ? .formula : .data) }
@@ -745,7 +747,22 @@ final class ContentRules {
         return lists.values.allSatisfy { Self.areTypesRight($0.element, $0.attributes) }
     }
 
+    /// Dates that are also called numbers: Excel does not open such a field, with a list or without. Only the words about
+    /// numbers go; the values are the same, and if there are others among the dates, the field has to say so.
+    private static func areOnlyDates(_ list: ObservedElement, _ attributes: [String: String]) -> Bool {
+        let aboutNumbers: Set = ["containsNumber", "containsInteger", "minValue", "maxValue"]
+        let old = Dictionary(
+            list.attributes.map { ($0.name.local, $0.value) }, uniquingKeysWith: { first, _ in first })
+        let kinds = Set(list.children.map(\.name)).subtracting(["m"])
+        guard ContentBook.isTrue(old["containsDate"]), ContentBook.isTrue(old["containsNumber"]),
+            old["minValue"] != nil || old["maxValue"] != nil, list.children.isEmpty || kinds.contains("d")
+        else { return false }
+        return attributes == old.filter { !aboutNumbers.contains($0.key) }
+            && (kinds.subtracting(["d"]).isEmpty || ContentBook.isTrue(old["containsMixedTypes"]))
+    }
+
     private static func areTypesRight(_ list: ObservedElement, _ attributes: [String: String]) -> Bool {
+        if areOnlyDates(list, attributes) { return true }
         let values = list.children
         guard !values.isEmpty, values.allSatisfy({ ["s", "n", "m"].contains($0.name) }) else { return false }
         let numbers = values.filter { $0.name == "n" }.map { $0.attribute("v").flatMap { Double($0) } }

@@ -31,9 +31,24 @@ private struct FixList {
             fixes.append(
                 ContentFix(
                     id: FixID(kind, 1), place: .workbook, loss: losses.map(Self.loss).max() ?? .none,
-                    recalculates: clearing.contains(kind), edits: own))
+                    recalculates: clearing.contains(kind),
+                    mentions: kind == .longSheetName ? try Self.mentions(fixture) : [], edits: own))
         }
         fixes.sort { $0.id < $1.id }
+    }
+
+    /// Where a fixture may still say the old name: a text in a formula and the code of a macro in two of them, the list
+    /// of sheets in all that have one.
+    private static func mentions(_ fixture: RepairFixture) throws -> [ContentMention] {
+        let properties = ContentMention(
+            kind: .documentProperties, part: PartName(zipEntryName: "docProps/app.xml"), count: 1)
+        let own: [String: ContentMention] = [
+            "pos_sheet_name_everywhere.xlsx": ContentMention(
+                kind: .formulaText, part: PartName(zipEntryName: "xl/worksheets/sheet2.xml"), count: 1),
+            "pos_sheet_name_macro.xlsm": ContentMention(
+                kind: .macro, part: PartName(zipEntryName: "xl/vbaProject.bin"), count: 1),
+        ]
+        return [properties] + [own[fixture.name]].compactMap { $0 }
     }
 
     static func loss(_ name: String) -> ContentLoss {
@@ -74,7 +89,7 @@ private struct FixList {
         case "33": .lostSheetLink
         case "35": .cellOrder
         case "37": .nameLostLink
-        case "K1": .missingString
+        case "K1": edit.loss == "none" ? .missingStringFormula : .missingString
         case "K2": edit.isEmptyBefore ? .emptyHeading : .otherHeading
         case "K4": .cellFont
         default: nil
@@ -197,12 +212,13 @@ extension RepairFixture.Edit {
 extension ContentFix {
     fileprivate func with(
         loss: ContentLoss? = nil, before: String? = nil, after: String? = nil, recalculates: Bool? = nil,
-        edits: [ContentEdit]? = nil
+        mentions: [ContentMention]? = nil, edits: [ContentEdit]? = nil
     ) -> ContentFix {
         ContentFix(
             id: id, place: place, before: before.map { SensitiveText(value: $0, sensitivity: .content) },
             after: after.map { SensitiveText(value: $0, sensitivity: .content) }, loss: loss ?? self.loss,
-            recalculates: recalculates ?? self.recalculates, edits: edits ?? self.edits)
+            recalculates: recalculates ?? self.recalculates, mentions: mentions ?? self.mentions,
+            edits: edits ?? self.edits)
     }
 }
 
@@ -239,7 +255,7 @@ extension ContentFix {
                 fewer.remove(at: index)
                 let missing = try await ContentL2.check(fewer, in: books)
                 // the value goes with the new formula of the same cell anyway
-                let isImplied = fixture.name == "pos_string_index_rounding.xlsx" && fix.kind == .missingString
+                let isImplied = fixture.name == "pos_string_index_rounding.xlsx" && fix.kind == .missingStringFormula
                 #expect(missing.passed == isImplied, "\(fixture.name) without \(fix.id)")
                 for number in fix.edits.indices where fix.edits.count > 1 {
                     var edits = fix.edits
@@ -256,7 +272,25 @@ extension ContentFix {
             let same = try PairFiles.books(fixture.source, fixture.source)
             let report = try await ContentL2.check(list.fixes, in: same)
             #expect(Set(report.failures.compactMap(\.culprit)) == Set(list.fixes.map(\.id)), "\(fixture.name)")
-            #expect(report.failures.allSatisfy { [.notApplied, .recalculation].contains($0.reason) })
+            #expect(
+                report.failures.allSatisfy { [.notApplied, .recalculation, .forgottenMention].contains($0.reason) })
+        }
+    }
+
+    /// Nobody was told that a text or a macro still says the old name of the sheet.
+    @Test func untoldMentions() async throws {
+        for fixture in try RepairFixture.all() where fixture.name.hasPrefix("pos_sheet_name") {
+            let books = try fixture.books()
+            let list = try await FixList(fixture, books).fixes
+            for index in list.first(where: { $0.kind == .longSheetName })?.mentions.indices ?? 0..<0 {
+                let fixes = list.map { fix in
+                    var mentions = fix.mentions
+                    if fix.kind == .longSheetName { mentions.remove(at: index) }
+                    return fix.with(mentions: mentions)
+                }
+                let report = try await ContentL2.check(fixes, in: books)
+                #expect(report.failures.map(\.reason) == [.forgottenMention], "\(fixture.name) \(index)")
+            }
         }
     }
 
