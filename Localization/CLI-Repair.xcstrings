@@ -464,6 +464,22 @@
           }
         }
       }
+    },
+    "cli.repair.useAdapt": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The workbook comes from Google Sheets. Correct it with xlopt adapt."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Книга выгружена из Google Таблиц. Исправьте её командой xlopt adapt."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -1,0 +1,102 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "md.adapt.group.record": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cells written the way Excel reads them: %1$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ячейки, записанные так, как их читает Excel: %1$lld"
+          }
+        }
+      }
+    },
+    "md.adapt.outcome": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The copy for Excel is written. Places changed: %1$lld."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Копия для Excel сохранена. Изменено мест: %1$lld."
+          }
+        }
+      }
+    },
+    "md.adapt.section.fixes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What was changed"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что изменено"
+          }
+        }
+      }
+    },
+    "md.adapt.size.repair": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changes: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Замены: %1$@"
+          }
+        }
+      }
+    },
+    "md.adapt.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SheetSlim report on adapting a workbook of Google Sheets"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отчёт о подготовке книги Google Таблиц для Excel"
+          }
+        }
+      }
+    },
+    "md.adapt.tryIt": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No reason known to us is left why Excel would not open the copy. We have not opened it in Excel: open it and compare the places below with the Google spreadsheet."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Известных нам причин, по которым Excel не открыл бы копию, не осталось. В Excel мы её не открывали: откройте её и сверьте места ниже с таблицей Google."
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

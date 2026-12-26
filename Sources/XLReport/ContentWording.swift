@@ -51,8 +51,13 @@ public struct ContentWording: Sendable {
     }
 
     /// What was wrong, for a fix without a text; nil: the kind always comes with one.
-    public func before(_ kind: FixKind) -> String? { own("ui.repair.was.\(kind.rawValue)") }
-    public func after(_ kind: FixKind) -> String? { own("ui.repair.will.\(kind.rawValue)") }
+    public func before(_ kind: FixKind) -> String? {
+        own("ui.repair.was.\(kind.rawValue)") ?? own("ui.google.was.\(kind.rawValue)")
+    }
+    public func after(_ kind: FixKind) -> String? {
+        if kind.mode == .adapt { return own("ui.google.will.\(kind.rawValue)") ?? own("ui.google.will.savedValue") }
+        return own("ui.repair.will.\(kind.rawValue)")
+    }
 
     /// Only of the loss itself, so true of every kind that has it: `.formula` is another formula or a value in its place,
     /// and which one the title of its checkbox says.

@@ -2,7 +2,7 @@ import Foundation
 import XLReport
 
 enum Command: String, CaseIterable {
-    case analyze, optimize, repair, anonymize, validate
+    case analyze, optimize, repair, adapt, anonymize, validate
 }
 
 extension ReportLanguage {
@@ -26,9 +26,9 @@ enum ExitCode {
     static let success: Int32 = 0
     static let rejected: Int32 = 2
     static let moduleFailed: Int32 = 3
-    static let blocked: Int32 = 4  // `optimize`, `repair`: the book may not be written
-    static let confirmationRequired: Int32 = 5  // `optimize`, `repair`: a confirmation is missing
-    /// `optimize`, `repair`: a check refused the result, nothing is written; `validate`: there are differences.
+    static let blocked: Int32 = 4  // `optimize`, `repair`, `adapt`: the book may not be written
+    static let confirmationRequired: Int32 = 5  // the same: a confirmation is missing
+    /// `optimize`, `repair`, `adapt`: a check refused the result, nothing is written; `validate`: there are differences.
     static let validationFailed: Int32 = 6
     static let usage: Int32 = 64  // EX_USAGE
     static let software: Int32 = 70  // EX_SOFTWARE
@@ -110,15 +110,17 @@ enum CommandLineInterface {
             } catch {
                 return messages.usageError(error, help: "cli.usage.optimize")
             }
-        case .repair:
+        case .repair, .adapt:
+            let help = "cli.usage.\(command.rawValue)"
             do throws(UsageError) {
-                switch try ArgumentParser.repair(Array(arguments.dropFirst())) {
-                case .help: return messages.help("cli.usage.repair")
+                let mode: ContentMode = command == .adapt ? .adapt : .repair
+                switch try ArgumentParser.repair(Array(arguments.dropFirst()), mode: mode) {
+                case .help: return messages.help(help)
                 case .run(let options):
                     return await RepairCommand(options: options, messages: messages, diagnostics: diagnostics).run()
                 }
             } catch {
-                return messages.usageError(error, help: "cli.usage.repair")
+                return messages.usageError(error, help: help)
             }
         case .anonymize:
             do throws(UsageError) {

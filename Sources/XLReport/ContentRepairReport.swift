@@ -129,6 +129,8 @@ public struct ContentRepairReport: Codable, Sendable {
     public let correctedSHA256: String
     /// In the order of the checkboxes.
     public let groups: [ContentFixGroup]
+    /// What stays as it is and has to be looked at; nil: a repair, which has none.
+    public let notes: [ContentNoteEntry]?
     /// Excel will calculate the workbook when it opens it.
     public let askedToRecalculate: Bool
     /// `calcChain`: Excel makes it anew.
@@ -141,13 +143,16 @@ public struct ContentRepairReport: Codable, Sendable {
     public var fixCount: Int { groups.reduce(0) { $0 + $1.fixes.count } }
 
     /// `optimization` must be of a written copy.
-    public init(repair: ContentReport, copySize: Int64, optimization: OptimizationReport) throws(ContentError) {
+    public init(
+        repair: ContentReport, notes: [ContentNote] = [], copySize: Int64, optimization: OptimizationReport
+    ) throws(ContentError) {
         contentReportVersion = Self.version
         mode = repair.mode
         sizes = ContentSizes(source: repair.sourceSize, corrected: repair.correctedSize, copy: copySize)
         sourceSHA256 = repair.sourceSHA256
         correctedSHA256 = repair.correctedSHA256
         groups = try ContentFixGroup.groups(of: repair.fixes)
+        self.notes = repair.mode == .adapt ? notes.map(ContentNoteEntry.init) : nil
         askedToRecalculate = repair.askedToRecalculate
         removedCalculationChain = repair.removedCalculationChain
         check = ContentCheckEntry(l1: OptimizationL1(repair.l1), l2: repair.l2)

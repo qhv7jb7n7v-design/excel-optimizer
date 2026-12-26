@@ -21,10 +21,11 @@ public struct ContentRepairRenderer: Sendable {
     public func render(_ report: ContentRepairReport, redaction: Redaction) -> String {
         let redaction = redaction.profile == .interface ? Redaction.random(profile: .userJSON) : redaction
         let optimization = report.optimization
-        var lines = ["# " + text("md.repair.title"), ""]
+        var lines = ["# " + text(Self.key("title", report)), ""]
         lines += result(report)
         lines += sizes(report)
         lines += fixes(report, redaction)
+        lines += notes(report, redaction)
         lines += operations.operations(optimization)
         lines += operations.book(optimization)
         if fixedNamesMayBeGone(report) { lines += [text("md.repair.names.removed"), ""] }
@@ -36,13 +37,18 @@ public struct ContentRepairRenderer: Sendable {
         return lines.joined(separator: "\n")
     }
 
+    /// The texts that name the repair have others for the adaptation of Google Sheets.
+    private static func key(_ name: String, _ report: ContentRepairReport) -> String {
+        "md.\(report.mode == .adapt ? "adapt" : "repair").\(name)"
+    }
+
     // MARK: Parts of the report
 
     private func result(_ report: ContentRepairReport) -> [String] {
         var lines = [
             "## " + text("md.optimize.section.result"), "",
-            "**" + text("md.repair.outcome", [number(report.fixCount)]) + "**", "",
-            text("md.repair.tryIt"), "",
+            "**" + text(Self.key("outcome", report), [number(report.fixCount)]) + "**", "",
+            text(Self.key("tryIt", report)), "",
         ]
         if report.askedToRecalculate { lines += [text("md.repair.recalculate"), ""] }
         if report.removedCalculationChain { lines += [text("md.repair.calcChain"), ""] }
@@ -64,7 +70,7 @@ public struct ContentRepairRenderer: Sendable {
                         bytes(abs(sizes.saved)),
                         .literal(self.operations.percent(abs(sizes.saved), of: sizes.source)),
                     ]),
-            "- " + text("md.repair.size.repair", [change(sizes.repairSaved)]),
+            "- " + text(Self.key("size.repair", report), [change(sizes.repairSaved)]),
             "- " + text("md.repair.size.operations", [change(operations)]),
         ]
         let service = sizes.operationsSaved - operations
@@ -77,16 +83,40 @@ public struct ContentRepairRenderer: Sendable {
     }
 
     private func fixes(_ report: ContentRepairReport, _ redaction: Redaction) -> [String] {
-        var lines = ["## " + text("md.repair.section.fixes"), "", text("md.repair.noTexts"), ""]
+        var lines = ["## " + text(Self.key("section.fixes", report)), "", text("md.repair.noTexts"), ""]
         for group in report.groups {
             lines += [
-                "### " + text("md.repair.group.\(Self.key(group.consent))", [number(group.fixes.count)]), "",
+                "### " + text(title(group, report), [number(group.fixes.count)]), "",
             ]
             lines += group.fixes.prefix(Self.placeLimit).map { "- " + fix($0, redaction) }
             let hidden = group.fixes.count - Self.placeLimit
             if hidden > 0 { lines.append("- " + text("md.repair.more", [number(hidden)])) }
             let byHand = mentions(group, redaction)
             if !byHand.isEmpty { lines += ["", text("md.repair.byHand"), ""] + byHand.map { "- " + $0 } }
+            lines.append("")
+        }
+        return lines
+    }
+
+    private func title(_ group: ContentFixGroup, _ report: ContentRepairReport) -> String {
+        group.consent == .record ? Self.key("group.record", report) : "md.repair.group.\(Self.key(group.consent))"
+    }
+
+    /// The places nothing was done to: the person has to compare them with the spreadsheet.
+    private func notes(_ report: ContentRepairReport, _ redaction: Redaction) -> [String] {
+        let notes = report.notes ?? []
+        guard !notes.isEmpty else { return [] }
+        var lines = [
+            "## " + text("ui.google.notes.title", [number(notes.count)]), "", text("ui.google.notes.lead"), "",
+        ]
+        let groups = Dictionary(grouping: notes) { ContentWording.googleKey($0.kind, $0.reason) }
+        for (key, own) in groups.sorted(by: { $0.key < $1.key }) {
+            lines += ["### " + text(key + ".title"), "", text(key + ".text"), ""]
+            lines += own.prefix(Self.placeLimit).map {
+                "- " + TextSafety.markdown(words.place($0.place, redaction: redaction))
+            }
+            let hidden = own.count - Self.placeLimit
+            if hidden > 0 { lines.append("- " + text("md.repair.more", [number(hidden)])) }
             lines.append("")
         }
         return lines
@@ -100,8 +130,8 @@ public struct ContentRepairRenderer: Sendable {
         var pieces = [places.joined(separator: "; ")]
         if let name = fix.newName {
             pieces.append(localizer.string("md.repair.newName", [.literal(words.name(name, redaction))]))
-        } else if let before = words.before(fix.kind) {
-            pieces.append(before)
+        } else if let what = words.change(fix.kind) ?? words.before(fix.kind) {
+            pieces.append(what)
         }
         switch fix.loss {
         case .none: break
