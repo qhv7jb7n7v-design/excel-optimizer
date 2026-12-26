@@ -14,43 +14,43 @@ private struct SilentLog: CoreLog {
 /// "Can be repaired" of the report against the list of fixes the module really makes, book by book.
 @Suite struct RepairCausesTests {
     @Test func theReportPromisesWhatTheRepairDoes() async throws {
-        var fixed: Set<FindingCode> = []
-        var promised: Set<FindingCode> = []
-        for set in ["REPAIR-001", "A-09"] {
-            for file in try Fixtures.files(set) {
-                let gate = await preflight(file, limits: ReadLimits(), log: SilentLog())
-                guard let package = gate.package, let context = gate.context, gate.format.kind != .xlsb else {
-                    continue
-                }
-                var findings = gate.findings
-                for analyzer in ModuleCatalog.release01 {
-                    findings += (try? await Self.findings(analyzer, package, context)) ?? []
-                }
-                let causes = findings.filter { ProblemCatalog.topic(of: $0) == .opening }
-                guard !causes.isEmpty, gate.policy.writeScope == .full else { continue }
-                let list = try await RepairFixer().propose(package, context: context, answers: ContentAnswers())
-                let isRepairable = ProblemCatalog.isRepairable(findings, policy: gate.policy, format: gate.format)
-                let name = file.lastPathComponent
-                if list.canStart {
-                    #expect(isRepairable, "\(set) \(name)")
-                    fixed.formUnion(causes.map(\.code))
-                }
-                if !isRepairable { #expect(!list.canStart, "\(set) \(name)") }
-                if isRepairable { promised.formUnion(causes.map(\.code)) }
-                // what has no fix at all is never promised, and either the list or the gate of a copy says so
-                let isRefused = gate.policy.writeBlockers.contains { $0 != .brokenRelationship }
-                for cause in causes where !RepairFixer.mayFix(cause, mainPart: gate.format.mainPart) {
-                    #expect(
-                        !isRepairable && (isRefused || !list.leftovers.isEmpty),
-                        "\(set) \(name) \(cause.code.rawValue)")
-                }
-            }
-        }
+        // the workbooks are independent; what they give together is checked after the last
+        let books = try ["REPAIR-001", "A-09"].flatMap { set in try Fixtures.files(set).map { (set, $0) } }
+        let causes = try await atOnce(books) { try await Self.causes($0, $1) }
+        let fixed = Set(causes.flatMap(\.fixed))
+        let promised = Set(causes.flatMap(\.promised))
         #expect(promised.subtracting(fixed).isEmpty, "\(promised.subtracting(fixed).map(\.rawValue).sorted())")
         // every cause that a kind of fix names is one of a book that was corrected
         let named = Set(FixKind.allCases.flatMap(\.causes))
         #expect(named.subtracting(fixed).isEmpty, "\(named.subtracting(fixed).map(\.rawValue).sorted())")
         #expect(fixed.isSubset(of: named), "\(fixed.subtracting(named).map(\.rawValue).sorted())")
+    }
+
+    /// The causes of one workbook: those of a list that can start, and those the report promises to repair.
+    private static func causes(
+        _ set: String, _ file: URL
+    ) async throws -> (fixed: Set<FindingCode>, promised: Set<FindingCode>) {
+        let gate = await preflight(file, limits: ReadLimits(), log: SilentLog())
+        guard let package = gate.package, let context = gate.context, gate.format.kind != .xlsb else { return ([], []) }
+        var findings = gate.findings
+        for analyzer in ModuleCatalog.release01 {
+            findings += (try? await Self.findings(analyzer, package, context)) ?? []
+        }
+        let causes = findings.filter { ProblemCatalog.topic(of: $0) == .opening }
+        guard !causes.isEmpty, gate.policy.writeScope == .full else { return ([], []) }
+        let list = try await RepairFixer().propose(package, context: context, answers: ContentAnswers())
+        let isRepairable = ProblemCatalog.isRepairable(findings, policy: gate.policy, format: gate.format)
+        let name = file.lastPathComponent
+        if list.canStart { #expect(isRepairable, "\(set) \(name)") }
+        if !isRepairable { #expect(!list.canStart, "\(set) \(name)") }
+        // what has no fix at all is never promised, and either the list or the gate of a copy says so
+        let isRefused = gate.policy.writeBlockers.contains { $0 != .brokenRelationship }
+        for cause in causes where !RepairFixer.mayFix(cause, mainPart: gate.format.mainPart) {
+            #expect(
+                !isRepairable && (isRefused || !list.leftovers.isEmpty), "\(set) \(name) \(cause.code.rawValue)")
+        }
+        let codes = Set(causes.map(\.code))
+        return (list.canStart ? codes : [], isRepairable ? codes : [])
     }
 
     private static func findings(
