@@ -145,63 +145,58 @@ extension RepairRun {
 
     // MARK: 32
 
+    /// 32: a link that leads nowhere goes away, with the declaration of its target: to a theme, to custom XML, to the
+    /// properties of the document. Any other one is a leftover.
     private mutating func repairLostTargets(except answered: Set<String>) throws {
         let main = context.format.mainPart
-        let code = FindingCode(rawValue: "A-01.brokenRelationship")
-        let broken = context.graph.brokenRelationships.filter {
-            !($0.source == main && answered.contains($0.id)) && !Self.kindsAboutFile.contains($0.kind.rawValue)
-        }
+        let broken = context.graph.brokenRelationships.filter { !($0.source == main && answered.contains($0.id)) }
         guard !broken.isEmpty else { return }
-        var elements: [PartName: [RelationshipPass.Element]] = [:]
-        var overrides: [(name: String, site: [NodeStep])]?
+        var removals: ArraySlice<[ContentEdit]?> = []
+        do {
+            removals = try ContentPackageEdits(package, context: context)
+                .removal(of: broken.filter { Self.lostKind(of: $0) != nil })[...]
+        } catch {
+            // what cannot be read cannot be corrected: a leftover for each
+            if case .io = error { throw error }
+        }
         for relationship in broken {
-            let rels = (relationship.source?.relationshipsPart ?? .rootRelationships)
-            let kind: FixKind? =
-                switch relationship.kind.rawValue {
-                case "theme": .themeLost
-                case "customXml": .customPartLost
-                default: nil
-                }
-            guard let kind, let part = context.index.entry(for: rels)?.part,
-                case .missingPart(let target) = relationship.target
-            else {
-                found.leave(code, .notSupported, [.part(rels)])
+            let rels = relationship.source?.relationshipsPart ?? .rootRelationships
+            let place = ContentPlace.part(context.index.entry(for: rels)?.part ?? rels)
+            guard let kind = Self.lostKind(of: relationship) else {
+                found.leave(Self.brokenLink, .notSupported, [place])
                 continue
             }
-            if elements[part] == nil { elements[part] = try relationships(in: part) }
-            let own = (elements[part] ?? []).filter { $0.id == relationship.id }
-            guard own.count == 1, let element = own.first else {
-                found.leave(code, .ambiguous, [.part(part)])
-                continue
+            let edits = removals.popFirst() ?? nil
+            if kind == .propertiesLost {
+                lostProperties.append((place, edits))
+            } else if let edits {
+                found.add(RepairDraft(kind: kind, place: place, loss: .alreadyLost, edits: edits))
+            } else {
+                found.leave(Self.brokenLink, .ambiguous, [place])
             }
-            var edits = [ContentEdit(part: part, site: .node(element.site), operation: .remove)]
-            let types = context.index.entry(for: .contentTypes)?.part ?? .contentTypes
-            if overrides == nil {
-                let pass = OverridePass()
-                overrides = try read(types, pass) ? pass.overrides : []
-            }
-            // two relationships may lead to one lost part: its declaration goes once
-            func isOfTarget(_ name: String) -> Bool {
-                PartName(rawValue: name).asciiLowercased == target.asciiLowercased
-            }
-            for override in overrides ?? [] where isOfTarget(override.name) {
-                edits.append(ContentEdit(part: types, site: .node(override.site), operation: .remove))
-            }
-            overrides?.removeAll { isOfTarget($0.name) }
-            found.add(
-                RepairDraft(
-                    kind: kind, place: .part(part), loss: .alreadyLost, edits: edits))
         }
     }
 
-    /// Excel opens a workbook whose properties are lost, so that is no cause of its own. But no copy is written with a
-    /// lost relationship in it: a person has to know why there is no repair.
-    mutating func leaveLostProperties() {
+    private static let brokenLink = FindingCode(rawValue: "A-01.brokenRelationship")
+
+    private static func lostKind(of relationship: Relationship) -> FixKind? {
+        switch relationship.kind.rawValue {
+        case "theme": .themeLost
+        case "customXml": .customPartLost
+        case let kind: kindsAboutFile.contains(kind) ? .propertiesLost : nil
+        }
+    }
+
+    /// No rule calls lost properties a cause, so alone they are no reason to repair. But no copy is written with a lost
+    /// link in it: they go away with the first other repair, and nothing is lost by it.
+    mutating func repairLostProperties() {
         guard !found.drafts.isEmpty else { return }
-        for relationship in context.graph.brokenRelationships
-        where Self.kindsAboutFile.contains(relationship.kind.rawValue) {
-            let rels = relationship.source?.relationshipsPart ?? .rootRelationships
-            found.leave(FindingCode(rawValue: "A-01.brokenRelationship"), .notSupported, [.part(rels)])
+        for (place, edits) in lostProperties {
+            if let edits {
+                found.add(RepairDraft(kind: .propertiesLost, place: place, loss: .none, edits: edits))
+            } else {
+                found.leave(Self.brokenLink, .ambiguous, [place])
+            }
         }
     }
 
@@ -234,20 +229,6 @@ private final class RelationshipPass: RepairPass {
 
     override func closed(_ key: String, depth: Int) {
         if depth == 0 { childrenOfRoot = childCount }
-    }
-}
-
-private final class OverridePass: RepairPass {
-    private static let shared = RepairNames(["ct:Types", "ct:Override", "@PartName"])
-    private(set) var overrides: [(name: String, site: [NodeStep])] = []
-
-    init() { super.init(Self.shared) }
-
-    override func opened(_ element: borrowing XMLStartElement, _ key: String) -> XMLDirective {
-        if element.depth == 1, key == "ct:Override", let site = site() {
-            overrides.append((element.text(names.id("@PartName")) ?? "", site))
-        }
-        return .proceed
     }
 }
 

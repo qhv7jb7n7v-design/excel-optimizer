@@ -95,11 +95,8 @@ struct RepairFormula {
         for prefix in sheetPrefixes where !prefix.isExternal {
             guard prefix.names.contains(where: { newName($0) != nil }) else { continue }
             let names = prefix.names.map { newName($0) ?? $0 }
-            var better = names.joined(separator: ":")
-            if prefix.isQuoted || names.contains(where: Self.needsQuotes) {
-                better = "'" + better.replacing("'", with: "''") + "'"
-            }
-            pieces.append((prefix.range, better))
+            // the range is without the `!`
+            pieces.append((prefix.range, String(Self.prefix(names.joined(separator: ":")).dropLast())))
         }
         return pieces.isEmpty ? nil : replacing(pieces)
     }
@@ -115,27 +112,9 @@ struct RepairFormula {
         return replacing(pieces.sorted { $0.lowerBound < $1.lowerBound }.map { ($0, "") })
     }
 
-    /// Whether a name of a sheet has to stand in quotes in front of `!`.
-    static func needsQuotes(_ name: String) -> Bool {
-        guard let first = name.unicodeScalars.first, first == "_" || first.properties.isAlphabetic,
-            name.unicodeScalars.allSatisfy({
-                $0 == "_" || $0 == "." || $0.properties.isAlphabetic || $0.properties.numericType != nil
-            })
-        else { return true }
-        return FormulaLexer.isCell(Array(name.utf8)[...]) || isRowColumn(name)
-    }
-
-    /// `R1C1`, `RC`, `C12`, `r`.
-    private static func isRowColumn(_ name: String) -> Bool {
-        var rest = name.uppercased()[...]
-        for letter in ["R", "C"] as [Character] where rest.first == letter {
-            rest = rest.dropFirst().drop { ("0"..."9").contains($0) }
-        }
-        return rest.isEmpty
-    }
-
+    /// Always in quotes: which names may stand without them no two programs say alike (`S0`, `TRUE`, `XFE1`).
     static func prefix(_ sheet: String) -> String {
-        needsQuotes(sheet) ? "'" + sheet.replacing("'", with: "''") + "'!" : sheet + "!"
+        "'" + sheet.replacing("'", with: "''") + "'!"
     }
 
     // MARK: 13

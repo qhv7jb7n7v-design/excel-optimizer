@@ -208,7 +208,7 @@ extension RepairRun {
     ) throws {
         let headings = headings(of: table)
         let cells = headings.map { pass.cells[$0.at] ?? RepairCell() }
-        let numbers = cells.filter { $0.type == "s" && !$0.hasLostString }.compactMap { Int($0.value) }
+        let numbers = cells.filter { $0.type == "s" && !$0.hasLostString }.compactMap { RepairTexts.index($0.value) }
         let texts = try strings(Set(numbers))
         // a formula there is no cause: what Excel does with it is not known, and it stays as it is
         for (heading, cell) in zip(headings, cells) where !cell.hasFormula {
@@ -240,7 +240,7 @@ extension RepairRun {
     private static func shownText(of cell: RepairCell, _ strings: [Int: String]?) -> String? {
         if cell.hasLostString { return "" }
         switch cell.type {
-        case "s": return cell.value.isEmpty ? "" : Int(cell.value).flatMap { strings?[$0] }
+        case "s": return cell.value.isEmpty ? "" : RepairTexts.index(cell.value).flatMap { strings?[$0] }
         case "n", "str", "inlineStr": return cell.value
         default: return cell.value.isEmpty ? "" : nil
         }

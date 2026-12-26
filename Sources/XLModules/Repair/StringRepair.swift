@@ -32,7 +32,7 @@ extension RepairRun {
             guard let sheet = sheet.part, seen.insert(sheet).inserted else { continue }
             let pass = StringUsePass(Set(texts.keys))
             // a sheet nobody could look into may show them too
-            guard try read(sheet, pass) else {
+            guard try read(sheet, pass), !pass.isUnclear else {
                 return found.leave(.opening("longText"), .unreadable, [.part(part)])
             }
             for (number, use) in pass.uses {
@@ -186,6 +186,8 @@ private final class StringUsePass: RepairPass {
     private var row = 0
     private var column = 0
     private(set) var uses: [Int: (area: CellArea, count: Int)] = [:]
+    /// Some cell says a number of a string that is no number: it may be one of them, and nobody would be told.
+    private(set) var isUnclear = false
 
     init(_ wanted: Set<Int>) {
         self.wanted = wanted
@@ -210,7 +212,12 @@ private final class StringUsePass: RepairPass {
     }
 
     override func read(_ text: String, _ key: String, depth: Int) {
-        guard let cell, let number = Int(text), wanted.contains(number) else { return }
+        guard let cell, !text.allSatisfy(\.isWhitespace) else { return }
+        guard let number = RepairTexts.index(text) else {
+            isUnclear = true
+            return
+        }
+        guard wanted.contains(number) else { return }
         let area = cell.area
         guard let known = uses[number] else {
             uses[number] = (area, 1)

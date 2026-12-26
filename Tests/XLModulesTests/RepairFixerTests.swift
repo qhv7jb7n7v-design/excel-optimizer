@@ -115,7 +115,7 @@ private func kinds(_ cause: String, part: String, hasAfter: Bool) -> [FixKind]? 
     case "27": [.shapeGroup]
     case "29": [.validationLostSheet]
     case "30": [.nameSeparator]
-    case "32": [.customPartLost, .themeLost]
+    case "32": [.customPartLost, .propertiesLost, .themeLost]
     case "33": [.lostSheetLink]
     case "35": [.cellOrder]
     case "37": [.nameLostLink]
@@ -183,7 +183,9 @@ func repairMatchesReference(_ book: String) async throws {
             case "K2": before?.isEmpty == false ? FixKind.otherHeading : .emptyHeading
             // the formula stays, so nothing is lost
             case "K1": edit["loss"]?.string == "none" ? .missingStringFormula : .missingString
-            case "32": before?.contains("theme") == true ? .themeLost : .customPartLost
+            case "32":
+                before?.contains("docProps") == true
+                    ? .propertiesLost : before?.contains("theme") == true ? .themeLost : .customPartLost
             default: kinds[0]
             }
         let loss = try #require(edit["loss"]?.string)

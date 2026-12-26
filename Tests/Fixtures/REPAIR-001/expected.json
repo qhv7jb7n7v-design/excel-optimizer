@@ -603,12 +603,12 @@
   "changed": {
    "xl/workbook.xml": {
     "compare": "xml",
-    "sha256": "5dac591f29c684528564162046302b0ae4db8c944423a53b68001675868d48d4",
-    "size": 608,
+    "sha256": "3ba1bd03fbba81a0536e6d19a459b62bba40069daace215a9913ec515c7c3615",
+    "size": 610,
     "splices": [
      {
       "length": 1,
-      "new": " localSheetId=\"0\">Data!",
+      "new": " localSheetId=\"0\">'Data'!",
       "offset": 516,
       "old": ">"
      }
@@ -618,7 +618,7 @@
   "copy": true,
   "edits": [
    {
-    "after": "Data!$A$1",
+    "after": "'Data'!$A$1",
     "at": "name Value on Data",
     "before": "$A$1",
     "cause": "13",
@@ -1443,9 +1443,9 @@
   {
    "book": "pos_name_local.xlsx",
    "kind": "13",
-   "new": "Sheet2!$A$1:$A$4",
-   "offset": 881,
-   "old": "Sheet2!$A$1:$A$3",
+   "new": "'Sheet2'!$A$1:$A$4",
+   "offset": 885,
+   "old": "'Sheet2'!$A$1:$A$3",
    "part": "xl/workbook.xml",
    "why": "the address of one of the new names"
   },
@@ -1610,6 +1610,15 @@
    "old": "<Relationship Id=\"rId31\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/>",
    "part": "xl/_rels/workbook.xml.rels",
    "why": "a link that is alive"
+  },
+  {
+   "book": "pos_properties_missing.xlsx",
+   "kind": "32 properties",
+   "new": "",
+   "offset": 280,
+   "old": "<Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties\" Target=\"docProps/core.xml\"/>",
+   "part": "_rels/.rels",
+   "why": "the link to the other properties is alive"
   },
   {
    "book": "pos_sheet_link_one.xlsx",
@@ -2124,6 +2133,16 @@
     "why": "unknownError"
    }
   ],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "neg_properties_missing.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [],
+  "note": "Excel was not asked: no rule calls it a cause",
   "recalculate": false,
   "removed": [],
   "warnings": []
@@ -3439,12 +3458,12 @@
   "changed": {
    "xl/workbook.xml": {
     "compare": "xml",
-    "sha256": "ab5b15a6d7e07e35d9a1919db1cec78b4e29af858ddc7c9172215d6ead8919f3",
-    "size": 1043,
+    "sha256": "58cabff6221b0c789d681ff70017cfd5a952bd2e380b54a675b5ff6c02974c80",
+    "size": 1049,
     "splices": [
      {
       "length": 1,
-      "new": " localSheetId=\"0\">Data!$A$1:$A$3</definedName><definedName name=\"test_range\" localSheetId=\"1\">Sheet1!$A$1:$A$3</definedName><definedName name=\"test_range\" localSheetId=\"2\">Sheet2!$A$1:$A$3</definedName><definedName name=\"test_range\" localSheetId=\"3\">'My data'!",
+      "new": " localSheetId=\"0\">'Data'!$A$1:$A$3</definedName><definedName name=\"test_range\" localSheetId=\"1\">'Sheet1'!$A$1:$A$3</definedName><definedName name=\"test_range\" localSheetId=\"2\">'Sheet2'!$A$1:$A$3</definedName><definedName name=\"test_range\" localSheetId=\"3\">'My data'!",
       "offset": 709,
       "old": ">"
      }
@@ -3454,7 +3473,7 @@
   "copy": true,
   "edits": [
    {
-    "after": "Data!$A$1:$A$3",
+    "after": "'Data'!$A$1:$A$3",
     "at": "name test_range on Data",
     "before": "$A$1:$A$3",
     "cause": "13",
@@ -3462,7 +3481,7 @@
     "part": "xl/workbook.xml"
    },
    {
-    "after": "Sheet1!$A$1:$A$3",
+    "after": "'Sheet1'!$A$1:$A$3",
     "at": "name test_range on Sheet1",
     "before": "$A$1:$A$3",
     "cause": "13",
@@ -3470,7 +3489,7 @@
     "part": "xl/workbook.xml"
    },
    {
-    "after": "Sheet2!$A$1:$A$3",
+    "after": "'Sheet2'!$A$1:$A$3",
     "at": "name test_range on Sheet2",
     "before": "$A$1:$A$3",
     "cause": "13",
@@ -3496,12 +3515,12 @@
   "changed": {
    "xl/workbook.xml": {
     "compare": "bytes",
-    "sha256": "cd266ec48937d2aa2ab520f90482796184360c3df4d6118aaff14d882dee3f84",
-    "size": 656,
+    "sha256": "bca1258b3d2a43875d0a264aa91508af0642e4600c40ee6286ef526892af1396",
+    "size": 658,
     "splices": [
      {
       "length": 0,
-      "new": "Second!",
+      "new": "'Second'!",
       "offset": 580,
       "old": ""
      }
@@ -3511,7 +3530,7 @@
   "copy": true,
   "edits": [
    {
-    "after": "Second!$B$2",
+    "after": "'Second'!$B$2",
     "at": "name Value",
     "before": "$B$2",
     "cause": "13",
@@ -3800,6 +3819,73 @@
     "cause": "21",
     "loss": "none",
     "part": "xl/pivotCache/pivotCacheDefinition1.xml"
+   }
+  ],
+  "left": [],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "pos_properties_missing.xlsx": {
+  "changed": {
+   "[Content_Types].xml": {
+    "compare": "bytes",
+    "sha256": "7c6e2741c31ea622ede2e87df54f56c5a750540983a00561b39080360247d52b",
+    "size": 1043,
+    "splices": [
+     {
+      "length": 124,
+      "new": "",
+      "offset": 1035,
+      "old": "<Override PartName=\"/docProps/app.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.extended-properties+xml\"/>"
+     }
+    ]
+   },
+   "_rels/.rels": {
+    "compare": "bytes",
+    "sha256": "cf53234f4d1caa9d5b168a4bf9a351552b37dcb88b4ae11a3896adce5bbaf3d3",
+    "size": 441,
+    "splices": [
+     {
+      "length": 146,
+      "new": "",
+      "offset": 425,
+      "old": "<Relationship Id=\"rId3\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties\" Target=\"docProps/app.xml\"/>"
+     }
+    ]
+   },
+   "xl/worksheets/sheet1.xml": {
+    "compare": "bytes",
+    "sha256": "fbb1765ced031f6ead512e1073051f05a86b978ce233b519b200691fb92cb7fe",
+    "size": 1027,
+    "splices": [
+     {
+      "length": 26,
+      "new": "1\"",
+      "offset": 887,
+      "old": "2\"><mergeCell ref=\"A6:B6\"/"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "countMayStay": true,
+  "edits": [
+   {
+    "after": "",
+    "at": "Data!A6:B6",
+    "before": "A6:B6",
+    "cause": "22",
+    "loss": "none",
+    "part": "xl/worksheets/sheet1.xml"
+   },
+   {
+    "after": "",
+    "at": "rId3",
+    "before": "docProps/app.xml",
+    "cause": "32",
+    "loss": "none",
+    "part": "_rels/.rels"
    }
   ],
   "left": [],
@@ -4329,6 +4415,41 @@
   "removed": [],
   "warnings": []
  },
+ "pos_sheet_name_computed.xlsx": {
+  "changed": {
+   "xl/workbook.xml": {
+    "compare": "bytes",
+    "sha256": "a7b1106a444f4fa5c87c7dec494b743ec59d7ea05a559d19e35c31d76f85c59d",
+    "size": 540,
+    "splices": [
+     {
+      "length": 7,
+      "new": "",
+      "offset": 468,
+      "old": "an 2026"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "Sales by region and quarter, pl",
+    "at": "Sales by region and quarter, plan 2026",
+    "before": "Sales by region and quarter, plan 2026",
+    "cause": "8",
+    "loss": "noticeable",
+    "part": "xl/workbook.xml"
+   }
+  ],
+  "left": [],
+  "note": "the name of the sheet may stand in A1: the person is told",
+  "recalculate": false,
+  "removed": [],
+  "warnings": [
+   "textInFormula"
+  ]
+ },
  "pos_sheet_name_controls.xlsx": {
   "changed": {
    "xl/ctrlProps/ctrlProp1.xml": {
@@ -4521,8 +4642,8 @@
    },
    "xl/worksheets/sheet1.xml": {
     "compare": "bytes",
-    "sha256": "9742aed897d8591388dc6b49017e14decd64787f8edd82014426dd7951215cb9",
-    "size": 1389,
+    "sha256": "3bca70a453b53dc08ffd1d039238ea712a2d2111af99886a7779207a4e5fde71",
+    "size": 1391,
     "splices": [
      {
       "length": 13,
@@ -4549,10 +4670,10 @@
       "old": "😀cd"
      },
      {
-      "length": 2,
-      "new": "",
-      "offset": 1204,
-      "old": "It"
+      "length": 33,
+      "new": "'NameOfOneWordWithoutAnySpacesIn'",
+      "offset": 1173,
+      "old": "NameOfOneWordWithoutAnySpacesInIt"
      },
      {
       "length": 5,
@@ -4646,7 +4767,7 @@
     "part": "xl/worksheets/sheet1.xml"
    },
    {
-    "after": "NameOfOneWordWithoutAnySpacesIn!A1",
+    "after": "'NameOfOneWordWithoutAnySpacesIn'!A1",
     "at": "Bob's plan for the next year, abc 'x' tail!F5",
     "before": "NameOfOneWordWithoutAnySpacesInIt!A1",
     "cause": "8",
@@ -4663,7 +4784,7 @@
    }
   ],
   "left": [],
-  "note": "an apostrophe inside, a space and an apostrophe at the cut, _x000a_ turns into a space, an emoji at the cut, a name without quotes",
+  "note": "an apostrophe inside, a space and an apostrophe at the cut, _x000a_ turns into a space, an emoji at the cut, a name without quotes gets them",
   "recalculate": false,
   "removed": [],
   "warnings": []

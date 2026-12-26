@@ -26,6 +26,16 @@ enum RepairTexts {
         return (scalars.index(after: start), scalars[start].value > 0xFFFF ? 2 : 1)
     }
 
+    /// A number that points into a list, spaces around allowed as in `OpeningText.number`; nil: something else, which is
+    /// never to be taken for "no number".
+    static func index(_ text: String) -> Int? {
+        let spaces: Set<Character> = [" ", "\t", "\n", "\r", "\r\n"]
+        guard let first = text.firstIndex(where: { !spaces.contains($0) }),
+            let last = text.lastIndex(where: { !spaces.contains($0) })
+        else { return nil }
+        return Int(text[first...last])
+    }
+
     /// The longest start of the text of at most `limit` UTF-16 units that splits no character.
     static func cut(_ text: String, to limit: Int) -> String {
         var end = text.startIndex

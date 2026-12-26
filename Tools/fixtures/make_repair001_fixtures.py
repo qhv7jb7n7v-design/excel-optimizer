@@ -233,8 +233,8 @@ def of_a09():
          change={WORKBOOK: [('<definedName name="Value"/>', '<definedName name="Value">#REF!</definedName>')]})
     book(p + "pos_name_lo_address.xlsx", None, E(15, "alreadyLost", WORKBOOK, "name Value", "$#REF!.$A$1", "#REF!"),
          change={WORKBOOK: [("$#REF!.$A$1", "#REF!")]})
-    book(p + "pos_name_no_sheet.xlsx", None, E(13, "noticeable", WORKBOOK, "name Value on Data", "$A$1", "Data!$A$1"),
-         change={WORKBOOK: [('name="Value">$A$1<', 'name="Value" localSheetId="0">Data!$A$1<')]}, loose=[WORKBOOK])
+    book(p + "pos_name_no_sheet.xlsx", None, E(13, "noticeable", WORKBOOK, "name Value on Data", "$A$1", "'Data'!$A$1"),
+         change={WORKBOOK: [('name="Value">$A$1<', 'name="Value" localSheetId="0">\'Data\'!$A$1<')]}, loose=[WORKBOOK])
     book(p + "pos_name_semicolon.xlsx", None, E(30, "none", WORKBOOK, "name Value", "Data!$A$1:$A$4;Data!$C$1:$C$4", "Data!$A$1:$A$4,Data!$C$1:$C$4"),
          change={WORKBOOK: [("$A$4;Data", "$A$4,Data")]})
     book(p + "pos_pane.xlsx", None, E(16, "none", S1, "Data", "A1", "F11"),
@@ -346,6 +346,14 @@ def simple():
     custom = f'<Relationship Id="rId35" Type="{R}/customXml" Target="../customXml/item1.xml"/>'
     book("pos_custom_xml_missing.xlsx", sub(F.book(), LINKS, "</Relationships>", custom + "</Relationships>"),
          E(32, "alreadyLost", LINKS, "rId35", "../customXml/item1.xml", ""), change={LINKS: [(custom, "")]})
+    # the properties of the document: no cause of their own, but no copy is made with a link that leads nowhere
+    app = "docProps/app.xml"
+    app_link = f'<Relationship Id="rId3" Type="{R}/extended-properties" Target="{app}"/>'
+    book("pos_properties_missing.xlsx", {k: v for k, v in F.merges("A6:B6", "A6:B6").items() if k != app},
+         repeat, E(32, "none", "_rels/.rels", "rId3", app, ""), count=True,
+         change={S1: [repeated], "_rels/.rels": [(app_link, "")],
+                 TYPES: [(f'<Override PartName="/{app}" ContentType="{CT}extended-properties+xml"/>', "")]})
+    book("neg_properties_missing.xlsx", {k: v for k, v in F.book().items() if k != app}, note="Excel was not asked: no rule calls it a cause")
     book("neg_styles_missing.xlsx", {k: v for k, v in F.book().items() if k != STYLES}, left=[L(32, LINKS, "rId31", "noTarget")])
 
     # names
@@ -604,13 +612,13 @@ def hard():
     olds, formulas = list(names), []
     edges = F.book(name=olds[0], more=[(n, {"A1": 1}, {}) for n in olds[1:]])
     for i, (old, new) in enumerate(names.items()):
-        quote = (lambda n: n + "!") if "Word" in old else (lambda n: "'" + n.replace("'", "''") + "'!")
-        formulas.append((f"F{i + 1}", quote(old) + "A1", quote(new) + "A1"))
+        quote = lambda n: "'" + n.replace("'", "''") + "'!"
+        formulas.append((f"F{i + 1}", (old + "!" if "Word" in old else quote(old)) + "A1", quote(new) + "A1"))
     edges[S1] = F.book(name=olds[0], data={c: F.formula(c, o, 1) for c, o, _ in formulas})[S1]
     book("pos_sheet_name_edges.xlsx", edges, *(E(8, "noticeable", WORKBOOK, o, o, n) for o, n in names.items()),
          *(E(8, "noticeable", S1, f"{olds[0]}!{c}", o, n) for c, o, n in formulas),
          change={WORKBOOK: [(f'name="{o}"', f'name="{n}"') for o, n in names.items()], S1: [(f"<f>{o}<", f"<f>{n}<") for _, o, n in formulas]},
-         note="an apostrophe inside, a space and an apostrophe at the cut, _x000a_ turns into a space, an emoji at the cut, a name without quotes")
+         note="an apostrophe inside, a space and an apostrophe at the cut, _x000a_ turns into a space, an emoji at the cut, a name without quotes gets them")
     names = {"Plan/fact? *2026* for all the \\ regions": "Plan_fact_ _2026_ for all the _",
              "Hidden\u0085character and more words after": "Hidden character and more words",
              "Mark ?x0041_ is a record after the change": "Mark   is a record after the ch",
@@ -621,6 +629,9 @@ def hard():
          change={WORKBOOK: [(f'name="{o}"', f'name="{n}"') for o, n in names.items()]}, note="the suggestion is a name that Excel takes")
     book("neg_sheet_name_brackets.xlsx", F.book(name="Plan [draft] for the whole next year"),
          left=[L(8, WORKBOOK, "Plan [draft] for the whole next year", "unclearInFormula")])
+    picked = {"F1": F.formula("F1", "INDIRECT(A1)", 1), "F2": F.formula("F2", 'INDIRECT("B2")', 1)}
+    book("pos_sheet_name_computed.xlsx", F.book(name=LONG, data=picked), rename, change={WORKBOOK: swap(title)}, warnings=["textInFormula"],
+         note="the name of the sheet may stand in A1: the person is told")
     module = f'Attribute VB_Name = "Module1"\r\nSub Run()\r\n  Worksheets("{LONG}").Activate\r\nEnd Sub\r\n'
     book("pos_sheet_name_macro.xlsm", macros(F.book(name=LONG), Module1=module), rename, change={WORKBOOK: swap(title)}, warnings=["macro"],
          note="vbaProject.bin holds the sources only: for a reader of texts, not for Excel")
@@ -678,14 +689,14 @@ def hard():
     numbers = {"A1": 1, "A2": 2, "A3": 3, "A5": F.formula("A5", "SUM(test_range)", 6)}
     more = [("Sheet2", {"A1": 4, "A2": 5, "A3": 6, "A5": F.formula("A5", "SUM(test_range)", 15)}, {}), ("My data", {"A1": 7}, {})]
     local = F.book(more=[("Sheet1", numbers, {}), *more], names=[("Other", "Data!$A$1"), ("test_range", "$A$1:$A$3")])
-    sheets = ["Data", "Sheet1", "Sheet2", "'My data'"]
+    sheets = ["'Data'", "'Sheet1'", "'Sheet2'", "'My data'"]
     book("pos_name_local.xlsx", local,
          *(E(13, "noticeable", WORKBOOK, f"name test_range on {s.strip(chr(39))}", "$A$1:$A$3", s + "!$A$1:$A$3") for s in sheets),
          change={WORKBOOK: [('<definedName name="test_range">$A$1:$A$3</definedName>', "".join(
              f'<definedName name="test_range" localSheetId="{i}">{s}!$A$1:$A$3</definedName>' for i, s in enumerate(sheets)))]},
          loose=[WORKBOOK], note="6 on Sheet1 and 15 on Sheet2 stay")
     book("pos_name_local_own.xlsx", F.book(more=[("Second", {"A1": F.formula("A1", "Value", 0)}, {})], names=[("Value", "$B$2", ' localSheetId="1"')]),
-         E(13, "noticeable", WORKBOOK, "name Value", "$B$2", "Second!$B$2"), change={WORKBOOK: [(">$B$2<", ">Second!$B$2<")]})
+         E(13, "noticeable", WORKBOOK, "name Value", "$B$2", "'Second'!$B$2"), change={WORKBOOK: [(">$B$2<", ">'Second'!$B$2<")]})
     book("neg_name_in_name.xlsx", F.book(names=[("Double", "Value*2"), ("Value", "$A$1")]), left=[L(13, WORKBOOK, "name Value", "usedInName")])
     book("neg_name_relative.xlsx", F.book(names=[("Value", "$A1")]), left=[L(13, WORKBOOK, "name Value", "relative")])
     module = 'Attribute VB_Name = "Module1"\r\nSub Run()\r\n  Range("Value").Select\r\nEnd Sub\r\n'
@@ -835,7 +846,7 @@ def extra_changes():
     X(11, "pos_header_code_at_255.xlsx", S1, "&amp;C", "&amp;L", "the start of the header")
     X(12, "pos_long_text_two_cells.xlsx", STRINGS, "<t>short</t>", "<t>shorter</t>", "another text")
     X("12 space", "pos_long_text_space.xlsx", S1, f'<c r="F4" t="inlineStr"><is><t xml:space="preserve">', '<c r="F4" t="inlineStr"><is><t>', "the space at the end is not kept")
-    X(13, "pos_name_local.xlsx", WORKBOOK, "Sheet2!$A$1:$A$3", "Sheet2!$A$1:$A$4", "the address of one of the new names")
+    X(13, "pos_name_local.xlsx", WORKBOOK, "'Sheet2'!$A$1:$A$3", "'Sheet2'!$A$1:$A$4", "the address of one of the new names")
     X(14, "pos_floor_three.xlsx", S1, "FLOOR(B3,2)", "FLOOR(B3,3)", "the other call in the same formula")
     X(15, "pos_bad_address_value.xlsx", S1, "<v>10</v>", "<v>11</v>", "the number that had to stay")
     X("15 chain", "pos_bad_address_value.xlsx", S1, "<f>B2+1</f>", "", "one more formula is gone")
@@ -854,6 +865,9 @@ def extra_changes():
     X(29, p + "pos_validation_lost_sheet.xlsx", S1, 'allowBlank="1"', 'allowBlank="0"', "another property of the check")
     X(30, "pos_name_semicolon_quoted.xlsx", WORKBOOK, "{1;2}", "{1,2}", "an array is another thing: ; divides its rows")
     X(32, "pos_theme_missing.xlsx", LINKS, f'<Relationship Id="rId31" Type="{R}/styles" Target="styles.xml"/>', "", "a link that is alive")
+    X("32 properties", "pos_properties_missing.xlsx", "_rels/.rels",
+      '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/>',
+      "", "the link to the other properties is alive")
     X(33, "pos_sheet_link_one.xlsx", WORKBOOK, 'sheetId="2"', 'sheetId="3"', "the number of the sheet")
     X(35, p + "pos_cell_order.xlsx", S1, '<c r="C1" t="s"><v>2</v></c><c r="D1" t="s"><v>3</v></c>', '<c r="C1" t="s"><v>3</v></c><c r="D1" t="s"><v>2</v></c>',
       "the values change places with the cells")
