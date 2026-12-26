@@ -2,25 +2,30 @@
 
 **RU** · [EN](#english)
 
-Приложение для macOS, которое анализирует файлы Excel, безопасно их уменьшает и чинит книги, которые Excel может не открыть. Исходный файл только читается и никогда не изменяется, данные не покидают Mac.
+Приложение для macOS, которое анализирует файлы Excel, безопасно их уменьшает, чинит книги, которые Excel может не открыть, и адаптирует книги из Google Таблиц. Исходный файл только читается и никогда не изменяется, данные не покидают Mac.
 
 - **Уменьшение** не меняет значения, формулы и вид листов.
-- **Починка** меняет в копии только то, что вы увидели в списке и отметили.
+- **Починка и адаптация** меняют в копии только то, что вы увидели в списке и отметили.
 
 До версии 0.5 программа называлась Excel Optimizer. Excel – товарный знак Microsoft; SheetSlim не связан с Microsoft и
 не одобрен ею.
 
-## Что умеет версия 1.2 «Починка»
+## Что умеет версия 1.3 «Google Таблицы»
 
 Приложение ведёт по шагам: книга, что нашли, разрешения, копия. Все операции и отчёты по отдельности — в расширенном
 виде.
 
+**Новое в 1.3.** Книгу, скачанную из Google Таблиц, программа адаптирует под Excel в копии: записывает формулы так, как их
+читает Excel, а вместо «застывших» формул Google оставляет их значения. Каждый вид замен вы отмечаете сами. Ответы формул
+программа не считает и с Google не сравнивает. Формулы `ТЕКСТ` с кодами дат и функции, которых в Excel нет, она только
+показывает. Подробно — в [справке](docs/help/ru.md#книга-из-google-таблиц).
+
 С версии 1.2 программа чинит копию книги, если нашла, из-за чего Excel может её не открыть, и умеет исправить все
 найденные причины: ошибки в записи файла, слишком длинные имена листов и тексты, неверные форматы и шрифты, ссылки на то,
 чего в файле уже нет. Каждое заметное изменение вы отмечаете сами. Некоторые причины программа только называет: например,
-два листа с одним именем, оформление ячеек, которого в файле нет, формулы Google Sheets, которые Excel не принимает,
-нечитаемую часть файла. С такой причиной починенной копии не будет. Саму копию в Excel программа не открывает, поэтому и не
-обещает, что Excel её откроет. Подробно — в [справке](docs/help/ru.md#починка-книги).
+два листа с одним именем, оформление ячеек, которого в файле нет, нечитаемую часть файла. С такой причиной починенной
+копии не будет. Саму копию в Excel программа не открывает, поэтому и не обещает, что Excel её откроет. Подробно — в
+[справке](docs/help/ru.md#починка-книги).
 
 Создаёт уменьшенную копию книги:
 
@@ -55,16 +60,17 @@
 - **картинки:** формат, размер, разрешение, точные дубликаты и внешние картинки;
 - **стили:** сколько в книге стилей и форматов и сколько места занимает их таблица;
 - **проблемы** — по темам, с объяснением «чем грозит» и «что делать»: потерянные ссылки в формулах, следы выгрузки из
-  Google Sheets, несколько десятков причин, из-за которых Excel может не открыть книгу. Многие из этих причин программа с
-  версии 1.2 исправляет в копии, остальное из этого списка только показывает.
+  Google Таблиц, несколько десятков причин, из-за которых Excel может не открыть книгу. Многие из этих причин и часть
+  формул Google программа исправляет в копии, остальное из этого списка только показывает.
 
 Отчёт анализа и отчёт об оптимизации можно сохранить в Markdown (на языке интерфейса) или JSON. То же самое делает
-командная строка `xlopt`; ещё она чинит книги (`xlopt repair`) и сравнивает две книги (`xlopt validate`).
+командная строка `xlopt`; ещё она чинит книги (`xlopt repair`), адаптирует
+книги из Google Таблиц (`xlopt adapt`) и сравнивает две книги (`xlopt validate`).
 
-| Формат | Что доступно в 1.2 |
+| Формат | Что доступно в 1.3 |
 | --- | --- |
-| .xlsx, .xlsm, .xltx, .xltm | полный анализ, в том числе Strict Open XML; оптимизация; починка |
-| .xlsb | анализ на уровне пакета: части, вес, листы, картинки; содержимое листов глубже структуры не разбирается; оптимизация упаковки. Диапазоны, правила, имена, связи, стили и формулы не проверяются и не меняются, `xlopt validate` такие книги не сравнивает. Починки нет |
+| .xlsx, .xlsm, .xltx, .xltm | полный анализ, в том числе Strict Open XML; оптимизация; починка и адаптация, кроме Strict |
+| .xlsb | анализ на уровне пакета: части, вес, листы, картинки; содержимое листов глубже структуры не разбирается; оптимизация упаковки. Диапазоны, правила, имена, связи, стили и формулы не проверяются и не меняются, `xlopt validate` такие книги не сравнивает. Починки и адаптации нет |
 | .xlam | только анализ |
 | .xls (Excel 97–2003) | отказ с советом сохранить как .xlsx |
 | зашифрованные и защищённые паролем | отказ с советом снять пароль в Excel |
@@ -193,7 +199,7 @@ xlopt analyze Книга.xlsx --format json --out Книга.report.json
 
 Все опции и коды возврата — `xlopt analyze --help`. Код 0 — отчёт готов, 2 — файл отклонён (отчёт всё равно выводится),
 3 — один из модулей анализа завершился с ошибкой, 64 — неверные аргументы, 73 — отчёт не записан. `anonymize` описана выше,
-`optimize`, `repair` и `validate` — ниже.
+`optimize`, `repair`, `adapt` и `validate` — ниже.
 
 Общее для всех команд:
 
@@ -329,6 +335,32 @@ xlopt repair Книга.xlsx --accept all --out "Книга (fixed).xlsx" --list
 - Коды: 0 — готово, список показан или чинить нечего; 4 — есть причина, которую программа не исправляет; 5 — нужно
   согласие или подтверждение; 6 — проверка не пройдена, копии нет. Все коды — `xlopt repair --help`.
 
+#### `xlopt adapt`
+
+Готовит к работе в Excel книгу, скачанную из Google Таблиц. Без `--accept` и `--out` только показывает, что изменится, что
+теряется и что посмотреть самим, и подсказывает нужные `--accept`:
+
+```bash
+xlopt adapt Книга.xlsx --lang ru
+```
+
+Согласиться со списком, записать копию и полный список изменений:
+
+```bash
+xlopt adapt Книга.xlsx --accept all,formula-to-value --out "Книга (fixed).xlsx" --list изменения.csv
+```
+
+`all` не включает три вида, при которых теряется формула или прежнее значение: `formula-rewritten` — похожая формула
+Excel, `formula-to-value` — последнее значение вместо формулы, `error-value` — ошибка вместо текста с её названием.
+Назовите те, что есть в списке первой команды, иначе копии не будет (код 5).
+
+- Ответы формул программа не считает и с Google не сравнивает: сверьте места из списка сами.
+- Если книга ещё и повреждена, починка входит в тот же список. `repair` из формул Google берёт только те, из-за которых
+  Excel может не открыть книгу.
+- Книги `.xlsb`, `.xlam` и файлы Strict не адаптируются (код 4).
+- Остальное — как у `repair`: копия сразу уменьшается, `--no-optimize` это отключает, формулы и тексты есть только в
+  `--list`. Коды — `xlopt adapt --help`.
+
 #### `xlopt validate`
 
 Сравнивает исходный файл и копию: значения, формулы, видимое оформление, ширину столбцов, высоту строк, условное
@@ -346,8 +378,8 @@ Excel перенумеровывает стили и общие строки. К
 пустые ячейки, формат пустых строк и столбцов, повторы одинаковых правил. Сравнение не заменяет открытие копии в Excel.
 Отчёт содержит имена обоих файлов и имена листов с отличиями.
 
-Починенная копия отличается от исходной книги намеренно, поэтому код будет 6. Что изменено, сказано в отчёте
-`xlopt repair`, полный список — в файле `--list`.
+Починенная или адаптированная копия отличается от исходной книги намеренно, поэтому код будет 6. Что изменено, сказано в
+отчёте `xlopt repair` или `xlopt adapt`, полный список — в файле `--list`.
 
 ## Приватность
 
@@ -543,25 +575,31 @@ XLOPT_BENCH_FILE=<книга.xlsx> XLOPT_BENCH_PART=/xl/worksheets/sheet1.xml To
 
 ## English
 
-A macOS app that analyzes Excel files, safely makes them smaller and repairs workbooks that Excel may not open. The source file is only read and never modified, and no data leaves your Mac.
+A macOS app that analyzes Excel files, safely makes them smaller, repairs workbooks that Excel may not open and adapts
+workbooks from Google Sheets. The source file is only read and never modified, and no data leaves your Mac.
 
 - **Making a file smaller** does not change the values, the formulas or the look of the sheets.
-- **A repair** changes in the copy only what you saw in the list and ticked.
+- **A repair and an adaptation** change in the copy only what you saw in the list and ticked.
 
 Up to version 0.5 the app was called Excel Optimizer. Excel is a trademark of Microsoft; SheetSlim is not affiliated with
 or endorsed by Microsoft.
 
-### What version 1.2 "Repair" does
+### What version 1.3 "Google Sheets" does
 
 The app leads you through steps: workbook, findings, permissions, copy. All the operations and reports one by one are in the
 advanced view.
 
+**New in 1.3.** The app adapts, in a copy, a workbook downloaded from Google Sheets for Excel: it writes formulas the way
+Excel reads them and keeps the values in place of “frozen” Google formulas. You tick each kind of change yourself. The app
+does not calculate the answers of formulas or compare them with Google. Formulas with `TEXT` and date codes, and functions
+that Excel does not have, are only shown. Details are in the [help](docs/help/en.md#a-workbook-from-google-sheets).
+
 Since version 1.2 the app repairs a copy of a workbook if it has found what may keep Excel from opening it and can fix all
 the causes it found: errors in how the file was written, sheet names and texts that are too long, wrong formats and fonts,
 references to what is no longer in the file. You tick every noticeable change yourself. Some causes the app only names: for
-example, two sheets with the same name, cell formatting that is not in the file, Google Sheets formulas that Excel does not
-accept, a part of the file that cannot be read. With such a cause there is no repaired copy. The app does not open the copy
-in Excel, so it does not promise that Excel will open it. Details are in the [help](docs/help/en.md#repairing-a-workbook).
+example, two sheets with the same name, cell formatting that is not in the file, a part of the file that cannot be
+read. With such a cause there is no repaired copy. The app does not open the copy in Excel, so it does not promise
+that Excel will open it. Details are in the [help](docs/help/en.md#repairing-a-workbook).
 
 It makes a smaller copy of a workbook:
 
@@ -597,16 +635,17 @@ Before anything is written, the app shows:
 - **images:** format, size, resolution, exact duplicates and external images;
 - **styles:** how many styles and formats the workbook has and how much space their table takes;
 - **problems** — by topic, with what each can lead to and what to do: lost references in formulas, traces of an export
-  from Google Sheets, several dozen reasons why Excel may not open the workbook. Since version 1.2 the app fixes many of
-  these reasons in a copy; everything else on this list it only shows.
+  from Google Sheets, several dozen reasons why Excel may not open the workbook. The app fixes many of these
+  reasons and some of the Google formulas in a copy; everything else on this list it only shows.
 
 The analysis report and the optimization report can be saved as Markdown (in the interface language) or JSON. The `xlopt`
-command line does the same; it also repairs workbooks (`xlopt repair`) and compares two workbooks (`xlopt validate`).
+command line does the same; it also repairs workbooks (`xlopt repair`), adapts workbooks from Google
+Sheets (`xlopt adapt`) and compares two workbooks (`xlopt validate`).
 
-| Format | In 1.2 |
+| Format | In 1.3 |
 | --- | --- |
-| .xlsx, .xlsm, .xltx, .xltm | full analysis, Strict Open XML included; optimization; repair |
-| .xlsb | package-level analysis: parts, weight, sheets, images; sheet content is not read beyond its structure; packaging optimization. Ranges, rules, names, links, styles and formulas are neither checked nor changed, and `xlopt validate` does not compare such workbooks. No repair |
+| .xlsx, .xlsm, .xltx, .xltm | full analysis, Strict Open XML included; optimization; repair and adaptation, except Strict |
+| .xlsb | package-level analysis: parts, weight, sheets, images; sheet content is not read beyond its structure; packaging optimization. Ranges, rules, names, links, styles and formulas are neither checked nor changed, and `xlopt validate` does not compare such workbooks. No repair or adaptation |
 | .xlam | analysis only |
 | .xls (Excel 97–2003) | rejected, with advice to save as .xlsx |
 | encrypted and password-protected | rejected, with advice to remove the password in Excel |
@@ -733,7 +772,7 @@ xlopt analyze Book.xlsx --format json --out Book.report.json
 
 All options and exit codes: `xlopt analyze --help`. Exit code 0 — the report is made, 2 — the file is rejected (the
 report is still printed), 3 — one of the analysis modules ended with an error, 64 — wrong arguments, 73 — the report was
-not written. `anonymize` is described above, `optimize`, `repair` and `validate` below.
+not written. `anonymize` is described above, `optimize`, `repair`, `adapt` and `validate` below.
 
 The same for all commands:
 
@@ -870,6 +909,32 @@ in full by `--list`, while the screen shows only the length of a long text.
 - Codes: 0 — done, the list is shown, or nothing to repair; 4 — there is a cause the app does not fix; 5 — something is not
   accepted or confirmed; 6 — the check failed, no copy. All codes: `xlopt repair --help`.
 
+##### `xlopt adapt`
+
+Prepares a workbook downloaded from Google Sheets for Excel. Without `--accept` and `--out` it only shows what would
+change, what is lost and what to look at yourself, and names the `--accept` kinds you need:
+
+```bash
+xlopt adapt Book.xlsx --lang en
+```
+
+To accept the list and write the copy and the full list of changes:
+
+```bash
+xlopt adapt Book.xlsx --accept all,formula-to-value --out "Book (fixed).xlsx" --list changes.csv
+```
+
+`all` leaves out the three kinds that lose a formula or an earlier value: `formula-rewritten` — a similar Excel formula,
+`formula-to-value` — the last value in place of a formula, `error-value` — an error in place of the text that names
+it. Name those that the first command lists; otherwise there is no copy (code 5).
+
+- The app does not calculate the answers of formulas or compare them with Google: compare the listed places yourself.
+- If the workbook is broken as well, its repair is on the same list. `repair` takes only the Google formulas because of
+  which Excel may not open the workbook.
+- `.xlsb`, `.xlam` and Strict files are not adapted (code 4).
+- The rest is as in `repair`: the copy is made smaller at once unless you add `--no-optimize`, and only `--list` holds
+  formulas and texts. Codes: `xlopt adapt --help`.
+
 ##### `xlopt validate`
 
 Compares the original file with a copy: values, formulas, visible formatting, column widths, row heights, conditional
@@ -888,8 +953,8 @@ report does not show what was removed on purpose: empty cells, formats of empty 
 rules. The comparison does not replace opening the copy in Excel. The report contains the names of both files and of the
 sheets that differ.
 
-A repaired copy differs from the original workbook on purpose, so the code is 6. The report of `xlopt repair` says what was
-changed, and the full list is in the `--list` file.
+A repaired or adapted copy differs from the original workbook on purpose, so the code is 6. The report of `xlopt
+repair` or `xlopt adapt` says what was changed, and the full list is in the `--list` file.
 
 ### Privacy
 

@@ -5,6 +5,38 @@
 
 All notable changes by version. Full release notes (RU/EN) are in [docs/release-notes/](docs/release-notes/).
 
+## [1.3.0]
+
+«Google Таблицы»: книгу, скачанную из Google Таблиц, программа адаптирует под Excel в копии. Каждую замену видно заранее и
+отмечаете её вы. Уменьшение по-прежнему не меняет значения, формулы и вид. / “Google Sheets”: the app adapts, in a copy, a
+workbook downloaded from Google Sheets for Excel. Every change is shown beforehand and ticked by you. Making a file smaller
+still does not change values, formulas or the look.
+
+### Приложение / The app
+
+- Кнопка «Адаптировать под Excel» и шаг «Замены». Формулы Google записываются так, как их читает Excel, вместо застывших
+  остаются значения. Копия сразу и уменьшается. / The button “Adapt for Excel” and the step “Changes”. Google formulas are
+  written the way Excel reads them, and values take the place of frozen ones. The copy is made smaller at once.
+- «Посмотрите сами»: места, которые программа не меняет, например `ТЕКСТ` с кодами дат и функции, которых в Excel нет. /
+  “Have a look yourself”: the places that the app does not change, such as `TEXT` with date codes and functions that Excel
+  does not have.
+- Починка исправляет и формулы Google, из-за которых Excel может не открыть книгу. / The repair also corrects the Google
+  formulas because of which Excel may not open the workbook.
+- Файлы Strict, `.xlsb` и `.xlam` не адаптируются. / Strict, `.xlsb` and `.xlam` files are not adapted.
+
+### Проверка / Checks
+
+- Адаптированная копия сравнивается с исходной книгой и со списком замен. Ответы формул программа не считает и с Google не
+  сравнивает. / An adapted copy is compared with the original workbook and with the list of changes. The app does not
+  calculate the answers of formulas or compare them with Google.
+- Книга без листов или без единого видимого листа починенной копии не получает. / A workbook without sheets, or without a
+  single visible one, gets no repaired copy.
+
+### xlopt
+
+- Новая команда `xlopt adapt`: показывает замены и места, на которые нужно посмотреть, а с `--accept` записывает копию. / A
+  new command, `xlopt adapt`: it shows the changes and the places to look at and, with `--accept`, writes a copy.
+
 ## [1.2.0]
 
 «Починка»: книгу, которую Excel может не открыть, программа чинит в копии. Каждую правку видно заранее, заметные

@@ -2,7 +2,7 @@
 
 [RU](ru.md) · **EN**
 
-This help describes version 1.2. What changed from version to version is in the [changelog](../../CHANGELOG.md).
+This help describes version 1.3. What changed from version to version is in the [changelog](../../CHANGELOG.md).
 
 - [What the app does](#what-the-app-does)
 - [Installation and first launch](#installation-and-first-launch)
@@ -11,7 +11,7 @@ This help describes version 1.2. What changed from version to version is in the 
 - [Problems](#problems)
 - [Repairing a workbook](#repairing-a-workbook)
 - [Styles](#styles)
-- [Workbooks from Google Sheets](#workbooks-from-google-sheets)
+- [A workbook from Google Sheets](#a-workbook-from-google-sheets)
 - [Optimization in the advanced view](#optimization-in-the-advanced-view)
 - [Confirmations](#confirmations)
 - [Operations](#operations)
@@ -28,7 +28,8 @@ SheetSlim shows what takes up space in an Excel workbook and writes a smaller co
 values, formulas and look of the sheets stay the same in the copy. If the check finds a difference, the copy is not saved.
 
 If Excel may not open the workbook and the cause can be fixed, the app repairs a copy. Then only what you ticked changes in
-it, see [Repairing a workbook](#repairing-a-workbook).
+it, see [Repairing a workbook](#repairing-a-workbook). In the same way it adapts a workbook downloaded from Google
+Sheets for Excel, see [A workbook from Google Sheets](#a-workbook-from-google-sheets).
 
 What the app never does:
 
@@ -53,7 +54,7 @@ What it cannot do:
 
 | Format | What is available |
 | --- | --- |
-| .xlsx, .xlsm, .xltx, .xltm | analysis and all operations |
+| .xlsx, .xlsm, .xltx, .xltm | analysis, all operations, repair and adaptation. Strict files: no repair or adaptation |
 | .xlsb | analysis without the content of sheets; recompression, calculation chain, thumbnail |
 | .xlam (add-in) | analysis only |
 | .xls (Excel 97–2003) | not supported: save the workbook as .xlsx in Excel |
@@ -202,7 +203,8 @@ names, styles, formatting, sheets, file. Cases of one kind are one line. Under t
 - errors and warnings have “What it can lead to”, notes have “Why it matters”;
 - “What to do”;
 - “Can be fixed by”, if one of the operations does that. Without this line the optimization does not fix it. The causes that
-  may keep Excel from opening the workbook are fixed by the [repair](#repairing-a-workbook); its button is under them;
+  may keep Excel from opening the workbook are fixed by the [repair](#repairing-a-workbook), and Google formulas by the
+  [adaptation](#a-workbook-from-google-sheets); their buttons are under them;
 - “Details”: the code, the module and the addresses.
 
 Levels: **error** — something in the file is broken or cannot be read; **warning** — a possible problem or a cause of extra
@@ -216,10 +218,12 @@ overlap, a filter or a frozen area is written wrongly, a sheet is missing from t
 references to links and table columns that the workbook does not have, and Google Sheets formulas that Excel does not
 accept. This is a warning, not a verdict: first try to open the original workbook.
 
-- **It opens** — it does not need a repair. But to make such a workbook smaller in the app you still have to repair it first.
-- **It does not open** — click “Repair the Workbook”, see [Repairing a workbook](#repairing-a-workbook). If it cannot be
-  repaired, do what is written under the cause: for example, correct the named place in the program that made the workbook,
-  take a backup copy, or correct the formulas in Google Sheets and download the workbook again.
+- **It opens** — it does not need a repair. But to make such a workbook smaller in the app you still have to repair or
+  adapt it first.
+- **It does not open** — click “Repair the Workbook” or “Adapt for Excel”, see
+  [Repairing a workbook](#repairing-a-workbook) and [A workbook from Google Sheets](#a-workbook-from-google-sheets).
+  If it cannot be corrected, do what is written under the cause: for example, correct the named place in the program
+  that made the workbook, take a backup copy, or correct the formulas in the Google spreadsheet and download it again.
 
 The command `xlopt optimize` does not repair the workbook: it warns you before it writes, and the copy behaves like the
 original workbook. Names are the exception: if the cause is in a name that nothing uses, the
@@ -236,7 +240,8 @@ links the workbook does not have, errors saved in cells. Formulas of `.xlsb` wor
 ## Repairing a workbook
 
 If the app has found something in a workbook that may keep Excel from opening it, it offers to repair a copy. The original
-file is not changed. The repair works for .xlsx, .xlsm, .xltx and .xltm; the app does not repair .xlsb workbooks.
+file is not changed. The repair works for .xlsx, .xlsm, .xltx and .xltm; the app does not repair .xlsb workbooks and files
+in the strict Open XML format (Strict).
 
 ### How to repair
 
@@ -300,8 +305,8 @@ cannot repair this workbook” and shows where the cause is and what you can do 
 - a formula holds an address that makes no sense, and there is no last value to keep;
 - a sheet name is longer than 31 characters, and not every reference to it can be corrected;
 - two sheets have the same name;
-- the workbook has Google Sheets formulas that Excel does not accept, see
-  [Workbooks from Google Sheets](#workbooks-from-google-sheets);
+- the workbook has a Google formula that nothing can replace, see
+  [If the workbook cannot be adapted](#if-the-workbook-cannot-be-adapted);
 - a part of the file cannot be read;
 - there is more than one way to correct it, and the app does not know the right one;
 - more than 500,000 places need a fix.
@@ -323,9 +328,10 @@ result with the original workbook.
 
 ### The list of changes
 
-After saving, “What was changed” lists every fix: the place, before, after, what is lost. The button “Save the Whole List…”
-writes it to a CSV file. If the list is long or holds the shortened text of a cell, you can save it before the repair too.
-You do not have to: the copy does not depend on the list.
+It is the same for a repair and an adaptation. After saving, “What was changed” lists every fix: the place, before,
+after, what is lost. The button “Save the Whole List…” writes it to a CSV file. If the list is long or holds the
+shortened text of a cell, you can save it before the repair too. You do not have to: the copy does not depend on the
+list.
 
 **The file will hold sheet names, formulas and texts from the workbook**, including the full text of the long cells. Look
 through it before you send it.
@@ -350,20 +356,105 @@ There are two operations: [removal of unused cell styles](#removal-of-unused-cel
 [merging of identical ones](#merging-of-identical-cell-styles). The other parts of the style table (fonts, fills, formats of
 rules and tables) are only counted and shown.
 
-## Workbooks from Google Sheets
+## A workbook from Google Sheets
 
-If a workbook was downloaded from Google Sheets, the app looks for what does not work the same way in Excel:
+Google Sheets can save an Excel workbook, but it writes some formulas in another way than Excel reads them. Because of
+this Excel may not open the workbook, or its cells may show `#NAME?` or a number that is no longer updated. The app
+can adapt the workbook: write a copy where such formulas are changed. The original file is not changed.
 
-- formulas that may keep Excel from opening the workbook, in cells, conditional formatting and data validation;
-- “frozen” formulas: Excel shows the values as they were at the download and does not update them;
-- newer functions spelled the way Excel does not, and functions only Google Sheets has;
-- errors saved as plain text;
-- format codes in `TEXT` that Excel with Russian settings reads differently.
+### How to adapt
 
-**The app does not repair these formulas.** It shows where they are and what to do in Google Sheets or in Excel. If they may
-keep Excel from opening the workbook, the app does not save a copy: first replace these formulas in Google Sheets and
-download the workbook again. Everything else in the copy behaves as in the original workbook. The list of what is found is
-not complete.
+1. **Workbook.** In Google Sheets choose “File → Download → Microsoft Excel (.xlsx)” and open the file in SheetSlim. It is
+   better to take the file straight from Google: if it was already saved in Excel, the app can change only frozen
+   formulas.
+2. **The start.** Click “Adapt for Excel”. The button is on the screen “Excel may not open this workbook” or on the
+   “Findings” step, and in the advanced view in “Problems”. If there is no button, there is nothing to
+   change, or the app cannot do it.
+3. **Changes.** Under the heading “What we will change” there are checkboxes, one for each kind of change. “Show the
+   changes” opens a list: the place, before, after. Nothing is ticked in advance. Tick every line and click “Adapt for
+   Excel”: you cannot make only some of the changes.
+4. **Permissions.** The workbook can be made smaller at once, as in the [simple view](#simple-view). You do not have
+   to tick anything.
+5. **Copy.** Click “Save the Copy…”. The app suggests the name itself: “Book (fixed).xlsx”.
+
+If Excel can open the workbook as it is, you do not have to adapt it. “Back” returns to making it smaller; in the advanced
+view, “Go Back to the Workbook without the Changes” does.
+
+### What the app changes
+
+On the screen you see only the checkboxes that your workbook needs.
+
+| Checkbox | What changes | When to leave it off |
+| --- | --- | --- |
+| “Write cells the way Excel reads them” | The values and the meaning of the formulas stay the same. `MINIFS`, `IFS` and `LAMBDA` belong here, for example | There is no reason to leave it off |
+| “Make formulas work again, though the answers may differ from Google” | Formulas such as `SORT` and `UNIQUE` calculate again. Each place says how the answer may differ | The answers have to be the same, and you cannot compare them with the Google spreadsheet |
+| “Replace formulas with similar Excel formulas” | Descending sorts, ranges in `{…}` and some other formulas are written in another way | You cannot compare these cells with the Google spreadsheet |
+| “Keep the last values instead of formulas” | The numbers and texts are the same but will not follow the data | You need the formulas in the copy: they stay only in the original workbook |
+| “Bring back errors that became plain text” | A text such as `#N/A` becomes a real error, and sums with it show an error too | You need the sums without errors: correct the cells in Google first |
+
+How the answer may differ:
+
+- Excel may take “Anna” and “anna” for one and the same;
+- texts and blank cells may be sorted in another order;
+- blank cells may become zeros;
+- a decimal number inside a text may look different: 25,5 instead of 25.5;
+- if a formula fills several cells, the result stays in them and does not grow with the data.
+
+Older versions of Excel lack some of the new functions and show `#NAME?`. Open the copy in Excel 2024 or Microsoft 365.
+
+### What a frozen formula is
+
+Not every Google formula has a counterpart in Excel. Google then puts a ready answer into the file, as it was on the
+day of the export. This happens with `QUERY`, `IMPORTRANGE`, `GOOGLEFINANCE`. The cell looks as usual, but its value
+no longer changes, even when the data do. In the copy only the value stays in place of such a formula, and the earlier
+formula is in the list of changes.
+
+If you need fresh data, update the spreadsheet in Google, download it again and adapt it once more. If a macro, a name or
+another formula may look at a frozen formula, the app leaves it alone.
+
+### What to look at yourself
+
+The app does not change these places, it lists them under “Have a look yourself”. They do not keep the workbook from
+opening:
+
+- **`TEXT` with codes for dates and numbers.** A Russian Excel may show `yyyy` instead of 2026. If the workbook will be
+  opened there, use Russian codes, for example `"ДД.ММ.ГГГГ"` and `"0,00"`.
+- **Functions that Excel does not have,** such as `ISEMAIL`. There will be `#NAME?`. Use another formula or keep the value
+  instead of it in the Google spreadsheet.
+- **Functions that may work differently in Excel,** such as `REGEXEXTRACT`. Enter the formula in Excel again and
+  compare the answer.
+- **Pictures from a link** (`IMAGE`). Insert them in Excel again.
+- **Formulas outside the cells:** in conditional formatting, data validation, names.
+
+### What an adaptation does not promise
+
+- **That the answers will match Google.** The app does not calculate the results of formulas or compare them with Google.
+  Compare the places from the list with the spreadsheet yourself.
+- **That Excel will open the copy.** The app checks that the copy has no cause that it knows of, and that apart from the
+  changes everything is as in the original workbook. It does not open the copy in Excel.
+
+### If the workbook cannot be adapted
+
+The screen “We cannot adapt this workbook” appears if there is nothing to put in place of even one formula because of
+which Excel may not open the workbook:
+
+- the cell holds no answer, or it shows an error;
+- the formula is not in a cell but in conditional formatting, data validation or a name;
+- a sheet could not be read to the end;
+- more than 500,000 places need a change.
+
+Correct this in the Google spreadsheet, download it again and open it here. The app does not adapt files in the strict
+Open XML format (Strict), .xlsb workbooks and .xlam add-ins: download the spreadsheet from Google as an ordinary
+.xlsx.
+
+### If the workbook is broken as well
+
+When a workbook has both Google formulas and other causes for Excel not to open it, the app offers a
+[repair](#repairing-a-workbook) first. One list holds both the broken places and those Google formulas because of
+which the workbook may not open. Every line has to be ticked, and there is one copy.
+
+The other Google formulas stay as they were, and the app says so below the list. To change them too, open the finished
+copy here and click “Adapt for Excel”. The command `xlopt adapt` does everything at once.
 
 ## Optimization in the advanced view
 
@@ -628,6 +719,9 @@ repaired first and can be made smaller then: both go into one copy. How this wor
 If the “Findings” step says “The cause is in the original workbook, and the copy will behave the same” instead, no
 repair is offered for this workbook.
 
+If it is all about Google formulas, the button is “Adapt for Excel” instead of “Repair the Workbook”, see
+[A workbook from Google Sheets](#a-workbook-from-google-sheets).
+
 ### When the workbook cannot be optimized
 
 Instead of the sizes, the “Findings” step shows “This workbook cannot be optimized”, the reason, what to do and the
@@ -723,7 +817,7 @@ Look a report through before you send it: the names of files and sheets may them
 | Analysis report | the file name and the SHA-256; the names of sheets, tables and PivotTables, VBA code names; up to 200 unused names; up to five style names; the addresses of cells with problems (up to five in a line), the names of errors and functions | the path of the file; cell values; the text of formulas; the addresses of external links and images, which are replaced by hashes |
 | Optimization report | the SHA-256; the sizes; what was done and what was not; the names of sheets | the file name and path; cell values; the removed names themselves, only their number |
 | List of names and links (“Save the list…”, `--removed-list`) | the names, their sheets and what they contain; link addresses and URLs are replaced by hashes | cell values. But what a name contains stays readable: it may be a number, a text, a server name or an e-mail address |
-| List of changes after a [repair](#repairing-a-workbook) (“Save the Whole List…”) | the names of sheets and tables, addresses, formulas and texts before and after the fix, the full text of shortened cells | what was not changed |
+| List of changes after a [repair](#repairing-a-workbook) or an [adaptation](#a-workbook-from-google-sheets) (“Save the Whole List…”) | the names of sheets and tables, addresses, formulas and texts before and after the fix, the full text of shortened cells | what was not changed |
 | `xlopt validate` report | the names of both files, the names of the sheets that differ, the removed names | cell values |
 
 The SHA-256 is a fingerprint of the file. The workbook cannot be restored from it, but it can show that two people have
@@ -806,6 +900,23 @@ once; with `--no-optimize` it is only repaired. `--sheet-name "old=new"` sets yo
 file holds sheet names, formulas and texts of the workbook: look it through before you send it. More about the repair is
 in [Repairing a workbook](#repairing-a-workbook).
 
+To prepare a workbook downloaded from Google Sheets for Excel, first look at what would change:
+
+```bash
+xlopt adapt Book.xlsx --lang en
+```
+
+Then accept the list and write the copy:
+
+```bash
+xlopt adapt Book.xlsx --accept all,formula-to-value --out "Book (fixed).xlsx" --list changes.csv
+```
+
+`all` leaves out the three kinds that lose a formula or an earlier value: `formula-rewritten`, `formula-to-value`,
+`error-value`. Name those that the first command lists. If the workbook is broken as well, the kinds of the repair are
+on the list too. The `--list` file also holds the places to look at yourself. More is in [A workbook from Google
+Sheets](#a-workbook-from-google-sheets).
+
 Compare the original file and the copy:
 
 ```bash
@@ -850,13 +961,13 @@ Exit codes:
 | 0 | done; for `optimize`, also a dry run or “nothing to optimize” (there is no copy then); for `validate`, no differences |
 | 2 | the file was rejected or could not be read; for `validate`, it cannot be compared or the comparison is incomplete |
 | 3 | `analyze`: one of the analysis modules ended with an error |
-| 4 | `optimize`: a copy of this workbook cannot be written. `repair`: there is a cause that the app does not fix. `anonymize`: the copy cannot be made |
-| 5 | a confirmation is needed, or `--accept` for `repair`; no copy was written |
-| 6 | `optimize`, `repair`: the check failed, no copy was written; `validate`: the workbooks differ |
+| 4 | `optimize`: a copy of this workbook cannot be written. `repair`, `adapt`: there is a cause that the app does not fix, or it does not change this format. `anonymize`: the copy cannot be made |
+| 5 | a confirmation is needed, or `--accept` for `repair` and `adapt`; no copy was written |
+| 6 | `optimize`, `repair`, `adapt`: the check failed, no copy was written; `validate`: the workbooks differ |
 | 64 | wrong arguments |
 | 70 | internal error |
 | 73 | the copy, the list or the report was not written: a file with this name already exists and `--overwrite` was not given; the original file was named, `--out` has a different extension from the original, or there was a disk error |
-| 74 | `optimize`, `repair`, `anonymize`: the copy is written, but the report or the list is not; `xlopt` says where the copy is |
+| 74 | `optimize`, `repair`, `adapt`, `anonymize`: the copy is written, but the report or the list is not; `xlopt` says where the copy is |
 | 130 | interrupted from the keyboard (Ctrl+C); 143 by SIGTERM, 129 by closing the terminal (SIGHUP) |
 
 In scripts, check not only for code 0 but also that the copy exists: if there is nothing to reduce, no file is created.
