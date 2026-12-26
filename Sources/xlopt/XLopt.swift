@@ -12,6 +12,7 @@ enum XLopt {
         }
         let interrupts = Interrupts.cancel(work)
         let outcome = await work.value
+        Interrupts.cleanUp()
         for line in outcome.errors { writeError(line) }
         var code = Interrupts.exitCode(of: outcome)
         // a closed pipe must not end the process before it says that there is a copy

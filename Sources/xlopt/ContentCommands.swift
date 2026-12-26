@@ -125,24 +125,9 @@ struct RepairCommand {
     /// The causes of the topic "the workbook may not open in Excel".
     static let audit = OpeningAudit { ProblemCatalog.topic(of: $0) == .opening }
 
-    /// The corrected file while it exists; for the handler of a second SIGINT, which removes the copy being made too
-    /// (`OutputFile.pending`).
+    /// The corrected file while it exists. Tests look here; what removes it is `RepairSession`, and `Interrupts` at the
+    /// end of the process.
     static let corrected = Mutex<String?>(nil)
-
-    /// Runs on the queue of the signals, just before the process ends.
-    static func removeCorrectedFile() {
-        corrected.withLock { path in
-            guard let path else { return }
-            _ = unlink(path)
-            // the folder of the file and that of the process; `rmdir` leaves one that is not empty
-            var folder = URL(filePath: path).deletingLastPathComponent()
-            for _ in 0..<2 {
-                guard folder.path.contains("/sheetslim-repair-") else { return }
-                _ = rmdir(folder.path)
-                folder.deleteLastPathComponent()
-            }
-        }
-    }
 
     private var words: RepairWords { RepairWords(messages: messages) }
 
