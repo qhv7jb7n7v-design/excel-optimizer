@@ -227,6 +227,10 @@ def build():
           f"SUM(INDEX(Data!A1:A6,N(IF(1,MATCH({X}UNIQUE(Data!B1:B6),Data!B1:B6,0)))))", "noticeable", "unique", v="6", array=True),
         f("SUM(MAP(UNIQUE(Data!B1:B6),LAMBDA(v,XLOOKUP(v,Data!B1:B6,Data!A1:A6))))",
           f"SUM({X}MAP({X}UNIQUE(Data!B1:B6),{L}({P}v,{X}XLOOKUP({P}v,Data!B1:B6,Data!A1:A6))))", "noticeable", "prefix", "unique", v="6"),
+        f("SUM(XMATCH(UNIQUE(Data!B1:B6),Data!B1:B6))", f"SUM({X}XMATCH({X}UNIQUE(Data!B1:B6),Data!B1:B6))",
+          "noticeable", "prefix", "unique", v="6", array=True),
+        f("SUM(IFNA(VLOOKUP(2,Data!A1:C6,{2,3},FALSE),0))", f"SUM({X}IFNA(VLOOKUP(2,Data!A1:C6,{{2,3}},FALSE),0))",
+          "none", "prefix", v="10", array=True),
         f("SUM(HLOOKUP(1,Data!A1:C6,SEQUENCE(2),FALSE))", f"SUM(HLOOKUP(1,Data!A1:C6,{X}SEQUENCE(2),FALSE))", "none", "prefix",
           v="3", array=True),
         f("XLOOKUP(UNIQUE(Data!B1:B6),Data!B1:B6,Data!A1:A6)", f"{X}XLOOKUP({X}UNIQUE(Data!B1:B6),Data!B1:B6,Data!A1:A6)",
@@ -245,8 +249,8 @@ def build():
     ], "a range beside the array, a formula that needs no change, and a shared one, which cannot be an array formula")
     look = "Data!B1:B6,Data!A1:A6"
     many = f(f"IFNA(XLOOKUP(Data!B1:B2,{look}),0)", f"{X}IFNA({X}XLOOKUP(Data!B1:B2,{look}),0)", "none", "prefix", kind="array",
-             ref="A9:B9", v="1")
-    many["more"] = [B.cell("B9", v=2)]
+             ref="A12:B12", v="1")
+    many["more"] = [B.cell("B12", v=2)]
     fx("neg_array_lookup", [
         left(f"SUM(XLOOKUP(UNIQUE(Data!B1:B6),{look}))", "unreadable", v="6"),
         left(f"SUM({X}XLOOKUP({{1;2;0}},{look})+0)", "unreadable", v="6"),
@@ -255,7 +259,10 @@ def build():
         left("SUM(INDEX(Data!A1:A6,XMATCH(UNIQUE(Data!B1:B6),Data!B1:B6)))", "unreadable", v="6"),
         left(f"LET(x,XLOOKUP(UNIQUE(Data!B1:B6),{look}),SUM(x))", "unreadable", v="6"),
         f("SUM(VLOOKUP(SORT(Data!A1:A6,1,TRUE),Data!A1:C6,3,FALSE))", "value", "formula", "noEquivalent", v="39"),
-        left(f"COUNTA(IFERROR(XLOOKUP(UNIQUE(Data!B1:B6),{look}),0))", "unreadable", v="3", kind="array", ref="A8"),
+        left("SUM(HLOOKUP(UNIQUE(Data!A1:C1,TRUE),Data!A1:C6,2,FALSE))", "unreadable", v="10"),
+        left("SUM(INDEX(Data!A1:A6,SEQUENCE(3)))", "unreadable", v="6"),
+        left("SUM(VLOOKUP(2,Data!A1:C6,{2,3},FALSE))", "unreadable", v="10"),
+        left(f"COUNTA(IFERROR(XLOOKUP(UNIQUE(Data!B1:B6),{look}),0))", "unreadable", v="3", kind="array", ref="A11"),
         many,
     ], "Excel looks for the first value only, in an array formula too; an array as the answer of the cells stays as Google wrote it")
     whole = f("FILTER(Data!A1:A6,Data!B1:B6)", "value", "formula", "noEquivalent", kind="array", ref="A1:C1", v="1")

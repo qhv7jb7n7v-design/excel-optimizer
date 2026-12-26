@@ -102,9 +102,9 @@ struct GoogleArrayUse {
     /// In Google they work as `ARRAYFORMULA` does.
     private static let whole = names("FILTER SORT SUMPRODUCT INDEX")
     /// The arguments where an array formula does not help either, from 0. The number of a column in `VLOOKUP` is not one
-    /// of them; `XMATCH` alone is not checked.
+    /// of them, and `MATCH` and `XMATCH` look for every item (Excel, 26.12.2026).
     private static let lookups: [String: Set<Int>] = [
-        "XLOOKUP": [0], "XMATCH": [0], "VLOOKUP": [0], "HLOOKUP": [0], "INDEX": [1, 2],
+        "XLOOKUP": [0], "VLOOKUP": [0], "HLOOKUP": [0], "INDEX": [1, 2],
     ]
     private static let typed = names("SUMPRODUCT MMULT MDETERM MINVERSE LOOKUP INDEX FILTER")
     /// Inside of `SUMPRODUCT` they calculate every item of a range; `IF` and `IFERROR` do not.
@@ -301,6 +301,9 @@ struct GoogleArrayUse {
                 }
             } else if let first = Self.choosing[name], number >= first, kind == .area || kind == .unknown {
                 handedOn = handedOn || kind
+            } else if kind == .constant, number == 2, name == "VLOOKUP" || name == "HLOOKUP" {
+                // the columns `{2,3}`: an ordinary formula answers from the first one, `SUMPRODUCT` is not checked
+                rest = rest || one(.array, place, isKeeping: true)
             } else {
                 rest = rest || one(kind, place, isKeeping: Self.keeping.contains(name))
             }

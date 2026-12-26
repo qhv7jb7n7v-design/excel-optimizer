@@ -645,6 +645,13 @@ private struct Case {
             "SUM(INDEX(C1:C3,N(IF(1,MATCH(_xlfn.UNIQUE(B1:B3),B1:B3,0)))))"
         )
         #expect(try await reasons(each, one, own, ContentOperation.setArrayFormula).isEmpty)
+        let (found, match) = ("SUM(XMATCH(UNIQUE(B1:B3),B1:B3))", "SUM(_xlfn.XMATCH(_xlfn.UNIQUE(B1:B3),B1:B3))")
+        #expect(try await reasons(found, match, own, ContentOperation.setArrayFormula).isEmpty)
+        let (two, columns) = (
+            "SUM(IFNA(VLOOKUP(1,B1:D3,{2,3},FALSE),0))", "SUM(_xlfn.IFNA(VLOOKUP(1,B1:D3,{2,3},FALSE),0))"
+        )
+        #expect(try await reasons(two, columns, own, ContentOperation.setArrayFormula).isEmpty)
+        #expect(try await !reasons(two, columns, "", ContentOperation.setText).isEmpty)
         // the answer of the cells themselves is not summed up
         #expect(!GoogleArrayCheck.arrayLoses("IFERROR(VLOOKUP(A2:A9,B1:C9,2,FALSE),0)"))
         #expect(!GoogleArrayCheck.arrayLoses("INDEX(C1:C3,MATCH(1,(A1:A3=1)*(B1:B3=2),0))"))

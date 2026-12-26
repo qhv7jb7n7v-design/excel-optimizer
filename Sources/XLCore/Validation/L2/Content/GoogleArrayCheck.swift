@@ -269,6 +269,8 @@ struct GoogleArrayCheck {
                 let value = single(value, context)
                 if value.isCut { isCut = true }
                 if value.isMissed { isMissed = true }
+                // the columns `{2,3}`: an array formula brings the others back
+                if value.isSet, index == 2, name.hasSuffix("LOOKUP"), name != "XLOOKUP" { isCut = true }
                 if value.isSet { passed.isSet = true }
             }
         }
@@ -288,7 +290,7 @@ struct GoogleArrayCheck {
     /// Where a function takes the first of several values whatever the formula is (Excel, 26.12.2026).
     private static func looksUp(_ name: String, _ index: Int) -> Bool {
         switch name {
-        case "HLOOKUP", "VLOOKUP", "XLOOKUP", "XMATCH": index == 0
+        case "HLOOKUP", "VLOOKUP", "XLOOKUP": index == 0
         case "INDEX": index == 1 || index == 2
         default: false
         }
@@ -305,7 +307,7 @@ struct GoogleArrayCheck {
             else { return true }
             return false
         }
-        return value.isRange && (context.isWhole || name == "XLOOKUP" || name == "XMATCH")
+        return value.isRange && (context.isWhole || name == "XLOOKUP")
     }
 
     private func item(_ arguments: [[GoogleFormulaNode]], _ values: [Value]) -> Value {

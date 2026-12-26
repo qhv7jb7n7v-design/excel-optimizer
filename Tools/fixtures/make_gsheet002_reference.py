@@ -316,7 +316,7 @@ DYNAMIC = set("""SORT SORTBY UNIQUE FILTER SEQUENCE RANDARRAY VSTACK HSTACK TAKE
 WRAPCOLS EXPAND TEXTSPLIT MAP BYROW BYCOL SCAN MAKEARRAY""".split())
 ARRAYS = DYNAMIC | set("TRANSPOSE MMULT MINVERSE MUNIT FREQUENCY LINEST LOGEST TREND GROWTH MODE.MULT".split())
 ONE, LIST, OPEN, RANGE, ARRAY, NAMED, KEPT, CUT, MISSED = range(9)
-LOOKUPS = {"XLOOKUP": (0,), "XMATCH": (0,), "VLOOKUP": (0,), "HLOOKUP": (0,), "INDEX": (1, 2)}
+LOOKUPS = {"XLOOKUP": (0,), "VLOOKUP": (0,), "HLOOKUP": (0,), "INDEX": (1, 2)}
 KEEPING = set("""ABS ROUND ROUNDUP ROUNDDOWN INT TRUNC MOD SIGN SQRT POWER EXP LN LOG LOG10 CEILING FLOOR LEN LEFT RIGHT MID UPPER LOWER
 TRIM SUBSTITUTE FIND SEARCH VALUE EXACT TEXT YEAR MONTH DAY WEEKDAY HOUR MINUTE DATE ISNUMBER ISTEXT ISBLANK ISERROR ISNA N COUNTIF
 COUNTIFS SUMIF SUMIFS""".split())
@@ -422,7 +422,8 @@ class Arrays:
             elif i >= first and x in (OPEN, RANGE):
                 on = max(on, x)
             else:
-                rest = max(rest, self.one(x, spill, whole, product and name in KEEPING))
+                columns = x == LIST and i == 2 and name in ("VLOOKUP", "HLOOKUP")
+                rest = max(rest, self.one(ARRAY if columns else x, spill, whole, product and (columns or name in KEEPING)))
         if missed:
             return MISSED
         if rest in (KEPT, CUT, MISSED):
