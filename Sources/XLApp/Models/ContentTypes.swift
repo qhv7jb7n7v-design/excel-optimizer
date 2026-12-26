@@ -453,6 +453,9 @@ extension ContentLeftover {
     /// `cause`, and after `advice` those of `problem.<cause>.advice`.
     public var words: (title: UIKey?, advice: UIKey) {
         switch (cause.rawValue, reason) {
+        case ("A-09.lostString", .notLinked): (.repairCantNotLinkedTexts, .repairCantNotLinkedAdvice)
+        case (_, .notLinked): (.repairCantNotLinkedTitle, .repairCantNotLinkedAdvice)
+        case ("A-09.calcChain", .ambiguous): (.repairCantChainUnknownTitle, .repairCantChainUnknownAdvice)
         case ("A-09.lostCellFormat", _): (.repairCantCellFormatTitle, .repairCantCellFormatAdvice)
         case ("A-09.calcChain", _): (.repairCantCalcChainTitle, .repairCantCalcChainAdvice)
         case ("A-09.tableName", _): (.repairCantTableNameTitle, .repairCantTableNameAdvice)

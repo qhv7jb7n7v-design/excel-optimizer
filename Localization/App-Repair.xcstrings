@@ -177,6 +177,38 @@
         }
       }
     },
+    "ui.repair.cant.chainUnknown.advice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The repair has to remove this list, but we are not sure that it is the list. Open the workbook in the program that made it and save it again."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "При починке этот список надо убрать, а мы не уверены, что это он. Откройте книгу в программе, где она создана, и сохраните заново."
+          }
+        }
+      }
+    },
+    "ui.repair.cant.chainUnknown.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The list of formulas in the file is recorded wrongly"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Список формул записан в файле с ошибкой"
+          }
+        }
+      }
+    },
     "ui.repair.cant.damaged.advice": {
       "localizations": {
         "en": {
@@ -301,6 +333,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Когда исправите это, откройте книгу здесь снова: остальное починим мы."
+          }
+        }
+      }
+    },
+    "ui.repair.cant.notLinked.advice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We do not remove it, and we do not save a copy, so that nothing is lost. Open the workbook in the program that made it and save it again."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Мы её не удаляем и копию не сохраняем, чтобы ничего не потерять. Откройте книгу в программе, где она создана, и сохраните заново."
+          }
+        }
+      }
+    },
+    "ui.repair.cant.notLinked.texts": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The part with the texts of the cells seems to be in the file, but the workbook does not refer to it"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Похоже, часть с текстами ячеек в файле есть, но книга на неё не ссылается"
+          }
+        }
+      }
+    },
+    "ui.repair.cant.notLinked.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What the workbook lacks seems to be in the file, but the workbook does not refer to it"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Похоже, недостающая часть в файле есть, но книга на неё не ссылается"
           }
         }
       }

@@ -233,6 +233,8 @@ func repairMatchesReference(_ book: String) async throws {
         if isFound(cause) { try left.insert(#require(codes[cause])) }
     }
     #expect(Set(proposal.leftovers.map(\.cause.rawValue)) == left)
+    let isElsewhere = try #require(row["left"]?.array).contains { $0["why"]?.string == "elsewhere" }
+    #expect(proposal.leftovers.contains { $0.reason == .notLinked } == isElsewhere)
     if left.isEmpty, row["recalculate"]?.bool == false { #expect(proposal.fixes.filter(\.recalculates).isEmpty) }
     checkTexts(proposal)
     if left.isEmpty, !proposal.fixes.isEmpty {
