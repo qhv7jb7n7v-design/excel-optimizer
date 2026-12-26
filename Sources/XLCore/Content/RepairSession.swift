@@ -267,10 +267,10 @@ public actor RepairSession: ContentRepairing {
         progress.temporaryFile(file)
         if Task.isCancelled { throw .cancelled }
 
-        let opened = await Self.open(file, like: source)
-        guard let identity = (opened.package as? ZipPackage).flatMap({ FileIdentity($0.file) }) else {
-            throw .auditFailed([.unreadable(nil)])
-        }
+        let opened = corrected.opened
+        guard let identity = (opened.package as? ZipPackage).flatMap({ FileIdentity($0.file) }),
+            FileIdentity(url: file) == identity
+        else { throw .execution(.sourceChanged) }
         guard opened.policy.writeBlockers.isEmpty else { throw .execution(.blocked(opened.policy.writeBlockers)) }
         let optimization = OptimizationSession(
             preflight: opened, optimizers: optimizers, sourceURL: file, origin: corrected.origin, audit: audit,
@@ -279,7 +279,12 @@ public actor RepairSession: ContentRepairing {
         // the file that will be optimized is the file that was checked; the second write uses the same answer
         let integrity: SourceIntegrityReport
         do throws(ExecutionError) { integrity = try await optimization.verifySource() } catch {
-            throw error == .cancelled ? .cancelled : .execution(error)
+            switch error {
+            case .cancelled: throw .cancelled
+            // every part was in order a moment ago; 0: the file has become shorter
+            case .blocked, .io(errno: 0): throw .execution(.sourceChanged)
+            default: throw .execution(error)
+            }
         }
         guard integrity.sha256 == corrected.sha256 else { throw .execution(.sourceChanged) }
         progress.report(.measuring, 0.2)
@@ -312,11 +317,6 @@ public actor RepairSession: ContentRepairing {
         return figures
     }
 
-    @concurrent private static func open(_ file: URL, like source: PreflightResult) async -> PreflightResult {
-        await preflight(
-            file, limits: source.context?.limits ?? ReadLimits(), log: source.context?.log ?? NoLog())
-    }
-
     /// Fills the cache of the figures. One that cannot be measured does not stop the repair: the optimization says so
     /// where it shows the figures.
     private func measure(_ optimization: OptimizationSession) async throws(ContentError) {
@@ -326,11 +326,6 @@ public actor RepairSession: ContentRepairing {
             if error == .cancelled { throw .cancelled }
         }
     }
-}
-
-private struct NoLog: CoreLog {
-    func debug(_ message: @autoclosure () -> String) {}
-    func warning(_ message: @autoclosure () -> String) {}
 }
 
 /// One value for one waiter, set once: what comes later is dropped. nil: nobody waits for the answer any longer.

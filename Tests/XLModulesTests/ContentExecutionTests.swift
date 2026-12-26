@@ -231,6 +231,21 @@ private let sample = "pos_two_causes.xlsx"
         #expect(desk.names.isEmpty)
     }
 
+    /// A refusal of both is told as the one of L2; the diagnosis alone refuses too, and an unfinished one.
+    @Test func eitherCheckRefuses() async throws {
+        let desk = try Desk(sample)
+        let failure = ContentL2Failure(reason: .undeclared)
+        let both = try await desk.write {
+            $0.check = StandInCheck(failures: [failure])
+            $0.audit = FixedAudit(answer: [.unreadable(nil)])
+        }
+        #expect(
+            both.error == .contentCheckFailed(ContentL2Report(checkedParts: 0, differences: 0, failures: [failure])))
+        let unfinished = try await desk.write { $0.audit = FixedAudit(answer: [.unreadable(nil)]) }
+        #expect(unfinished.error == .auditFailed([.unreadable(nil)]))
+        #expect(desk.names.isEmpty)
+    }
+
     /// The writer everybody uses: L2 of content with the list of the module, on every book it corrects.
     @Test func theRealL2AgreesWithEveryCorrectedBook() async throws {
         var written = 0

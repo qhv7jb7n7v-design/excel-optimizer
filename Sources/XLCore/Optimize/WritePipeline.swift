@@ -190,12 +190,21 @@ struct WritePipeline {
     /// The last check of the result, by a module, on the file L1 has read. The module gets it as it would get any
     /// workbook that is opened; a result that does not open as one is refused without asking.
     func prove(by audit: any ResultAudit, result: ReadOnlyFile, log: any CoreLog) async throws(ExecutionError) {
-        let opened = preflight(result, fileExtension: target.pathExtension, limits: limits, log: log)
+        let opened = open(result, log: log)
         try Executor.checkCancellation()
-        guard opened.package != nil else { throw .auditFailed([RewriteAuditFailure(.unreadable(nil))]) }
-        let failures = await audit.audit(opened)
+        try judge(opened, opened.package == nil ? [] : await audit.audit(opened))
+    }
+
+    /// The result as any workbook is opened, for the audit.
+    func open(_ result: ReadOnlyFile, log: any CoreLog) -> PreflightResult {
+        preflight(result, fileExtension: target.pathExtension, limits: limits, log: log)
+    }
+
+    /// `failures`: what the audit said of `opened`.
+    func judge(_ opened: PreflightResult, _ failures: [AuditFailure]) throws(ExecutionError) {
         // a cancelled audit may have looked at nothing
         try Executor.checkCancellation()
+        guard opened.package != nil else { throw .auditFailed([RewriteAuditFailure(.unreadable(nil))]) }
         if !failures.isEmpty { throw .auditFailed(failures.map(RewriteAuditFailure.init)) }
     }
 
