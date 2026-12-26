@@ -1,3 +1,22 @@
+/// A relationship to a worksheet as it is going to be written.
+package struct RestoredLink: Sendable {
+    let source: PartName
+    let id: String
+    let sheet: PartName
+
+    package init(source: PartName, id: String, sheet: PartName) {
+        (self.source, self.id, self.sheet) = (source, id, sheet)
+    }
+
+    /// Instead of the one of this `Id`, and of any other that leads to the sheet.
+    fileprivate func added(to found: [Relationship]) -> [Relationship] {
+        let type = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet"
+        let link = Relationship(
+            source: source, id: id, typeURI: type, kind: .worksheet, conformance: .transitional, target: .part(sheet))
+        return found.filter { $0.id != id && $0.target != link.target } + [link]
+    }
+}
+
 /// Reads the metadata parts of a package and builds its graph (F-03).
 public enum PackageGraphBuilder {
     /// Real packages hold a few megabytes of relationships. All `.rels` together may take this many times
@@ -7,6 +26,12 @@ public enum PackageGraphBuilder {
     /// Breadth-first from `/_rels/.rels`; every reachable `.rels` is read whole. A part that cannot be read
     /// does not stop the walk: it is listed and its source gets no outgoing relationships (R-11).
     public static func build(_ package: ZipPackage, contentTypes: ContentTypes, limits: ReadLimits) -> PackageGraph {
+        build(package, contentTypes: contentTypes, limits: limits, restoring: nil)
+    }
+
+    package static func build(
+        _ package: ZipPackage, contentTypes: ContentTypes, limits: ReadLimits, restoring link: RestoredLink?
+    ) -> PackageGraph {
         let index = package.index
         var relationships: [Relationship] = []
         var unreadable: [UnreadablePart] = []
@@ -28,7 +53,7 @@ public enum PackageGraphBuilder {
                 guard entry.uncompressedSize <= allowance else { throw PartReadError.limitExceeded(.total) }
                 allowance -= entry.uncompressedSize
                 let owner = try ownerOfRelationships(part, in: package)
-                let (found, isHollow) = try Relationship.parseAllowingHollow(
+                var (found, isHollow) = try Relationship.parseAllowingHollow(
                     metadata(part, of: package, limits: limits), source: owner, index: index, limits: limits)
                 if isHollow {
                     guard let owner, try mayHaveHollow(owner, package, contentTypes, limits: limits) else {
@@ -40,6 +65,7 @@ public enum PackageGraphBuilder {
                 guard found.count <= limits.maxRelationships - relationships.count else {
                     throw PartReadError.limitExceeded(.total)
                 }
+                if let link, source == link.source { found = link.added(to: found) }
                 for relationship in found {
                     relationships.append(relationship)
                     guard case .part(let target) = relationship.target,

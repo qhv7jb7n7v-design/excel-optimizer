@@ -25,7 +25,7 @@ struct RepairRun {
     var context: AnalysisContext
     var found = RepairFound()
     /// Of everything the repair says is gone.
-    let search: PackageSearch
+    private(set) var search: PackageSearch
     /// What the rules of A-09 found, by rule and part, as long as nobody took it.
     var causes: [Cause] = []
     /// Links to properties of the document that are not there; no edits: the link cannot be taken away, for a reason.
@@ -42,6 +42,12 @@ struct RepairRun {
         self.package = package
         self.context = context
         search = PackageSearch(package, context)
+    }
+
+    /// The rest of the diagnosis has to see a sheet that was found again: it may bring causes of its own.
+    mutating func use(_ better: AnalysisContext) {
+        context = better
+        search = PackageSearch(package, better)
     }
 
     mutating func proposal(_ answers: ContentAnswers) async throws -> ContentProposal {
@@ -71,6 +77,8 @@ struct RepairRun {
         for cause in causes { leaveAll(cause) }
         for cause in others.cells { found.leave(cause.code, .notSupported, places(cause.addresses, on: cause.part)) }
         repairLostProperties()
+        try repairLinkIDs()
+        try await leaveUnfit()
         // the diagnosis says of the copy that it cannot tell, and there would be none
         if report.isPartial, !found.drafts.isEmpty { try await leaveUnread() }
         try leaveUncertainChain()

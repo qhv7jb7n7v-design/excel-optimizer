@@ -109,6 +109,8 @@ final class SheetRepairPass: RepairPass {
     /// Empty lists, or what holds nothing else: the outermost element so far.
     private var empty: [(depth: Int, key: String, site: [NodeStep]?)] = []
     private var merges: [(area: CellArea, site: [NodeStep]?)] = []
+    /// A sheet may have one; with more, whose number is to be written is not sure.
+    private var mergeBlocks = 0
     private var mergeCount: (written: String?, site: [NodeStep]?, children: Int) = (nil, nil, 0)
 
     // the open row
@@ -183,7 +185,9 @@ final class SheetRepairPass: RepairPass {
             hasRules = false
         case "autoFilter": area = element.text(names.id("@ref")).flatMap(KeepAreas.area)
         case "sheetData": hasData = true
-        case "mergeCells": mergeCount = (element.text(names.id("@count")), site(), 0)
+        case "mergeCells":
+            mergeBlocks += 1
+            mergeCount = (element.text(names.id("@count")), site(), 0)
         default: break
         }
     }
@@ -339,6 +343,10 @@ final class SheetRepairPass: RepairPass {
         var removed: [(area: CellArea, site: [NodeStep]?)] = []
         for merge in merges where !kept.insert(merge.area).inserted { removed.append(merge) }
         for (number, merge) in removed.enumerated() {
+            guard mergeBlocks == 1 else {
+                leave("mergeOverlap", merge.area)
+                continue
+            }
             var edits = merge.site.map { [edit($0, .remove)] }
             let count = String(mergeCount.children - removed.count)
             if number == 0, let written = mergeCount.written, written != count, let site = mergeCount.site {

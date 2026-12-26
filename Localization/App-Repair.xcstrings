@@ -145,6 +145,38 @@
         }
       }
     },
+    "ui.repair.cant.cellAddress.advice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A cell says that it stands in a place that the sheet does not have there. Open the workbook in the program that made it and save it again."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "У ячейки записано место, которого в этой строке листа нет. Откройте книгу в программе, где она создана, и сохраните заново."
+          }
+        }
+      }
+    },
+    "ui.repair.cant.cellAddress.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A cell on the sheet has a wrong address"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "У ячейки на листе неверный адрес"
+          }
+        }
+      }
+    },
     "ui.repair.cant.cellFormat.advice": {
       "localizations": {
         "en": {
@@ -253,6 +285,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Исправить можем не все причины, поэтому копии не будет: Excel мог бы её не открыть. Мешает вот что:"
+          }
+        }
+      }
+    },
+    "ui.repair.cant.links.advice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We do not know for sure where they should lead. Open the workbook in the program that made it and save it again."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Куда они должны вести, точно неизвестно. Откройте книгу в программе, где она создана, и сохраните заново."
+          }
+        }
+      }
+    },
+    "ui.repair.cant.links.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The links between the parts of the file are recorded wrongly"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ссылки между частями файла записаны с ошибкой"
           }
         }
       }

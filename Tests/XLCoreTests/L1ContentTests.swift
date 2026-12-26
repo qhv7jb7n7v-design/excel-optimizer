@@ -169,6 +169,25 @@ private func check(
         #expect(try await check(of: source) == [])
     }
 
+    @Test("A relationship without an id of its own may get one", arguments: ["", "rId7"])
+    func aRelationshipMayGetItsOwnID(_ id: String) async throws {
+        func link(_ id: String, _ target: String) -> String {
+            foundLink.replacing(#/Id="[^"]*"/#, with: "Id=\"\(id)\"")
+                .replacing(#/Target="[^"]*"/#, with: "Target=\"\(target)\"")
+        }
+        let twins = link(id, "https://example.com/a") + link(id, "https://example.com/b")
+        func outside(_ text: String) -> String { text.replacing("/>", with: " TargetMode=\"External\"/>") }
+        let source = Book.damaged.with { $0.replace(links, "</Relationships>", outside(twins) + "</Relationships>") }
+        func failures(_ first: String, _ second: String) async throws -> [L1Failure] {
+            let better = outside(link(first, "https://example.com/a") + link(second, "https://example.com/b"))
+            return try await check(
+                Book.corrected.with { $0.replace(links, "</Relationships>", better + "</Relationships>") }, of: source)
+        }
+        #expect(try await failures("rId98", "rId99") == [])
+        #expect(try await !failures("rId98", "rId98").isEmpty)
+        #expect(try await !failures("rId98", "r1").isEmpty)
+    }
+
     @Test func aCopyThatKeepsItsChainPasses() async throws {
         let copy = Book.corrected.with {
             $0.replace(contentTypes, "</Types>", chainType + "</Types>")

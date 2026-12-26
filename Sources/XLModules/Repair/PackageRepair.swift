@@ -75,7 +75,8 @@ extension RepairRun {
         let isOnly = try search.parts(like: .worksheet, besides: owned).parts == orphans
         guard isOnly, lost.count == 1, orphans.count == 1, let part = orphans.first, let rels,
             !part.rawValue.contains(" "), let id = entry.relationshipId,
-            let link = try sheetLink(to: part, from: entry, id: id, main: main, rels: rels)
+            let link = try sheetLink(to: part, from: entry, id: id, main: main, rels: rels),
+            let better = context.restoring(part, at: position, id: Self.newID(link) ?? id, in: package)
         else {
             let isNone = isOnly && orphans.isEmpty
             let reason: ContentLeftover.Reason = isNone || rels == nil ? .notSupported : .ambiguous
@@ -84,14 +85,15 @@ extension RepairRun {
         }
         found.add(
             RepairDraft(
-                kind: .lostSheetLink, place: place(of: entry), loss: .noticeable, edits: [link]))
-        restore(part, at: position)
+                kind: .lostSheetLink, place: place(of: entry), loss: .noticeable, edits: link))
+        use(better)
         return answered
     }
 
+    /// nil: which relationship is meant is not sure.
     private func sheetLink(
         to part: PartName, from entry: SheetEntry, id: String, main: PartName, rels: PartName
-    ) throws -> ContentEdit? {
+    ) throws -> [ContentEdit]? {
         let graph = context.graph
         let target = Self.target(of: part, from: main)
         guard PartName.resolve(target: target, from: main) == part else { return nil }
@@ -101,15 +103,22 @@ extension RepairRun {
             guard free.isEmpty, relationship.kind == .worksheet,
                 let element = try relationships(in: rels).first(where: { $0.id == id })
             else { return nil }
-            return ContentEdit(
-                part: rels, site: .node(element.site), operation: .setAttribute(XMLName(nil, "Target"), target))
+            return [
+                ContentEdit(
+                    part: rels, site: .node(element.site), operation: .setAttribute(XMLName(nil, "Target"), target))
+            ]
         }
         if let link = free.first {
-            guard free.count == 1, link.kind == .worksheet, let site = try sheetElement(entry, id: id, in: main) else {
-                return nil
+            guard free.count == 1, link.kind == .worksheet else { return nil }
+            if link.id.isEmpty || graph.relationship(from: main, id: link.id) == nil {
+                return try takeName(id, for: part, instead: link.id, main: main, rels: rels)
             }
-            return ContentEdit(
-                part: main, site: .node(site), operation: .setAttribute(XMLName(.officeRelationships, "id"), link.id))
+            guard let site = try sheetElement(entry, id: id, in: main) else { return nil }
+            return [
+                ContentEdit(
+                    part: main, site: .node(site),
+                    operation: .setAttribute(XMLName(.officeRelationships, "id"), link.id))
+            ]
         }
         let elements = RelationshipPass()
         let worksheet = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet"
@@ -122,7 +131,31 @@ extension RepairRun {
                     .init(XMLName(nil, "Target"), target),
                 ])
         else { return nil }
-        return ContentEdit(part: rels, site: .node([]), operation: .insert(element, before: elements.childrenOfRoot))
+        return [ContentEdit(part: rels, site: .node([]), operation: .insert(element, before: elements.childrenOfRoot))]
+    }
+
+    /// The relationship to the sheet has no `Id`, or one that others have too: it gets the one the sheet asks for. The
+    /// old one may not be named anywhere, and the new one only by the sheet.
+    private func takeName(
+        _ id: String, for part: PartName, instead old: String, main: PartName, rels: PartName
+    ) throws -> [ContentEdit]? {
+        guard let mentions = try mentions(in: main), mentions[old] == nil, mentions[id] == 1 else { return nil }
+        let own = try relationships(in: rels).filter { element in
+            element.id == old && !element.isExternal
+                && PartName.resolve(target: element.target, from: main).asciiLowercased == part.asciiLowercased
+        }
+        guard own.count == 1, let element = own.first else { return nil }
+        return [ContentEdit(part: rels, site: .node(element.site), operation: .setAttribute(XMLName(nil, "Id"), id))]
+    }
+
+    /// The `Id` the sheet itself will name from now on; nil: the one it names already.
+    private static func newID(_ edits: [ContentEdit]) -> String? {
+        edits.lazy.compactMap { edit -> String? in
+            guard case .setAttribute(XMLName(.officeRelationships, "id"), let value) = edit.operation else {
+                return nil
+            }
+            return value
+        }.first
     }
 
     /// Relative where the two folders allow it without steps up, else from the root of the package.
@@ -136,22 +169,6 @@ extension RepairRun {
         guard try read(main, pass) else { return nil }
         let sites = pass.sheets.filter { $0.id == id }
         return sites.count == 1 ? sites.first?.site : nil
-    }
-
-    /// The rest of the diagnosis has to see the sheet: it may bring causes of its own. The results of the caller's
-    /// readings are of the workbook without it, so they are not used.
-    private mutating func restore(_ part: PartName, at position: Int) {
-        var entries = context.sheets.entries
-        let old = entries[position]
-        entries[position] = SheetEntry(
-            index: old.index, name: old.name, sheetId: old.sheetId, relationshipId: old.relationshipId, part: part,
-            kind: .worksheet, state: old.state)
-        context = AnalysisContext(
-            format: context.format, policy: context.policy, index: context.index, graph: context.graph,
-            ownership: context.ownership,
-            sheets: SheetDirectory(
-                source: context.sheets.source, orderKnown: context.sheets.orderKnown, entries: entries),
-            limits: context.limits, budget: context.budget, log: context.log)
     }
 
     // MARK: 32
@@ -197,7 +214,7 @@ extension RepairRun {
         }
     }
 
-    private static let brokenLink = FindingCode(rawValue: "A-01.brokenRelationship")
+    static let brokenLink = FindingCode(rawValue: "A-01.brokenRelationship")
 
     private static func lostKind(of relationship: Relationship) -> FixKind? {
         switch relationship.kind.rawValue {
@@ -220,19 +237,24 @@ extension RepairRun {
         }
     }
 
-    private func relationships(in part: PartName) throws -> [RelationshipPass.Element] {
+    func relationships(in part: PartName) throws -> [RelationshipPass.Element] {
         let pass = RelationshipPass()
         return try read(part, pass) ? pass.elements : []
     }
 }
 
-private final class RelationshipPass: RepairPass {
+final class RelationshipPass: RepairPass {
     struct Element {
         let id: String
+        let type: String
+        let target: String
+        let isExternal: Bool
         let site: [NodeStep]
     }
 
-    private static let shared = RepairNames(["rel:Relationships", "rel:Relationship", "@Id"])
+    private static let shared = RepairNames([
+        "rel:Relationships", "rel:Relationship", "@Id", "@Type", "@Target", "@TargetMode",
+    ])
     private(set) var elements: [Element] = []
     private(set) var childrenOfRoot = 0
     /// The root is what it has to be.
@@ -244,7 +266,9 @@ private final class RelationshipPass: RepairPass {
         if element.depth == 1, key == "rel:Relationship", let site = site() {
             elements.append(
                 Element(
-                    id: element.text(names.id("@Id")) ?? "", site: site))
+                    id: element.text(names.id("@Id")) ?? "", type: element.text(names.id("@Type")) ?? "",
+                    target: element.text(names.id("@Target")) ?? "",
+                    isExternal: element.text(names.id("@TargetMode")) == "External", site: site))
         }
         return .proceed
     }
