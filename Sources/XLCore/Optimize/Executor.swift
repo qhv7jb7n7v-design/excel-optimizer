@@ -171,6 +171,7 @@ public enum Executor {
         let clock = ContinuousClock()
         let verifying = clock.now
         let integrity = try pipeline.verifySource(known: known, progress: progress)
+        if known != nil { try pipeline.verifyCorrected(integrity) }
         let verified = clock.now
         try checkCancellation()
 

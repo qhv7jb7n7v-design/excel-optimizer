@@ -803,10 +803,6 @@ private final class LateAudit: ResultAudit {
         default:
             // the time in the first header: no CRC knows it
             try Self.writeOver(file) { $0[10] ^= 1 }
-            let error = await chain.save(book)
-            // the second write takes the SHA-256 of the first look at the file for that of the file it reads
-            withKnownIssue("the corrected file is not hashed again") { #expect(error == .sourceChanged) }
-            return
         }
         #expect(await chain.save(book) != nil)
         #expect(!FileManager.default.fileExists(atPath: chain.desk.new("saved").path))

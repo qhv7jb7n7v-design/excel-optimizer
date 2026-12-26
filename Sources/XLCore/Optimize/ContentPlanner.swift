@@ -96,6 +96,7 @@ public struct ContentPlanner: Sendable {
             }
         }
 
+        try checkRelationshipRoots(byPart)
         let asks = proposal.fixes.contains(where: \.recalculates)
         var own: [ContentEdit] = []
         if asks, let request = try recalculationRequest() { own.append(request) }
@@ -262,7 +263,7 @@ public struct ContentPlanner: Sendable {
             return ContentEdit(
                 part: workbook, site: .node([]), operation: .insert(element, before: place ?? children.count))
         }
-        guard found.count == 1 else { throw .proposalFailed(workbook) }
+        guard found.count == 1 else { throw Self.unclear(workbook) }
         if ["1", "true"].contains(children[index].values[Self.fullCalculation]) { return nil }
         return ContentEdit(
             part: workbook, site: .node([NodeStep(Self.calculation.localName, index)]),
@@ -299,19 +300,21 @@ public struct ContentPlanner: Sendable {
         guard losesFormula else { return ([], []) }
 
         // the check of the copy lets go of one
-        if parts.count > 1 { throw .proposalFailed(parts.sorted()[1]) }
+        if parts.count > 1 { throw Self.unclear(parts.sorted()[1]) }
         // a relationship that is taken away must lead nowhere, also in another spelling
         let missing = relationships.filter {
             if case .missingPart = $0.target { true } else { false }
         }
-        guard try removal(of: missing).allSatisfy({ $0 != nil }) else { throw .proposalFailed(nil) }
+        guard try removal(of: missing).allSatisfy({ $0 != nil }) else {
+            throw Self.unclear(relationshipsPart(of: missing.first?.source))
+        }
         if !parts.isEmpty {
             // the same closed list that L1 asks: what it does not let go must not be planned
             let witness = PartWitness(package, limits: context.limits)
             for part in parts.sorted() {
                 let kind = RemovablePart.kind(
                     of: part, in: context.graph, package: package, witness: witness, limits: context.limits)
-                guard kind == .calcChain else { throw .proposalFailed(part) }
+                guard kind == .calcChain else { throw Self.unclear(part) }
             }
         }
         var edits = declarations.map {
@@ -322,7 +325,7 @@ public struct ContentPlanner: Sendable {
         for (source, own) in Dictionary(grouping: relationships, by: \.source) {
             let part = relationshipsPart(of: source)
             let found = try relationshipElements(of: part).filter { $0.kind == Self.chainKind }
-            guard found.count == own.count else { throw .proposalFailed(part) }
+            guard found.count == own.count else { throw Self.unclear(part) }
             edits += found.map {
                 ContentEdit(part: part, site: .node([NodeStep("Relationship", $0.index)]), operation: .remove)
             }
@@ -348,6 +351,7 @@ public struct ContentPlanner: Sendable {
 
     // MARK: - Relationships
 
+    private static let relationships = XMLName(.packageRelationships, "Relationships")
     private static let target = XMLName(nil, "Target")
     private static let override = XMLName(.contentTypes, "Override")
     private static let contentType = XMLName(nil, "ContentType")
@@ -372,6 +376,16 @@ public struct ContentPlanner: Sendable {
         }
     }
 
+    /// A new relationship in a list of another namespace would be as invisible as those that stand there.
+    private func checkRelationshipRoots(_ byPart: [PartName: [PlannedContentEdit]]) throws(ContentError) {
+        for (part, edits) in byPart where part.asciiLowercased.hasSuffix(".rels") {
+            guard edits.contains(where: { $0.site == .node([]) }) else { continue }
+            let handler = RootChildren(elements: [], attributes: [], root: Self.relationships)
+            try read(part, vocabulary: handler.vocabulary, handler: handler)
+            guard handler.hasRoot else { throw .execution(.blocked([.unreadableRelationships])) }
+        }
+    }
+
     private func relationshipsPart(of source: PartName?) -> PartName {
         context.index.spelling(of: source?.relationshipsPart ?? .rootRelationships)
     }
@@ -391,6 +405,9 @@ public struct ContentPlanner: Sendable {
             throw Self.unreadable(.contentTypes, error)
         }
     }
+
+    /// The workbook, not the list, is at fault: nobody can tell what this part of it says.
+    private static func unclear(_ part: PartName) -> ContentError { .execution(.sourcePartUnreadable(part)) }
 
     private static func unreadable(_ part: PartName, _ error: PartReadError) -> ContentError {
         if case .io(let code) = error { return .execution(.io(errno: code)) }

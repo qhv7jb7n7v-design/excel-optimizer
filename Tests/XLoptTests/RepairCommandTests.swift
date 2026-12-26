@@ -265,6 +265,14 @@ private func codes(_ url: URL) async -> [AuditFailure] {
         #expect(missing.exitCode == 2)
     }
 
+    @Test func aStrictWorkbookIsRefusedInWords() async {
+        for (language, words) in [("en", "Strict Open XML format"), ("ru", "строгом формате Open XML")] {
+            let outcome = await run([fixture("F-01/pos_xlsx_strict.xlsx"), "--lang", language])
+            #expect(outcome.exitCode == 4 && outcome.output.isEmpty)
+            #expect(outcome.errors.count == 1 && outcome.errors.first?.contains(words) == true)
+        }
+    }
+
     // MARK: Sheet names
 
     @Test func aSheetGetsTheNameThatWasTyped() async throws {

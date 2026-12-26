@@ -209,6 +209,22 @@
         }
       }
     },
+    "cli.repair.error.part": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the workbook cannot be repaired, nothing was written: a part of it is damaged (%1$@)"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "починить книгу не можем, файл не записан: одна из её частей повреждена (%1$@)"
+          }
+        }
+      }
+    },
     "cli.repair.error.rejected": {
       "localizations": {
         "en": {
@@ -285,6 +301,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "--sheet-name указано дважды для листа «%1$@»"
+          }
+        }
+      }
+    },
+    "cli.repair.error.strict": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "xlopt does not repair workbooks in the Strict Open XML format. Save the workbook as an ordinary .xlsx in a program that opens it"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "книги в строгом формате Open XML (Strict) xlopt не чинит. Сохраните книгу как обычную .xlsx в программе, где она открывается"
           }
         }
       }

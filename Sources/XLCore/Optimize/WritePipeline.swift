@@ -183,6 +183,10 @@ struct WritePipeline {
             throw .cancelled
         }
         l1 = hooks.l1(l1)
+        // a corrected file that changed after its checks: not a bug of the copy, and to be made anew
+        if origin != nil, l1.failures.contains(where: { $0.check == .sourceUnchanged && $0.reason == .digestDiffers }) {
+            throw .sourceChanged
+        }
         guard l1.passed else { throw .validationFailed(l1) }
         return l1
     }
@@ -220,15 +224,28 @@ struct WritePipeline {
             throw .sourceChanged
         }
         guard FileIdentity(file) == origin.identity else { throw .sourceChanged }
+        try Self.compare(file, at: origin.url, with: origin.sha256)
+        return file
+    }
+
+    /// The source, when it was made of an origin: still the bytes that were checked, before anything is written of them.
+    /// L1-8 hashes it once more on the way to the commit, together with the bytes it compares with the copy.
+    func verifyCorrected(_ integrity: SourceIntegrityReport) throws(ExecutionError) {
+        guard origin != nil else { return }
+        try Self.compare(package.file, at: sourceURL, with: integrity.sha256)
+    }
+
+    private static func compare(
+        _ file: ReadOnlyFile, at url: URL, with known: String
+    ) throws(ExecutionError) {
         let sha256: String?
         do throws(CancellationError) {
-            sha256 = try FileFacts.read(file, url: origin.url).sha256
+            sha256 = try FileFacts.read(file, url: url).sha256
         } catch {
             throw .cancelled
         }
         guard let sha256 else { throw .io(errno: POSIXErrorCode.EIO.rawValue) }
-        guard sha256 == origin.sha256 else { throw .sourceChanged }
-        return file
+        guard sha256 == known else { throw .sourceChanged }
     }
 
     /// Whose permissions and quarantine mark the copy gets.

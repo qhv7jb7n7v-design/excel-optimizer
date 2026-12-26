@@ -485,6 +485,11 @@ struct RepairCommand {
     private func failed(_ error: ContentError, _ gate: PreflightResult) -> Outcome {
         switch error {
         case .cancelled: return interrupted
+        case .execution(.sourceNotWritable) where gate.format.conformance == .strict:
+            return Outcome(exitCode: ExitCode.blocked, errors: [messages.error("cli.repair.error.strict")])
+        case .execution(.sourcePartUnreadable(let part)):
+            let name = String(part.rawValue.drop { $0 == "/" })
+            return Outcome(exitCode: ExitCode.blocked, errors: [messages.error("cli.repair.error.part", [name])])
         case .execution(.sourceNotWritable), .execution(.blocked([])):
             let word = messages.text("md.verdict.\(gate.policy.displayVerdict.rawValue)")
             return Outcome(exitCode: ExitCode.blocked, errors: [messages.error("cli.repair.error.blocked", [word])])

@@ -184,16 +184,23 @@ final class RootChildren: XMLEventHandler {
 
     let vocabulary: XMLVocabulary
     private let elements, attributes: [XMLName]
+    private let root: XMLName?
     private(set) var children: [Child] = []
+    /// Whether the root is `root`.
+    private(set) var hasRoot = false
 
-    init(elements: [XMLName], attributes: [XMLName]) {
+    init(elements: [XMLName], attributes: [XMLName], root: XMLName? = nil) {
         self.elements = elements
         self.attributes = attributes
-        vocabulary = XMLVocabulary(elements + attributes)
+        self.root = root
+        vocabulary = XMLVocabulary(elements + attributes + [root].compactMap(\.self))
     }
 
     func start(_ element: borrowing XMLStartElement) -> XMLDirective {
-        guard element.depth > 0 else { return .proceed }
+        guard element.depth > 0 else {
+            if let root, let id = element.name { hasRoot = vocabulary.id(of: root) == id }
+            return .proceed
+        }
         var child = Child()
         if let id = element.name {
             child.name = elements.first { vocabulary.id(of: $0) == id }

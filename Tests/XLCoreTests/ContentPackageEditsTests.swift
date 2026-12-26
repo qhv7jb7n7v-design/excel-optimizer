@@ -277,7 +277,7 @@ private final class MemorySink: ByteSink {
             await #expect("\(index)") {
                 try await book.corrected { _, _ in losing }
             } throws: { error in
-                if case .proposalFailed? = error as? ContentError { true } else { false }
+                if case .execution(.sourcePartUnreadable)? = error as? ContentError { true } else { false }
             }
         }
     }
