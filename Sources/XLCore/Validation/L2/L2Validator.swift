@@ -60,9 +60,26 @@ enum L2Validator {
             guard book.targets != nil else { return L2Report(sheetsChecked: sheets, differences: found, plan: plan) }
         }
 
+        var strayAreas: [CellArea] = []
+        if work.cutsCells {
+            do throws(PartReadError) {
+                let strays = try L2Areas.strays(
+                    workbook: books.workbook, graph: books.graph, package: books.source, limits: books.limits)
+                found += strays.sheets.map { L2Difference(part: $0, check: .unreadable) }
+                strayAreas = strays.areas
+            } catch {
+                if Task.isCancelled { throw .cancelled }
+                found.append(L2Difference(part: books.workbook, check: .unreadable))
+            }
+        }
+
         let targets = book?.targets
+        let areas = strayAreas
         var jobs: [@Sendable () async -> Result<L2Outcome, L2Error>] = work.sheets.map { sheet in
-            { await books.check(sheet.part, edit: sheet.edit, targets: targets).map { L2Outcome(differences: $0) } }
+            {
+                await books.check(sheet.part, edit: sheet.edit, targets: targets, strays: areas)
+                    .map { L2Outcome(differences: $0) }
+            }
         }
         if let book { jobs += book.jobs }
         let outcome = try await run(jobs)
@@ -140,6 +157,9 @@ enum L2Validator {
         var changesLooks: Bool {
             sheets.contains { $0.edit.cells != nil || $0.edit.lines != nil || !$0.edit.formats.isEmpty }
         }
+
+        /// Cells or the styles of rows and columns.
+        var cutsCells: Bool { sheets.contains { $0.edit.cells != nil || $0.edit.lines != nil } }
 
         var changesBook: Bool { !parts.isEmpty || !names.isEmpty || !links.isEmpty || changesNumbers }
         var isEmpty: Bool { sheets.isEmpty && styles.isEmpty && !changesBook }
@@ -303,13 +323,16 @@ enum L2Validator {
                 + answer.unreadable.map { L2Difference(part: $0, check: .unreadable) }
         }
 
-        func check(_ part: PartName, edit: SheetEdit, targets: LinkTargets?) async -> Result<[L2Difference], L2Error> {
-            let related: L2Related
+        func check(
+            _ part: PartName, edit: SheetEdit, targets: LinkTargets?, strays: [CellArea]
+        ) async -> Result<[L2Difference], L2Error> {
+            var related: L2Related
             do throws(PartReadError) {
                 related = try L2Areas.related(to: part, graph: graph, package: source, limits: limits)
             } catch {
                 return .success([L2Difference(part: part, check: .unreadable)])
             }
+            related.areas += strays
             do throws(L2Error) {
                 return .success(
                     try await DeclaredChanges.check(
