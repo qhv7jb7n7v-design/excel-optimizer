@@ -138,6 +138,8 @@ public enum UIKey: String, CaseIterable, Sendable {
     case optimizeFailureActionToPlan = "ui.optimize.failure.action.toPlan"
     case optimizeFailureAssuranceCopyNotSaved = "ui.optimize.failure.assurance.copyNotSaved"
     case optimizeFailureAssuranceSourceUnchanged = "ui.optimize.failure.assurance.sourceUnchanged"
+    case optimizeFailureAuditRemains = "ui.optimize.failure.auditRemains"
+    case optimizeFailureAuditUnchecked = "ui.optimize.failure.auditUnchecked"
     case optimizeFailureBlocked = "ui.optimize.failure.blocked"
     case optimizeFailureCancelled = "ui.optimize.failure.cancelled"
     case optimizeFailureConfirmation = "ui.optimize.failure.confirmation"

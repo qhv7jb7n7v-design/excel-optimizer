@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import XLCore
+import XLModules
 import XLReport
 
 /// Why there is neither a report nor a running analysis. Words for it come from the views.
@@ -81,9 +82,18 @@ public final class AnalysisSession {
     @ObservationIgnored var task: Task<Void, Never>? { probeTask ?? analysisTask }
 
     public convenience init(service: any AnalysisService = RunnerService(), language: ReportLanguage) {
-        self.init(service: service, language: language, access: Self.securityScope)
+        self.init(service: service, language: language, access: Self.securityScope, repair: Self.repairSession)
     }
 
+    /// The repair of the program. nil: no copy of this file may be written (.xlsb, Strict, an add-in), and the ordinary
+    /// way says why. Only looks at what is known already; the work is not on the main actor.
+    static let repairSession: RepairFactory = { source, url in
+        try? RepairSession(
+            source: source, sourceURL: url, fixer: RepairFixer(), optimizers: ModuleCatalog.optimizers05,
+            audit: OpeningAudit { ProblemCatalog.topic(of: $0) == .opening })
+    }
+
+    /// `repair`: nil only in tests, where nobody repairs.
     init(
         service: any AnalysisService, language: ReportLanguage, access: @escaping Access,
         optimization: @escaping OptimizationFactory = { SessionService(preflight: $0, sourceURL: $1) },

@@ -68,7 +68,7 @@ struct SimpleRootView: View {
     private func perform(_ action: RepairAction) {
         guard let input = repairInput else { return }
         if case .saveList = action {
-            saveList(ContentPresenter(language: language).listFile(input))
+            saveList(input)
         } else {
             context.session.repair?.perform(action)
         }

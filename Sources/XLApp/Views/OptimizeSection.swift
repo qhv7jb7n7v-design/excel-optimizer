@@ -52,7 +52,7 @@ struct OptimizeSection: View {
                     repair: repairInput.map { ContentPresenter(language: language).savedPart($0) },
                     saveList: {
                         guard let input = repairInput else { return }
-                        saveList(ContentPresenter(language: language).listFile(input))
+                        saveList(input)
                     })
             case .nothingToOptimize(let report):
                 OptimizeResultView(

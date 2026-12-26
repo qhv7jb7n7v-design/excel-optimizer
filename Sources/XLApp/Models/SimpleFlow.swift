@@ -143,6 +143,8 @@ public final class SimpleFlow {
         switch failure {
         case .execution(.semanticsChanged):
             .semantics
+        case .execution(.auditFailed):
+            .package
         case .execution(.validationFailed):
             // which failures of L1 are about the source is decided there; the language does not matter
             ExecutionFailurePresenter(language: .en).presentation(failure).action == .reopenSource ? nil : .package
