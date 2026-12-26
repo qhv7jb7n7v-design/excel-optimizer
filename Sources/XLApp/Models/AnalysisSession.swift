@@ -82,15 +82,27 @@ public final class AnalysisSession {
     @ObservationIgnored var task: Task<Void, Never>? { probeTask ?? analysisTask }
 
     public convenience init(service: any AnalysisService = RunnerService(), language: ReportLanguage) {
-        self.init(service: service, language: language, access: Self.securityScope, repair: Self.repairSession)
+        self.init(service: service, language: language, corrected: .shared)
+    }
+
+    /// The session of the program with its corrected files in `corrected`. A test that counts them has a place of its
+    /// own: other tests of the same process repair workbooks too.
+    convenience init(
+        service: any AnalysisService = RunnerService(), language: ReportLanguage, corrected: RepairWorkspace
+    ) {
+        self.init(
+            service: service, language: language, access: Self.securityScope,
+            repair: { Self.repairSession($0, $1, in: corrected) })
     }
 
     /// The repair of the program. nil: no copy of this file may be written (.xlsb, Strict, an add-in), and the ordinary
     /// way says why. Only looks at what is known already; the work is not on the main actor.
-    static let repairSession: RepairFactory = { source, url in
+    nonisolated static func repairSession(
+        _ source: PreflightResult, _ url: URL, in workspace: RepairWorkspace = .shared
+    ) -> (any ContentRepairing)? {
         try? RepairSession(
             source: source, sourceURL: url, fixer: RepairFixer(), optimizers: ModuleCatalog.optimizers05,
-            audit: OpeningAudit { ProblemCatalog.topic(of: $0) == .opening })
+            audit: OpeningAudit { ProblemCatalog.topic(of: $0) == .opening }, workspace: workspace)
     }
 
     /// `repair`: nil only in tests, where nobody repairs.
