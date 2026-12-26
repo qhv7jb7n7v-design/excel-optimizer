@@ -367,6 +367,35 @@ private struct Case {
         #expect(try await result("Sales", "'\(long)'!A1", "'Sales'!A1", shown: "Other") == [.otherText])
     }
 
+    /// The words of a person may look like an address, and stay.
+    @Test func wordsLikeAnAddress() async throws {
+        let long = "Sales by region and quarter, plan 2026"
+        func result(_ attribute: String) async throws -> [ContentL2Failure.Reason] {
+            let (old, new) = ("\(attribute)=\"'\(long)'!A1\"", "\(attribute)=\"'Sales'!A1\"")
+            let parts = Case.parts(
+                after: "<hyperlinks><hyperlink \(old)/></hyperlinks>",
+                sheets:
+                    "<sheet name=\"\(long)\" sheetId=\"1\" r:id=\"rId1\"/><sheet name=\"Second\" sheetId=\"2\" r:id=\"rId2\"/>"
+            )
+            let edits = [
+                Case.node(
+                    Case.book, [NodeStep("sheets", 0), NodeStep("sheet", 0)],
+                    .setAttribute(XMLName(nil, "name"), "Sales")),
+                Case.node(
+                    Case.sheet, [NodeStep("hyperlinks", 1), NodeStep("hyperlink", 0)],
+                    .setAttribute(XMLName(nil, attribute), "'Sales'!A1")),
+            ]
+            let fix = ContentFix(
+                id: FixID(.longSheetName, 1), place: .workbook, loss: .noticeable,
+                mentions: [ContentMention(kind: .formulaText, part: PartName(zipEntryName: Case.sheet), count: 1)],
+                edits: edits)
+            return try await Case.check(
+                parts, [fix], [(Case.book, "name=\"\(long)\"", "name=\"Sales\""), (Case.sheet, old, new)])
+        }
+        #expect(try await result("location") == [])
+        #expect(try await result("tooltip").contains(.otherText))
+    }
+
     // MARK: cells
 
     /// One cell, A1, and what becomes of it.
