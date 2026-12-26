@@ -7,14 +7,17 @@ enum GoogleFormulaAdapter {
     ///   - formula: the text of `<f>` of a cell in an export of Google, unescaped.
     ///   - saved: the value of the cell; nil: there is none.
     ///   - isGroup: a shared or an array formula. A frozen one is not touched then: Google writes none.
+    ///   - isShared: a shared one, which cannot become an array formula.
     static func answer(
-        to formula: String, saved: GoogleSaved?, isGroup: Bool = false, policy: GooglePolicy = GooglePolicy()
+        to formula: String, saved: GoogleSaved?, isGroup: Bool = false, isShared: Bool = false,
+        policy: GooglePolicy = GooglePolicy()
     ) -> GoogleAnswer {
         if formula.contains("DUMMYFUNCTION"), let frozen = GoogleFrozenFormula(formula) {
             return frozen.answer(saved: saved, isGroup: isGroup, policy: policy)
         }
         var rewrite = GoogleRewrite(formula)
         rewrite.run()
+        if !isGroup || isShared { rewrite.lookForArrays(canBeArray: !isShared) }
         return rewrite.answer(saved: saved, policy: policy)
     }
 }

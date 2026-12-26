@@ -22,6 +22,8 @@ struct GoogleRewrite {
     private var closes = false
     /// The formula is not certain in some place, but opens as it is: all of it stays.
     private var isUnsure = false
+    /// The copy has to have an array formula.
+    private var isArray = false
 
     init(_ formula: String) {
         self.formula = formula
@@ -37,6 +39,20 @@ struct GoogleRewrite {
         for call in outline.calls { add(call, outline) }
         for brace in outline.braces where !brace.isConstant { add(brace, outline) }
         addParameters(outline)
+    }
+
+    /// - Parameter canBeArray: the formula stands in one cell and may get other attributes.
+    mutating func lookForArrays(canBeArray: Bool) {
+        guard let outline else { return }
+        let use = GoogleArrayUse.answer(outline)
+        guard use != .ordinary else { return }
+        if use == .array, canBeArray, !edits.isEmpty {
+            isArray = true
+        } else {
+            // of a formula that needs no change this is all there is to say
+            notices.insert(.unreadable)
+            isUnsure = true
+        }
     }
 
     func answer(saved: GoogleSaved?, policy: GooglePolicy) -> GoogleAnswer {
@@ -58,7 +74,9 @@ struct GoogleRewrite {
         }
         if isUnsure || edits.isEmpty { return .unchanged(notices) }
         return .change(
-            .init(result: .formula(result), loss: loss, reasons: reasons, notices: notices, closes: closes))
+            .init(
+                result: .formula(result), loss: loss, reasons: reasons, notices: notices, closes: closes,
+                isArray: isArray))
     }
 
     private var result: String {

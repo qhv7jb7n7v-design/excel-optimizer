@@ -124,6 +124,8 @@ enum GoogleAnswer: Equatable, Sendable {
         var notices: Set<GoogleNotice> = []
         /// Excel does not open the workbook with the formula as it is.
         var closes = false
+        /// The new formula has to be an array formula of its one cell, or Excel would calculate something else.
+        var isArray = false
 
         /// Of the formula itself, wherever it stands. `fixedArea` is a matter of the cell.
         var consequences: Set<ContentConsequence> {

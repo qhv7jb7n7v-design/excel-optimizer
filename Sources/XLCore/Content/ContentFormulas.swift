@@ -159,7 +159,8 @@ final class FormulaTouch: XMLEventHandler {
             switch (edit.site, edit.operation) {
             case (.cell(let address, .content), _), (.cell(let address, .formula), .remove):
                 cells[address] = (.lost, edit.fix)
-            case (.cell(let address, .formula), .setFormula): cells[address] = (.written, edit.fix)
+            case (.cell(let address, .formula), .setFormula), (.cell(let address, .formula), .setArrayFormula):
+                cells[address] = (.written, edit.fix)
             case (.cell(let address, .formula), _): cells[address] = (.reworded, edit.fix)
             // a new text takes the place of all children; the cells are nowhere but in `sheetData`
             case (.node(let path), .remove), (.node(let path), .setText):

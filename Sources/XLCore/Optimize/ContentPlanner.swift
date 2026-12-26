@@ -231,7 +231,7 @@ public struct ContentPlanner: Sendable {
                 fits = fits && offset == 0
                 isWhole = true
                 isRemoved = edit.operation == .remove
-            case .setFormula, .setInlineString: fits = false
+            case .setFormula, .setArrayFormula, .setInlineString: fits = false
             }
             guard fits else { throw conflict(edit.fix, previous) }
             previous = edit.fix ?? previous
@@ -450,7 +450,9 @@ extension ContentEdit {
     /// The table at `ContentOperation`.
     fileprivate var isFit: Bool {
         switch (site, operation) {
-        case (.cell(_, .formula), .setFormula(let text)), (.cell(_, .formula), .setText(let text)): !text.isEmpty
+        case (.cell(_, .formula), .setFormula(let text)), (.cell(_, .formula), .setArrayFormula(let text)),
+            (.cell(_, .formula), .setText(let text)):
+            !text.isEmpty
         case (.cell(_, .value), .setText), (.cell(_, .type), .setText), (.cell(_, .content), .setInlineString): true
         case (.cell, .remove): true
         case (.cell, _): false
@@ -469,7 +471,7 @@ extension ContentOperation {
         case .reorder(let order): !order.isEmpty && Set(order) == Set(order.indices)
         case .insert(let element, let index): index >= 0 && element.canBeWritten
         case .setNamespace(let uri): !uri.isEmpty
-        case .setFormula, .setInlineString: false
+        case .setFormula, .setArrayFormula, .setInlineString: false
         }
     }
 }

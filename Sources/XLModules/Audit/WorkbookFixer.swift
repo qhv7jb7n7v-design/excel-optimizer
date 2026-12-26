@@ -306,8 +306,11 @@ extension ContentFix {
     fileprivate var leavesNoCause: Bool {
         edits.allSatisfy { edit in
             guard case .cell(_, .formula) = edit.site else { return true }
-            guard case .setText(let text) = edit.operation else { return edit.operation == .remove }
-            let formula = OpeningFormula(text)
+            let formula: OpeningFormula
+            switch edit.operation {
+            case .setText(let text), .setArrayFormula(let text): formula = OpeningFormula(text)
+            default: return edit.operation == .remove
+            }
             return !formula.hasBadAddress && !formula.hasWrongArguments && !formula.lacksArgument
         }
     }

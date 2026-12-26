@@ -5,6 +5,7 @@
    "cells": [
     {
      "after": null,
+     "array": false,
      "cell": "A1",
      "closes": false,
      "consequences": [],
@@ -21,6 +22,7 @@
     },
     {
      "after": null,
+     "array": false,
      "cell": "A2",
      "closes": false,
      "consequences": [],
@@ -37,6 +39,7 @@
     },
     {
      "after": null,
+     "array": false,
      "cell": "A3",
      "closes": false,
      "consequences": [],
@@ -53,6 +56,7 @@
     },
     {
      "after": null,
+     "array": false,
      "cell": "A4",
      "closes": false,
      "consequences": [],
@@ -69,6 +73,7 @@
     },
     {
      "after": null,
+     "array": false,
      "cell": "A5",
      "closes": false,
      "consequences": [],
@@ -85,6 +90,7 @@
     },
     {
      "after": null,
+     "array": false,
      "cell": "A6",
      "closes": false,
      "consequences": [],
@@ -101,6 +107,7 @@
     },
     {
      "after": null,
+     "array": false,
      "cell": "A7",
      "closes": false,
      "consequences": [],
@@ -117,6 +124,7 @@
     },
     {
      "after": null,
+     "array": false,
      "cell": "A8",
      "closes": false,
      "consequences": [],
@@ -131,6 +139,7 @@
     },
     {
      "after": null,
+     "array": false,
      "cell": "A9",
      "closes": true,
      "consequences": [],
@@ -152,6 +161,7 @@
    "cells": [
     {
      "after": null,
+     "array": false,
      "cell": "A1",
      "closes": false,
      "consequences": [],
@@ -170,6 +180,7 @@
     },
     {
      "after": null,
+     "array": false,
      "cell": "A2",
      "closes": false,
      "consequences": [],
@@ -187,11 +198,104 @@
    "note": "an array with an error, and one with a cell that is not there: no value to keep",
    "workbook": "the other cells"
   },
+  "neg_array_unclear.xlsx": {
+   "after": "neg_array_unclear.after.xlsx",
+   "cells": [
+    {
+     "after": null,
+     "array": false,
+     "cell": "A1",
+     "closes": false,
+     "consequences": [],
+     "f": "SUM(UNIQUE(Data!B1:B6)*Data!A1:A6)",
+     "kind": "normal",
+     "loss": null,
+     "notices": [
+      "unreadable"
+     ],
+     "reasons": [],
+     "result": "unchanged",
+     "t": "n",
+     "v": "21"
+    },
+    {
+     "after": null,
+     "array": false,
+     "cell": "A2",
+     "closes": true,
+     "consequences": [],
+     "f": "SUM(ROUND(SORT(Data!A1:A6,1,TRUE)*Data!B1:B6))",
+     "kind": "normal",
+     "loss": "formula",
+     "notices": [],
+     "reasons": [
+      "noEquivalent"
+     ],
+     "result": "value",
+     "t": "n",
+     "v": "21"
+    },
+    {
+     "after": null,
+     "array": false,
+     "cell": "A3",
+     "closes": false,
+     "consequences": [],
+     "f": "SUM(ABS(TRANSPOSE(Data!A1:A3)))",
+     "kind": "normal",
+     "loss": null,
+     "notices": [
+      "unreadable"
+     ],
+     "reasons": [],
+     "result": "unchanged",
+     "t": "n",
+     "v": "6"
+    },
+    {
+     "after": null,
+     "array": false,
+     "cell": "A4",
+     "closes": false,
+     "consequences": [],
+     "f": "SUMPRODUCT(IF(Data!A1:A6>3,1,0))",
+     "kind": "normal",
+     "loss": null,
+     "notices": [
+      "unreadable"
+     ],
+     "reasons": [],
+     "result": "unchanged",
+     "t": "n",
+     "v": "3"
+    },
+    {
+     "after": null,
+     "array": false,
+     "cell": "A5",
+     "closes": false,
+     "consequences": [],
+     "f": "SUM(ABS(UNIQUE(A1:A4)))",
+     "kind": "shared",
+     "loss": null,
+     "notices": [
+      "unreadable"
+     ],
+     "reasons": [],
+     "ref": "A5",
+     "result": "unchanged",
+     "t": "n",
+     "v": "30"
+    }
+   ],
+   "note": "a range beside the array, a formula that needs no change, and a shared one, which cannot be an array formula"
+  },
   "neg_braces.xlsx": {
    "after": "neg_braces.after.xlsx",
    "cells": [
     {
      "after": null,
+     "array": false,
      "cell": "A1",
      "closes": false,
      "consequences": [],
@@ -206,6 +310,7 @@
     },
     {
      "after": null,
+     "array": false,
      "cell": "A2",
      "closes": true,
      "consequences": [],
@@ -222,6 +327,7 @@
     },
     {
      "after": null,
+     "array": false,
      "cell": "A3",
      "closes": true,
      "consequences": [],
@@ -238,6 +344,7 @@
     },
     {
      "after": null,
+     "array": false,
      "cell": "A4",
      "closes": true,
      "consequences": [],
@@ -259,6 +366,7 @@
    "cells": [
     {
      "after": null,
+     "array": false,
      "cell": "A1",
      "closes": false,
      "consequences": [],
@@ -275,6 +383,7 @@
     },
     {
      "after": null,
+     "array": false,
      "cell": "A2",
      "closes": false,
      "consequences": [],
@@ -291,6 +400,7 @@
     },
     {
      "after": null,
+     "array": false,
      "cell": "A3",
      "closes": false,
      "consequences": [],
@@ -307,6 +417,7 @@
     },
     {
      "after": null,
+     "array": false,
      "cell": "A4",
      "closes": false,
      "consequences": [],
@@ -328,6 +439,7 @@
    "cells": [
     {
      "after": null,
+     "array": false,
      "cell": "A1",
      "closes": false,
      "consequences": [],
@@ -342,6 +454,7 @@
     },
     {
      "after": null,
+     "array": false,
      "cell": "A2",
      "closes": false,
      "consequences": [],
@@ -356,6 +469,7 @@
     },
     {
      "after": null,
+     "array": false,
      "cell": "A3",
      "closes": false,
      "consequences": [],
@@ -376,6 +490,7 @@
    "cells": [
     {
      "after": null,
+     "array": false,
      "cell": "A1",
      "closes": false,
      "consequences": [],
@@ -390,6 +505,7 @@
     },
     {
      "after": null,
+     "array": false,
      "cell": "A2",
      "closes": false,
      "consequences": [],
@@ -404,6 +520,7 @@
     },
     {
      "after": null,
+     "array": false,
      "cell": "A3",
      "closes": false,
      "consequences": [],
@@ -418,6 +535,7 @@
     },
     {
      "after": null,
+     "array": false,
      "cell": "A4",
      "closes": false,
      "consequences": [],
@@ -432,6 +550,7 @@
     },
     {
      "after": null,
+     "array": false,
      "cell": "A5",
      "closes": false,
      "consequences": [],
@@ -446,6 +565,7 @@
     },
     {
      "after": null,
+     "array": false,
      "cell": "A6",
      "closes": false,
      "consequences": [],
@@ -460,6 +580,7 @@
     },
     {
      "after": null,
+     "array": false,
      "cell": "A7",
      "closes": false,
      "consequences": [],
@@ -474,6 +595,7 @@
     },
     {
      "after": null,
+     "array": false,
      "cell": "A8",
      "closes": false,
      "consequences": [],
@@ -488,6 +610,7 @@
     },
     {
      "after": null,
+     "array": false,
      "cell": "A9",
      "closes": false,
      "consequences": [],
@@ -502,6 +625,7 @@
     },
     {
      "after": null,
+     "array": false,
      "cell": "A10",
      "closes": false,
      "consequences": [],
@@ -516,6 +640,7 @@
     },
     {
      "after": null,
+     "array": false,
      "cell": "A11",
      "closes": false,
      "consequences": [],
@@ -530,6 +655,7 @@
     },
     {
      "after": null,
+     "array": false,
      "cell": "A12",
      "closes": false,
      "consequences": [],
@@ -550,6 +676,7 @@
    "cells": [
     {
      "after": null,
+     "array": false,
      "cell": "A1",
      "closes": false,
      "consequences": [],
@@ -566,6 +693,7 @@
     },
     {
      "after": null,
+     "array": false,
      "cell": "A2",
      "closes": false,
      "consequences": [],
@@ -582,6 +710,7 @@
     },
     {
      "after": null,
+     "array": false,
      "cell": "A3",
      "closes": false,
      "consequences": [],
@@ -596,6 +725,7 @@
     },
     {
      "after": null,
+     "array": false,
      "cell": "A4",
      "closes": false,
      "consequences": [],
@@ -610,6 +740,7 @@
     },
     {
      "after": "_xlfn.MINIFS(A1:A3,B1:B3,1)&TEXT(A1,\"mmm\")",
+     "array": false,
      "cell": "A5",
      "closes": false,
      "consequences": [],
@@ -628,6 +759,7 @@
     },
     {
      "after": null,
+     "array": false,
      "cell": "A6",
      "closes": false,
      "consequences": [],
@@ -644,6 +776,7 @@
     },
     {
      "after": null,
+     "array": false,
      "cell": "A7",
      "closes": false,
      "consequences": [],
@@ -660,6 +793,7 @@
     },
     {
      "after": null,
+     "array": false,
      "cell": "A8",
      "closes": false,
      "consequences": [],
@@ -681,6 +815,7 @@
    "cells": [
     {
      "after": null,
+     "array": false,
      "cell": "A1",
      "closes": false,
      "consequences": [],
@@ -695,6 +830,7 @@
     },
     {
      "after": null,
+     "array": false,
      "cell": "A2",
      "closes": false,
      "consequences": [],
@@ -709,6 +845,7 @@
     },
     {
      "after": null,
+     "array": false,
      "cell": "A3",
      "closes": false,
      "consequences": [],
@@ -729,6 +866,7 @@
    "cells": [
     {
      "after": null,
+     "array": false,
      "cell": "A1",
      "closes": false,
      "consequences": [],
@@ -743,6 +881,7 @@
     },
     {
      "after": "_xlfn.ISFORMULA(A1)",
+     "array": false,
      "cell": "A2",
      "closes": false,
      "consequences": [],
@@ -759,6 +898,7 @@
     },
     {
      "after": null,
+     "array": false,
      "cell": "A3",
      "closes": false,
      "consequences": [],
@@ -781,6 +921,7 @@
    "cells": [
     {
      "after": null,
+     "array": false,
      "cell": "A1",
      "closes": false,
      "consequences": [],
@@ -801,6 +942,7 @@
    "cells": [
     {
      "after": null,
+     "array": false,
      "cell": "A1",
      "closes": false,
      "consequences": [],
@@ -821,6 +963,7 @@
    "cells": [
     {
      "after": null,
+     "array": false,
      "cell": "A1",
      "closes": false,
      "consequences": [],
@@ -837,6 +980,7 @@
     },
     {
      "after": null,
+     "array": false,
      "cell": "A2",
      "closes": false,
      "consequences": [],
@@ -853,6 +997,7 @@
     },
     {
      "after": null,
+     "array": false,
      "cell": "A3",
      "closes": false,
      "consequences": [],
@@ -870,6 +1015,7 @@
     },
     {
      "after": null,
+     "array": false,
      "cell": "A4",
      "closes": false,
      "consequences": [],
@@ -886,6 +1032,7 @@
     },
     {
      "after": null,
+     "array": false,
      "cell": "A5",
      "closes": false,
      "consequences": [],
@@ -902,6 +1049,7 @@
     },
     {
      "after": null,
+     "array": false,
      "cell": "A6",
      "closes": false,
      "consequences": [],
@@ -916,6 +1064,7 @@
     },
     {
      "after": null,
+     "array": false,
      "cell": "A7",
      "closes": false,
      "consequences": [],
@@ -933,11 +1082,190 @@
    ],
    "note": "the constant is not what the cell shows, or it is not exactly the form of Google"
   },
+  "pos_array_formula.xlsx": {
+   "after": "pos_array_formula.after.xlsx",
+   "cells": [
+    {
+     "after": "COUNTA(IFERROR(_xlfn.UNIQUE(Data!C1:C6),0))",
+     "array": true,
+     "cell": "A1",
+     "closes": false,
+     "consequences": [
+      "blankIsZero",
+      "letterCase"
+     ],
+     "f": "COUNTA(IFERROR(UNIQUE(Data!C1:C6),0))",
+     "kind": "normal",
+     "loss": "noticeable",
+     "notices": [],
+     "reasons": [
+      "unique"
+     ],
+     "result": "formula",
+     "t": "n",
+     "v": "6"
+    },
+    {
+     "after": "SUM(ROUND(_xlfn._xlws.SORT(Data!A1:A6,1,TRUE),0))",
+     "array": true,
+     "cell": "A2",
+     "closes": true,
+     "consequences": [
+      "blankIsZero",
+      "textOrder"
+     ],
+     "f": "SUM(ROUND(SORT(Data!A1:A6,1,TRUE)))",
+     "kind": "normal",
+     "loss": "noticeable",
+     "notices": [],
+     "reasons": [
+      "defaultArgument",
+      "sort"
+     ],
+     "result": "formula",
+     "t": "n",
+     "v": "21"
+    },
+    {
+     "after": "SUM(_xlfn.UNIQUE(Data!B1:B6)*2)",
+     "array": true,
+     "cell": "A3",
+     "closes": false,
+     "consequences": [
+      "blankIsZero",
+      "letterCase"
+     ],
+     "f": "SUM(UNIQUE(Data!B1:B6)*2)",
+     "kind": "normal",
+     "loss": "noticeable",
+     "notices": [],
+     "reasons": [
+      "unique"
+     ],
+     "result": "formula",
+     "t": "n",
+     "v": "6"
+    },
+    {
+     "after": "_xlfn.LET(_xlpm.n,_xlfn.UNIQUE(Data!B1:B6),SUM(_xlpm.n*2))",
+     "array": true,
+     "cell": "A4",
+     "closes": false,
+     "consequences": [
+      "blankIsZero",
+      "letterCase"
+     ],
+     "f": "LET(n,UNIQUE(Data!B1:B6),SUM(n*2))",
+     "kind": "normal",
+     "loss": "noticeable",
+     "notices": [],
+     "reasons": [
+      "prefix",
+      "unique"
+     ],
+     "result": "formula",
+     "t": "n",
+     "v": "6"
+    },
+    {
+     "after": "SUM(IF(_xlfn.SEQUENCE(3)>1,1,0))",
+     "array": true,
+     "cell": "A5",
+     "closes": false,
+     "consequences": [],
+     "f": "SUM(IF(SEQUENCE(3)>1,1,0))",
+     "kind": "normal",
+     "loss": "none",
+     "notices": [],
+     "reasons": [
+      "prefix"
+     ],
+     "result": "formula",
+     "t": "n",
+     "v": "2"
+    },
+    {
+     "after": "SUMPRODUCT(ROUND(Data!A1:A6,0))",
+     "array": true,
+     "cell": "A6",
+     "closes": true,
+     "consequences": [],
+     "f": "SUMPRODUCT(ROUND(Data!A1:A6))",
+     "kind": "normal",
+     "loss": "none",
+     "notices": [],
+     "reasons": [
+      "defaultArgument"
+     ],
+     "result": "formula",
+     "t": "n",
+     "v": "21"
+    },
+    {
+     "after": "SUM(_xlfn.TAKE(Data!A1:A6,2))+1",
+     "array": false,
+     "cell": "A7",
+     "closes": false,
+     "consequences": [
+      "blankIsZero"
+     ],
+     "f": "SUM(TAKE(Data!A1:A6,2))+1",
+     "kind": "normal",
+     "loss": "noticeable",
+     "notices": [],
+     "reasons": [
+      "blankCells"
+     ],
+     "result": "formula",
+     "t": "n",
+     "v": "4"
+    },
+    {
+     "after": "IFERROR(_xlfn.UNIQUE(Data!C1:C6),0)",
+     "array": false,
+     "cell": "A8",
+     "closes": false,
+     "consequences": [
+      "blankIsZero",
+      "letterCase"
+     ],
+     "f": "IFERROR(UNIQUE(Data!C1:C6),0)",
+     "kind": "normal",
+     "loss": "noticeable",
+     "notices": [],
+     "reasons": [
+      "unique"
+     ],
+     "result": "formula",
+     "t": "n",
+     "v": "9"
+    },
+    {
+     "after": "MAX(_xlfn.MAP(Data!A1:A6,_xlfn.LAMBDA(_xlpm.v,_xlpm.v*2)))",
+     "array": false,
+     "cell": "A9",
+     "closes": false,
+     "consequences": [],
+     "f": "MAX(MAP(Data!A1:A6,LAMBDA(v,v*2)))",
+     "kind": "normal",
+     "loss": "none",
+     "notices": [],
+     "reasons": [
+      "prefix"
+     ],
+     "result": "formula",
+     "t": "n",
+     "v": "12"
+    }
+   ],
+   "note": "an ordinary formula would take the first item where one value is wanted; the last three lose nothing by it"
+  },
   "pos_braces.xlsx": {
    "after": "pos_braces.after.xlsx",
    "cells": [
     {
      "after": "SUM(_xlfn.VSTACK(Data!A2:A3,Data!A6:A7))",
+     "array": false,
      "cell": "A1",
      "closes": true,
      "consequences": [
@@ -956,6 +1284,7 @@
     },
     {
      "after": "SUM(_xlfn.HSTACK(Data!A2:A3,Data!C2:C3))",
+     "array": false,
      "cell": "A2",
      "closes": true,
      "consequences": [
@@ -974,6 +1303,7 @@
     },
     {
      "after": "SUM(_xlfn.VSTACK(_xlfn.HSTACK(A1:B1,C1),_xlfn.HSTACK(D1:D1,E1:F1)))",
+     "array": false,
      "cell": "A3",
      "closes": true,
      "consequences": [
@@ -992,6 +1322,7 @@
     },
     {
      "after": "SUM(_xlfn.VSTACK('It''s a sheet'!$A$1:$B$2, A1:B1))",
+     "array": false,
      "cell": "A4",
      "closes": true,
      "consequences": [
@@ -1010,6 +1341,7 @@
     },
     {
      "after": "SUM(_xlfn.VSTACK(A1:B2,_xlfn.HSTACK(C1,D1)))",
+     "array": false,
      "cell": "A5",
      "closes": true,
      "consequences": [
@@ -1028,6 +1360,7 @@
     },
     {
      "after": "SUM(A1:B2)",
+     "array": false,
      "cell": "A6",
      "closes": true,
      "consequences": [
@@ -1046,6 +1379,7 @@
     },
     {
      "after": "SUM(_xlfn._xlws.SORT(_xlfn.VSTACK(A1:A2,B1:B2)))",
+     "array": false,
      "cell": "A7",
      "closes": true,
      "consequences": [
@@ -1072,6 +1406,7 @@
    "cells": [
     {
      "after": null,
+     "array": false,
      "cell": "A1",
      "closes": false,
      "consequences": [],
@@ -1089,6 +1424,7 @@
     },
     {
      "after": null,
+     "array": false,
      "cell": "A2",
      "closes": false,
      "consequences": [],
@@ -1106,6 +1442,7 @@
     },
     {
      "after": null,
+     "array": false,
      "cell": "A3",
      "closes": false,
      "consequences": [],
@@ -1128,6 +1465,7 @@
    "cells": [
     {
      "after": null,
+     "array": false,
      "cell": "A1",
      "closes": false,
      "consequences": [],
@@ -1144,6 +1482,7 @@
     },
     {
      "after": null,
+     "array": false,
      "cell": "A2",
      "closes": false,
      "consequences": [],
@@ -1160,6 +1499,7 @@
     },
     {
      "after": null,
+     "array": false,
      "cell": "A3",
      "closes": false,
      "consequences": [],
@@ -1176,6 +1516,7 @@
     },
     {
      "after": null,
+     "array": false,
      "cell": "A4",
      "closes": false,
      "consequences": [],
@@ -1192,6 +1533,7 @@
     },
     {
      "after": null,
+     "array": false,
      "cell": "A5",
      "closes": false,
      "consequences": [],
@@ -1208,6 +1550,7 @@
     },
     {
      "after": null,
+     "array": false,
      "cell": "A6",
      "closes": false,
      "consequences": [],
@@ -1224,6 +1567,7 @@
     },
     {
      "after": null,
+     "array": false,
      "cell": "A7",
      "closes": false,
      "consequences": [],
@@ -1246,6 +1590,7 @@
    "cells": [
     {
      "after": "_xlfn.BYROW(Data!C2:C7,_xlfn.LAMBDA(_xlpm.r,SUM(_xlpm.r)))",
+     "array": false,
      "cell": "A1",
      "closes": true,
      "consequences": [],
@@ -1262,6 +1607,7 @@
     },
     {
      "after": "_xlfn.MAP(B1:B3,_xlfn.LAMBDA(_xlpm.r,_xlfn.REDUCE(0,B1:B3,_xlfn.LAMBDA(_xlpm.r,_xlpm.v,_xlpm.r+_xlpm.v))+_xlpm.r))",
+     "array": false,
      "cell": "A2",
      "closes": true,
      "consequences": [],
@@ -1278,6 +1624,7 @@
     },
     {
      "after": "_xlfn.LET(_xlpm.a,1,_xlpm.b,_xlpm.a+1,_xlpm.a&_xlpm.b&\"a\")",
+     "array": false,
      "cell": "A3",
      "closes": false,
      "consequences": [],
@@ -1294,6 +1641,7 @@
     },
     {
      "after": "_xlfn.LAMBDA(_xlpm.a,_xlpm.a*3)(Data!C2)",
+     "array": false,
      "cell": "A4",
      "closes": false,
      "consequences": [],
@@ -1310,6 +1658,7 @@
     },
     {
      "after": "_xlfn.LET(_xlpm.x,_xlfn.LET(_xlpm.x,2,_xlpm.x*_xlpm.x),_xlpm.x+1)",
+     "array": false,
      "cell": "A5",
      "closes": false,
      "consequences": [],
@@ -1326,6 +1675,7 @@
     },
     {
      "after": "_xlfn.LET(_xlpm.rate,2,_xlpm.Rate*tax)",
+     "array": false,
      "cell": "A6",
      "closes": false,
      "consequences": [],
@@ -1342,6 +1692,7 @@
     },
     {
      "after": "_xlfn.LAMBDA(_xlpm.a,_xlpm.a)(1)+a",
+     "array": false,
      "cell": "A7",
      "closes": false,
      "consequences": [],
@@ -1358,6 +1709,7 @@
     },
     {
      "after": "SUM(_xlfn.LAMBDA( _xlpm.a , _xlpm.c , _xlpm.a+_xlpm.c )(1,2))",
+     "array": false,
      "cell": "A8",
      "closes": true,
      "consequences": [],
@@ -1374,6 +1726,7 @@
     },
     {
      "after": "_xlfn.LAMBDA(_xlpm.a,_xlpm.a*2)(1)",
+     "array": false,
      "cell": "A9",
      "closes": true,
      "consequences": [],
@@ -1390,6 +1743,7 @@
     },
     {
      "after": "_xlfn.LET(_xlpm.a,a,_xlpm.a)",
+     "array": false,
      "cell": "A10",
      "closes": false,
      "consequences": [],
@@ -1412,6 +1766,7 @@
    "cells": [
     {
      "after": "ROUND(C2,0)",
+     "array": false,
      "cell": "A1",
      "closes": true,
      "consequences": [],
@@ -1428,6 +1783,7 @@
     },
     {
      "after": "CEILING(2.5,1)+FLOOR(2.5,1)",
+     "array": false,
      "cell": "A2",
      "closes": true,
      "consequences": [],
@@ -1444,6 +1800,7 @@
     },
     {
      "after": "IFERROR(1/0,\"\")",
+     "array": false,
      "cell": "A3",
      "closes": true,
      "consequences": [
@@ -1462,6 +1819,7 @@
     },
     {
      "after": "ROUND(IFERROR(ROUNDUP(C2,0),\"\"),0)",
+     "array": false,
      "cell": "A4",
      "closes": true,
      "consequences": [
@@ -1481,6 +1839,7 @@
     },
     {
      "after": "ROUNDDOWN(_xlfn.MAXIFS(A1:A3,B1:B3,1) ,0)",
+     "array": false,
      "cell": "A5",
      "closes": true,
      "consequences": [],
@@ -1504,6 +1863,7 @@
    "cells": [
     {
      "after": "_xlfn.MINIFS(Data!C2:C7,Data!B2:B7,\"A\")",
+     "array": false,
      "cell": "A1",
      "closes": false,
      "consequences": [],
@@ -1520,6 +1880,7 @@
     },
     {
      "after": "ROWS(_xlfn.SEQUENCE(3,2))",
+     "array": false,
      "cell": "A2",
      "closes": false,
      "consequences": [],
@@ -1536,6 +1897,7 @@
     },
     {
      "after": "_xlfn.MAXIFS(A1:A3,B1:B3,1)-_xlfn.MAXIFS(A1:A3,B1:B3,2)",
+     "array": false,
      "cell": "A3",
      "closes": false,
      "consequences": [],
@@ -1552,6 +1914,7 @@
     },
     {
      "after": "_xlfn.IFS(A1>1,\"IFS(1)\",TRUE,\"\")",
+     "array": false,
      "cell": "A4",
      "closes": false,
      "consequences": [],
@@ -1568,6 +1931,7 @@
     },
     {
      "after": "_xlfn.STDEV.S(A1:A3)+Data!A1",
+     "array": false,
      "cell": "A5",
      "closes": false,
      "consequences": [],
@@ -1584,6 +1948,7 @@
     },
     {
      "after": "SUM(_xlfn.IFNA(A1,0), 1 )",
+     "array": false,
      "cell": "A6",
      "closes": false,
      "consequences": [],
@@ -1600,6 +1965,7 @@
     },
     {
      "after": "_xlfn.Switch(A1,1,2)",
+     "array": false,
      "cell": "A7",
      "closes": false,
      "consequences": [],
@@ -1622,6 +1988,7 @@
    "cells": [
     {
      "after": "_xlfn.IFS(B1>1,1,TRUE,0)",
+     "array": false,
      "cell": "A1",
      "closes": false,
      "consequences": [],
@@ -1645,6 +2012,7 @@
    "cells": [
     {
      "after": null,
+     "array": false,
      "cell": "A1",
      "closes": true,
      "consequences": [],
@@ -1661,6 +2029,7 @@
     },
     {
      "after": null,
+     "array": false,
      "cell": "A2",
      "closes": true,
      "consequences": [],
@@ -1677,6 +2046,7 @@
     },
     {
      "after": null,
+     "array": false,
      "cell": "A3",
      "closes": true,
      "consequences": [],
@@ -1693,6 +2063,7 @@
     },
     {
      "after": null,
+     "array": false,
      "cell": "A4",
      "closes": true,
      "consequences": [],
@@ -1709,6 +2080,7 @@
     },
     {
      "after": null,
+     "array": false,
      "cell": "A5",
      "closes": true,
      "consequences": [],
@@ -1725,6 +2097,7 @@
     },
     {
      "after": null,
+     "array": false,
      "cell": "A6",
      "closes": true,
      "consequences": [],
@@ -1741,6 +2114,7 @@
     },
     {
      "after": null,
+     "array": false,
      "cell": "A7",
      "closes": true,
      "consequences": [],
@@ -1757,6 +2131,7 @@
     },
     {
      "after": null,
+     "array": false,
      "cell": "A8",
      "closes": true,
      "consequences": [],
@@ -1773,6 +2148,7 @@
     },
     {
      "after": null,
+     "array": false,
      "cell": "A9",
      "closes": true,
      "consequences": [],
@@ -1789,6 +2165,7 @@
     },
     {
      "after": null,
+     "array": false,
      "cell": "A10",
      "closes": true,
      "consequences": [],
@@ -1811,6 +2188,7 @@
    "cells": [
     {
      "after": "_xlfn._xlws.SORT(Data!C1:C6)",
+     "array": false,
      "cell": "A1",
      "closes": true,
      "consequences": [
@@ -1831,6 +2209,7 @@
     },
     {
      "after": "SUM(_xlfn._xlws.SORT(Data!A1:C6,3,TRUE))",
+     "array": false,
      "cell": "A2",
      "closes": true,
      "consequences": [
@@ -1850,6 +2229,7 @@
     },
     {
      "after": "SUM(_xlfn._xlws.SORT(Data!A1:C6,3,-1))",
+     "array": false,
      "cell": "A3",
      "closes": true,
      "consequences": [
@@ -1870,6 +2250,7 @@
     },
     {
      "after": "SUM(_xlfn._xlws.SORT(Data!A1:C6,{2,3},{1,-1}))",
+     "array": false,
      "cell": "A4",
      "closes": true,
      "consequences": [
@@ -1890,6 +2271,7 @@
     },
     {
      "after": "SUM(_xlfn._xlws.SORT(_xlfn.UNIQUE(Data!C1:C6)))",
+     "array": false,
      "cell": "A5",
      "closes": true,
      "consequences": [
@@ -1911,6 +2293,7 @@
     },
     {
      "after": "SUM(_xlfn._xlws.SORT(Data!A1:C6, 3, -1))",
+     "array": false,
      "cell": "A6",
      "closes": true,
      "consequences": [
@@ -1931,6 +2314,7 @@
     },
     {
      "after": "SUM(_xlfn._xlws.SORT(Data!A1:C6,3,-1),_xlfn._xlws.SORT(Data!A1:C6,1,1))",
+     "array": false,
      "cell": "A7",
      "closes": true,
      "consequences": [
@@ -1951,6 +2335,7 @@
     },
     {
      "after": "SUM(_xlfn._xlws.SORT(_xlfn._xlws.SORT(Data!A1:C6,3,-1),1,-1))",
+     "array": false,
      "cell": "A8",
      "closes": true,
      "consequences": [
@@ -1977,6 +2362,7 @@
    "cells": [
     {
      "after": null,
+     "array": false,
      "cell": "A1",
      "closes": false,
      "consequences": [],
@@ -1993,6 +2379,7 @@
     },
     {
      "after": null,
+     "array": false,
      "cell": "A2",
      "closes": false,
      "consequences": [],
@@ -2009,6 +2396,7 @@
     },
     {
      "after": null,
+     "array": false,
      "cell": "A3",
      "closes": false,
      "consequences": [],
@@ -2029,6 +2417,7 @@
    "cells": [
     {
      "after": "_xlfn.UNIQUE(Data!B2:B7)",
+     "array": false,
      "cell": "A1",
      "closes": false,
      "consequences": [
@@ -2049,6 +2438,7 @@
     },
     {
      "after": "_xlfn.TEXTJOIN(\"; \",TRUE,Data!C1:C2)",
+     "array": false,
      "cell": "A2",
      "closes": false,
      "consequences": [
@@ -2067,6 +2457,7 @@
     },
     {
      "after": "_xlfn.FORMULATEXT(A1)",
+     "array": false,
      "cell": "A3",
      "closes": false,
      "consequences": [
@@ -2085,6 +2476,7 @@
     },
     {
      "after": "SUM(_xlfn.VSTACK(A1:A2,B1:B2))",
+     "array": false,
      "cell": "A4",
      "closes": false,
      "consequences": [
@@ -2103,6 +2495,7 @@
     },
     {
      "after": "COUNTA(_xlfn.UNIQUE(_xlfn.CONCAT(A1,B1)))",
+     "array": false,
      "cell": "A5",
      "closes": false,
      "consequences": [
@@ -2130,6 +2523,7 @@
    "cells": [
     {
      "after": null,
+     "array": false,
      "cell": "A1",
      "closes": true,
      "consequences": [],
@@ -2157,6 +2551,7 @@
    "cells": [
     {
      "after": "_xlfn.IFNA(1/0,\"\")",
+     "array": false,
      "cell": "A1",
      "closes": false,
      "consequences": [
@@ -2176,6 +2571,7 @@
     },
     {
      "after": "SUM(_xlfn.IFNA(_xlfn.XLOOKUP(9,B1:B3,C1:C3),\"\"))",
+     "array": false,
      "cell": "A2",
      "closes": false,
      "consequences": [
@@ -2195,6 +2591,7 @@
     },
     {
      "after": "_xlfn.NORM.S.DIST(0,TRUE)",
+     "array": false,
      "cell": "A3",
      "closes": false,
      "consequences": [],
@@ -2212,6 +2609,7 @@
     },
     {
      "after": "COUNTA(IFERROR(_xlfn._xlws.SORT(Data!A1:C6,3,-1),\"\"))",
+     "array": true,
      "cell": "A4",
      "closes": true,
      "consequences": [
@@ -2234,6 +2632,7 @@
     },
     {
      "after": "COUNTA(IFERROR(_xlfn.VSTACK(Data!A1:A3,Data!B1:B3),\"\"))",
+     "array": true,
      "cell": "A5",
      "closes": true,
      "consequences": [
@@ -2254,6 +2653,7 @@
     },
     {
      "after": "SUM(_xlfn.TAKE(Data!A1:A6,2))",
+     "array": false,
      "cell": "A6",
      "closes": false,
      "consequences": [
@@ -2484,6 +2884,7 @@
  "policies": [
   {
    "after": null,
+   "array": false,
    "closes": false,
    "consequences": [],
    "f": "IFERROR(__xludf.DUMMYFUNCTION(\"QUERY(A1)\"),1)",
@@ -2500,6 +2901,7 @@
   },
   {
    "after": null,
+   "array": false,
    "closes": false,
    "consequences": [],
    "f": "IFERROR(__xludf.DUMMYFUNCTION(\"\"\"COMPUTED_VALUE\"\"\"),1)",
@@ -2516,6 +2918,7 @@
   },
   {
    "after": null,
+   "array": false,
    "closes": true,
    "consequences": [],
    "f": "SUM(SORT(A1:A3))",
@@ -2532,6 +2935,7 @@
   },
   {
    "after": null,
+   "array": false,
    "closes": false,
    "consequences": [],
    "f": "UNIQUE(A1:A3)",
@@ -2548,6 +2952,7 @@
   },
   {
    "after": "SUM(_xlfn._xlws.SORT(A1:A3))",
+   "array": false,
    "closes": true,
    "consequences": [
     "blankIsZero",
@@ -2567,6 +2972,7 @@
   },
   {
    "after": "_xlfn.MINIFS(A1:A3,B1:B3,1)",
+   "array": false,
    "closes": false,
    "consequences": [],
    "f": "MINIFS(A1:A3,B1:B3,1)",
@@ -2583,6 +2989,7 @@
   },
   {
    "after": null,
+   "array": false,
    "closes": false,
    "consequences": [],
    "f": "TEXT(A1,\"yyyy\")",
@@ -2599,6 +3006,7 @@
   },
   {
    "after": null,
+   "array": false,
    "closes": false,
    "consequences": [],
    "f": "TEXT(A1,\"0\")",

@@ -106,7 +106,7 @@ enum GoogleFormulaCheck {
     }
 }
 
-private indirect enum GoogleFormulaNode: Equatable {
+indirect enum GoogleFormulaNode: Equatable {
     /// Letters, digits, `_ . $ \ ?` and all outside ASCII: a name, a number, an address.
     case word(String)
     /// A string, a name in quotes, something in square brackets, a blank or a sign.
@@ -117,7 +117,7 @@ private indirect enum GoogleFormulaNode: Equatable {
     case braces([[[GoogleFormulaNode]]])
 }
 
-private struct GoogleFormulaReader {
+struct GoogleFormulaReader {
     private let bytes: [UInt8]
     private var index = 0
     private var depth = 0

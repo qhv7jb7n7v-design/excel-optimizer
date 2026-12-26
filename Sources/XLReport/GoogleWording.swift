@@ -61,7 +61,10 @@ extension ContentWording {
     }
 
     private static func isFormula(_ edit: ContentEdit) -> Bool {
-        if case .cell(_, .formula) = edit.site, case .setText = edit.operation { true } else { false }
+        switch (edit.site, edit.operation) {
+        case (.cell(_, .formula), .setText), (.cell(_, .formula), .setArrayFormula): true
+        default: false
+        }
     }
 
     /// "ui.google.note.image", for its title and its text.

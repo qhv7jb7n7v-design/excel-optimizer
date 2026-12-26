@@ -475,6 +475,12 @@ private final class ContentLocator: XMLTagHandler {
             let tag = frames[top].tag
             frames[top].work.whole =
                 Array("<".utf8) + tag.name + Array(">".utf8) + (try escaped(text, edit.fix)) + tag.endTag
+        case .setArrayFormula(let text) where isField:
+            guard case .cell(let address, _) = edit.site else { throw .fix(edit.fix, .unfitOperation) }
+            let tag = frames[top].tag
+            frames[top].work.whole =
+                Array("<".utf8) + tag.name + Array(" t=\"array\" ref=\"\(address)\">".utf8)
+                + (try escaped(text, edit.fix)) + tag.endTag
         case .setText(let text): frames[top].work.content = .text(try escaped(text, edit.fix))
         case .remove: frames[top].work.isRemoved = true
         case .setAttribute(let name, let value): try setAttribute(name, value, fix: edit.fix)
@@ -487,7 +493,7 @@ private final class ContentLocator: XMLTagHandler {
             guard let old = uriInScope(tag.prefix), !old.utf8.elementsEqual(uri.utf8), let prefix = prefix(of: uri)
             else { throw .fix(edit.fix, .sourceDiffers) }
             frames[top].newName = Self.qualified(prefix, String(decoding: tag.local, as: UTF8.self))
-        case .setFormula, .setInlineString: throw .fix(edit.fix, .unfitOperation)
+        case .setFormula, .setArrayFormula, .setInlineString: throw .fix(edit.fix, .unfitOperation)
         }
     }
 
