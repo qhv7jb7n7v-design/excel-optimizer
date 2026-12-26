@@ -33,6 +33,8 @@ final class ContentRules {
     private var mergeCounts: [PartName: (fix: Int, isWritten: Bool, count: Int)] = [:]
     private var lostPaths: [String: Int] = [:]
     private var lostTypes: Set<String> = []
+    /// Lists of the styles, and what comes first in them: one of each is enough.
+    private var newLists: Set<String> = []
 
     /// `names`: the new name by the place in `sheets`.
     init(_ source: ContentBook, _ lines: ContentLines, names: [Int: String]) {
@@ -358,7 +360,7 @@ final class ContentRules {
     private static let formulas: Set<String> = [
         "f", "formula", "formula1", "formula2", "calculatedColumnFormula", "totalsRowFormula", "definedName",
         "FmlaLink",
-        "FmlaRange", "FmlaPict", "FmlaMacro",
+        "FmlaRange", "FmlaPict", "FmlaMacro", "FmlaGroup", "FmlaTxbx",
     ]
 
     private static func holds(_ element: ObservedElement, _ names: Set<String>) -> Bool {
@@ -629,10 +631,12 @@ final class ContentRules {
                 let index = element.attribute(name.localName).flatMap({ Int($0) })
             else { return false }
             return isBeyond(index, list)
-        case .insert(let new, _):
+        case .insert(let new, let index):
             // a list the workbook does not have, or its first element
             let list = element.name == "styleSheet" ? new.name.localName : element.name
             return lists.values.contains(list) && isBeyond(0, list)
+                && (element.name != "styleSheet" || SchemaOrder.isRight(new.name.localName, in: element, before: index))
+                && newLists.insert("\(element.name) \(list)").inserted
         case .remove: return lists.values.contains(element.name) && element.children.isEmpty
         case .setAttribute(let name, _):
             return lists.values.contains(element.name) && element.children.isEmpty && name == XMLName(nil, "count")
@@ -657,11 +661,18 @@ final class ContentRules {
                 guard old.hasPrefix("#"), value.hasPrefix("#") else { return nil }
                 return isProven(renamed(ContentBook.decoded(old), ContentBook.decoded(value)))
             }
+            let formulas: Set = [
+                "location", "textlink", "macro", "ref", "sheet", "fmlaLink", "fmlaRange", "fmlaMacro", "fmlaPict",
+                "fmlaGroup", "fmlaTxbx",
+            ]
+            // a name, a tooltip or a value may look like an address
+            guard formulas.contains(name.localName) else { return nil }
             return isProven(renamed(old, value))
         case .setText(let text):
             if element.name == "name", site.parent?.name == "pivotSource" {
                 return isRenamedPivot(element.text, text) ? true : nil
             }
+            guard Self.formulas.contains(element.name) else { return nil }
             return isProven(renamed(element.text, text))
         default: return nil
         }
@@ -871,14 +882,12 @@ final class ContentRules {
             let own = Dictionary(
                 site.element.attributes.map { ($0.name.local, $0.value) }, uniquingKeysWith: { first, _ in first })
             // no word but those about the values, and a boolean that Excel reads
-            if let value {
-                switch name.localName {
-                case "minValue", "maxValue": break
-                case let word where word.hasPrefix("contains"):
-                    guard ["0", "1", "true", "false"].contains(value) else { return false }
-                case "count": guard value == String(site.element.children.count) else { return false }
-                default: return false
-                }
+            switch name.localName {
+            case "minValue", "maxValue": break
+            case let word where word.hasPrefix("contains"):
+                guard value.map(["0", "1", "true", "false"].contains) ?? true else { return false }
+            case "count": guard value == String(site.element.children.count) else { return false }
+            default: return false
             }
             lists[site.edit.site, default: (site.element, own)].attributes[name.localName] = value
         }

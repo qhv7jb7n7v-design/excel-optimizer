@@ -22,6 +22,14 @@ enum SchemaOrder {
         return true
     }
 
+    /// Whether a new child of this name may stand before this one.
+    static func isRight(_ name: String, in element: ObservedElement, before index: Int) -> Bool {
+        guard let names = lists[element.name], let own = names.firstIndex(of: name) else { return false }
+        return element.children.enumerated().allSatisfy { place, child in
+            names.firstIndex(of: child.name).map { place < index ? $0 <= own : $0 >= own } ?? true
+        }
+    }
+
     private static let lists: [String: [String]] = [
         // CT_Worksheet, 18.3.1.99
         "worksheet": [
