@@ -103,7 +103,7 @@ final class ContentRules {
         case .argumentCount:
             guard let before = old?.formula, let after = new.formula, Self.isPlain(before), Self.isPlain(after),
                 isRounding(before.text, after.text),
-                changesFormulaAlone(edits) || old?.value != nil && new.value == nil && clearsValue(edits)
+                changesFormulaAlone(edits) || new.value == nil && clearsValue(edits)
             else { return .wrong }
             return .loses(.formula)
         case .functionPrefix, .missingArgument, .sortOrder, .arrayLiteral, .unsupportedFormula, .frozenResult,
@@ -113,6 +113,9 @@ final class ContentRules {
         }
         // the rest: no rule of its own, so the place decides
         guard let old else { return Self.unproven(fix, .data) }
+        let isRepair = fix.kind.mode == .repair
+        // the line tells the person why the value goes
+        if isRepair, let reason = reason(old), reason != fix.kind { return .wrong }
         // a new formula in the same cell is the matter of the fix that asked for it
         let isFormula = edits.contains {
             if case .cell(_, let field) = $0.site { field == .formula || field == .content } else { true }
@@ -122,7 +125,7 @@ final class ContentRules {
             else {
                 return Self.unproven(fix, .formula)
             }
-            let isUseless = isLost || Self.isNotNumber(old) || old.type == "e" && old.value == "#NAME?"
+            let isUseless = isLost || Self.isNotNumber(old) || !isRepair && old.type == "e" && old.value == "#NAME?"
             // the values of an array are of all its cells, not of the first one alone
             let isShared = isLost && ["array", "dataTable"].contains(before.attributes["t"])
             if new.value == nil, new.inline == nil, old.inline == nil, isUseless, !isShared { return .loses(.none) }
@@ -255,6 +258,22 @@ final class ContentRules {
         var word = WrittenText.trimmed(value).lowercased()
         if word.hasPrefix("-") || word.hasPrefix("+") { word.removeFirst() }
         return ["nan", "inf", "infinity"].contains(word)
+    }
+
+    /// Why this cell has no value of its own, in the words of the repair; nil: it has one.
+    private func reason(_ cell: ObservedCell) -> FixKind? {
+        if isLostString(cell) { return cell.formula == nil ? .missingString : .missingStringFormula }
+        if Self.isNotNumber(cell) { return cell.formula == nil ? .notNumber : .notNumberFormula }
+        return nil
+    }
+
+    /// A value that goes for a reason of its own has a line with that reason, whatever else changes in the cell. A
+    /// formula of Google Sheets gets another one and says so itself.
+    func isReasonTold(_ old: ObservedCell, _ new: ObservedCell, _ kinds: [FixKind]) -> Bool {
+        guard old.formula != nil, new.formula != nil, old.value != nil, new.value == nil,
+            kinds.allSatisfy({ $0.mode == .repair }), let reason = reason(old)
+        else { return true }
+        return kinds.contains(reason)
     }
 
     private static func isPlain(_ formula: ObservedCell.Formula) -> Bool {
@@ -521,6 +540,8 @@ final class ContentRules {
             let old = areas.map(WrittenFormula.text).joined(separator: ",")
             return areas.count > 1 && areas.allSatisfy(WrittenFormula.isArea) && isUntouched(old, text)
         // 32
+        case (.emptyLinkID, .setAttribute(let name, let value?)):
+            return name == XMLName(nil, "Id") && isNamed(site, value)
         case (.themeLost, .remove), (.customPartLost, .remove), (.propertiesLost, .remove):
             return isDeadLink(fix.kind, site)
         // 3, 9, 10, K4
@@ -885,34 +906,99 @@ final class ContentRules {
         return rest.isEmpty
     }
 
-    /// 33. One sheet without a part, one part without a sheet, and the edit brings them together.
+    /// 33. One sheet without a part, one part without a sheet, and the edits bring them together. That the copy finds
+    /// the sheet is for `ContentLinks` to say.
     private func isLinked(_ sites: [Site]) -> Bool {
         let lost = source.sheets.filter { $0.part == nil }
         let owned = Set(source.sheets.compactMap(\.part))
         let orphans = source.worksheets.filter { !owned.contains($0) }
-        guard sites.count == 1, lost.count == 1, orphans.count == 1, !source.mayHold(.worksheet),
-            let id = lost[0].relationship,
+        guard lost.count == 1, orphans.count == 1, !source.mayHold(.worksheet), let id = lost[0].relationship,
             !ContentBook.decoded(orphans[0].rawValue).contains(" "), let workbook = source.workbook
         else { return false }
-        let site = sites[0]
         let links = source.relationships(of: workbook)
         func leads(_ target: String) -> Bool { source.part(target: target, from: workbook) == orphans[0] }
-        let isOfWorkbook = ContentBook.owner(of: site.edit.part) == .some(.some(workbook))
-        switch site.edit.operation {
-        case .setAttribute(let name, let value?) where site.element.name == "sheet":
-            return name == XMLName(.officeRelationships, "id") && ContentBook.relationship(of: site.element) == id
-                && links.contains { $0.id == value && $0.kind == "worksheet" && $0.part == orphans[0] }
-        case .setAttribute(let name, let value?) where site.element.name == "Relationship":
-            return isOfWorkbook && name == XMLName(nil, "Target") && site.element.attribute("Id") == id
-                && source.relationship(site.element, of: workbook).kind == "worksheet" && leads(value)
-        case .insert(let new, _):
-            func value(_ name: String) -> String? { new.attributes.first { $0.name == XMLName(nil, name) }?.value }
-            return isOfWorkbook && site.element.name == "Relationships" && !links.contains { $0.id == id }
-                && new.name == XMLName(.packageRelationships, "Relationship") && new.attributes.count == 3
-                && value("Id") == id && value("Type")?.hasSuffix("/relationships/worksheet") == true
-                && leads(value("Target") ?? "")
-        default: return false
+        // the id the sheet asks for, and those of the relationships that lead to the part, after the edits
+        var wanted = id
+        var given = links.filter { $0.kind == "worksheet" && $0.part == orphans[0] }.map(\.id)
+        var (isSheetDone, isLinkDone) = (false, false)
+        for site in sites {
+            let isOfWorkbook = isOfWorkbook(site.edit.part)
+            switch site.edit.operation {
+            case .setAttribute(let name, let value?) where site.element.name == "sheet":
+                guard name == XMLName(.officeRelationships, "id"), !isSheetDone,
+                    ContentBook.relationship(of: site.element) == id
+                else { return false }
+                (wanted, isSheetDone) = (value, true)
+            case .setAttribute(let name, let value?) where site.element.name == "Relationship":
+                let link = source.relationship(site.element, of: workbook)
+                guard isOfWorkbook, !isLinkDone, link.kind == "worksheet" else { return false }
+                if name == XMLName(nil, "Target") {
+                    guard link.id == id, leads(value) else { return false }
+                    given.append(id)
+                } else {
+                    // it had none, or another one has the same and nobody asks by it
+                    guard name == XMLName(nil, "Id"), link.part == orphans[0], Self.isGoodID(value),
+                        !links.contains(where: { $0.id == value }),
+                        link.id.isEmpty || links.count(where: { $0.id == link.id }) > 1 && isUnused(link.id)
+                    else { return false }
+                    given.removeAll { $0 == link.id }
+                    given.append(value)
+                }
+                isLinkDone = true
+            case .insert(let new, _):
+                func value(_ name: String) -> String? { new.attributes.first { $0.name == XMLName(nil, name) }?.value }
+                guard isOfWorkbook, !isLinkDone, site.element.name == "Relationships",
+                    new.name == XMLName(.packageRelationships, "Relationship"), new.attributes.count == 3,
+                    let own = value("Id"), !links.contains(where: { $0.id == own }),
+                    value("Type")?.hasSuffix("/relationships/worksheet") == true, leads(value("Target") ?? "")
+                else { return false }
+                given.append(own)
+                isLinkDone = true
+            default: return false
+            }
         }
+        return !wanted.isEmpty && given.count { $0 == wanted } == 1
+    }
+
+    /// Another relationship of the workbook gets an id because it had none, or that of its neighbour. Its type and
+    /// target are not touched, and whoever asked by the old id still finds the same part.
+    private func isNamed(_ site: Site, _ value: String) -> Bool {
+        guard let workbook = source.workbook, isOfWorkbook(site.edit.part),
+            site.element.name == "Relationship", Self.isGoodID(value)
+        else { return false }
+        let links = source.relationships(of: workbook)
+        let old = site.element.attribute("Id") ?? ""
+        let same = links.filter { $0.id == old }
+        guard old.isEmpty || same.count > 1, !links.contains(where: { $0.id == value }) else { return false }
+        if isUnused(old) { return true }
+        return !old.isEmpty
+            && same.allSatisfy { $0.type == same[0].type && $0.target == same[0].target && !$0.isExternal }
+    }
+
+    /// The relationships of the workbook; the two names may be written in letters of another size.
+    private func isOfWorkbook(_ part: PartName) -> Bool {
+        guard let owner = ContentBook.owner(of: part), let workbook = source.workbook else { return false }
+        return owner?.asciiLowercased == workbook.asciiLowercased
+    }
+
+    /// `xsd:ID`, of the characters everybody writes.
+    private static func isGoodID(_ id: String) -> Bool {
+        func isLetter(_ byte: UInt8) -> Bool { (0x61...0x7A).contains(byte | 0x20) || byte == UInt8(ascii: "_") }
+        return id.utf8.first.map(isLetter) == true
+            && id.utf8.allSatisfy { isLetter($0) || (0x30...0x39).contains($0) || [0x2D, 0x2E].contains($0) }
+    }
+
+    /// Nothing in the workbook part asks for a relationship by this id.
+    private func isUnused(_ id: String) -> Bool {
+        func asks(_ element: ObservedElement) -> Bool {
+            element.attributes.contains { attribute in
+                attribute.value == id
+                    && ["id", "embed", "link", "pict"].contains {
+                        attribute.name.isName(XMLName(.officeRelationships, $0))
+                    }
+            } || element.children.contains(where: asks)
+        }
+        return source.workbook.flatMap(source.root).map { !asks($0) } ?? false
     }
 
     /// 18. `<filter val=""/>` is "blank", and the list has its own word for that.

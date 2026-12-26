@@ -77,6 +77,8 @@ struct RepairWords {
             case ("A-09.badAddress", .noSavedValue): "address"
             case ("A-09.longSheetName", .unknownMention): "sheetName"
             case ("A-02.duplicateSheetName", _): "sameSheets"
+            case ("A-01.brokenRelationship", .ambiguous): "links"
+            case ("A-09.cellAddress", _): "cellAddress"
             case ("A-09.damagedPart", _), (_, .unreadable): "damaged"
             default: nil
             }

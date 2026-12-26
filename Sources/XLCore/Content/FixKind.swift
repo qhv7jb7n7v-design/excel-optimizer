@@ -53,6 +53,7 @@ public enum FixKind: String, Codable, Sendable, CaseIterable {
     // Repair, each with a consequence of its own.
     case numberFormat  // 3
     case lostSheetLink  // 33
+    case emptyLinkID  // 33, any other relationship without an id of its own; nothing refers to it
     case validationTable  // 17
     case longHeader  // 11
     case longFontName  // 9
@@ -122,7 +123,7 @@ public enum FixKind: String, Codable, Sendable, CaseIterable {
         case .missingRuleFormat, .emptyName, .emptyAnchor, .pivotTypes, .emptyList, .nameLostSheet, .frozenPane,
             .emptyFilterValue, .filterOrder, .totalsRow, .pivotError, .mergeOverlap, .elementOrder, .emptyRun,
             .emptyRules, .shapeGroup, .validationLostSheet, .nameSeparator, .customPartLost, .propertiesLost,
-            .cellOrder, .nameLostLink, .missingString, .frozenResult:
+            .emptyLinkID, .cellOrder, .nameLostLink, .missingString, .frozenResult:
             consent = loss == .none ? .record : .lost
         }
         return loss <= consent.heaviestLoss ? consent : nil

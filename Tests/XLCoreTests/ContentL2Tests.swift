@@ -302,9 +302,7 @@ extension ContentFix {
                 var fewer = list.fixes
                 fewer.remove(at: index)
                 let missing = try await ContentL2.check(fewer, in: books)
-                // the value goes with the new formula of the same cell anyway
-                let isImplied = fixture.name == "pos_string_index_rounding.xlsx" && fix.kind == .missingStringFormula
-                #expect(missing.passed == isImplied, "\(fixture.name) without \(fix.id)")
+                #expect(!missing.passed, "\(fixture.name) without \(fix.id)")
                 for number in fix.edits.indices where fix.edits.count > 1 {
                     var edits = fix.edits
                     edits.remove(at: number)
@@ -321,7 +319,11 @@ extension ContentFix {
             let report = try await ContentL2.check(list.fixes, in: same)
             #expect(Set(report.failures.compactMap(\.culprit)) == Set(list.fixes.map(\.id)), "\(fixture.name)")
             #expect(
-                report.failures.allSatisfy { [.notApplied, .recalculation, .forgottenMention].contains($0.reason) })
+                report.failures.allSatisfy {
+                    // and a sheet that is said to be back is not
+                    [.notApplied, .recalculation, .forgottenMention].contains($0.reason)
+                        || $0.reason == .otherText && $0.culprit?.kind == .lostSheetLink
+                })
         }
     }
 
