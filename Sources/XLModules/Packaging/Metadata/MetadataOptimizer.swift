@@ -25,9 +25,10 @@ public struct MetadataOptimizer: Optimizer {
         guard let overrides = try ContentTypeOverrides.read(package, limits: context.limits) else {
             return OptimizerOutput(findings: [factory.partUnreadable(.contentTypes, reason: .malformed)])
         }
-        let thumbnail = try ThumbnailProposal.make(package, context: context, overrides: overrides, factory: factory)
+        let thumbnail = try await ThumbnailProposal.make(
+            package, context: context, overrides: overrides, factory: factory)
         try Task.checkCancellation()
-        let printer = try PrinterSettingsProposal.make(
+        let printer = try await PrinterSettingsProposal.make(
             package, context: context, overrides: overrides, declined: declined, factory: factory)
         let output = OptimizerOutput(
             opportunities: thumbnail.opportunities + printer.opportunities,

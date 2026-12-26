@@ -31,6 +31,15 @@ struct KeepAreas: Sendable, Equatable {
             }
         }
 
+        var root: String {
+            switch self {
+            case .table: "table"
+            case .pivot: "pivotTableDefinition"
+            case .comment: "comments"
+            case .threadedComment: "ThreadedComments"
+            }
+        }
+
         static func named(by relationship: Relationship) -> Source? {
             allCases.first { $0.relationship == relationship.kind.rawValue }
         }
@@ -55,11 +64,14 @@ struct KeepAreas: Sendable, Equatable {
         try await context.memo.value(
             for: memoKey(sheet),
             cost: { MemoCost(areas: $0.areas.count, formatFormulas: $0.tableFormulas.count) },
-            compute: { try read(sheet: sheet, from: package, context: context) })
+            compute: {
+                let orphans = try await OrphanParts.load(from: package, context: context)
+                return try read(sheet: sheet, orphans, from: package, context: context)
+            })
     }
 
     private static func read(
-        sheet: PartName, from package: any ReadOnlyPackage, context: AnalysisContext
+        sheet: PartName, _ orphans: OrphanParts, from package: any ReadOnlyPackage, context: AnalysisContext
     ) throws -> KeepAreas {
         var found = KeepAreas()
         let relationshipsPart = sheet.relationshipsPart.asciiLowercased
@@ -69,6 +81,8 @@ struct KeepAreas: Sendable, Equatable {
             // which parts the sheet has is not known
             found.protectAll()
         }
+        // a table that lost its sheet may be of any
+        for source in Source.allCases where orphans.contains(root: [source.root]) { found.protectAll(source) }
         var read: Set<PartName> = []
         for relationship in context.graph.relationships(from: sheet) {
             let named = Source.named(by: relationship)

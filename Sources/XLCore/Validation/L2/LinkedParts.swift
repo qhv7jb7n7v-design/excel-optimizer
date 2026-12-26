@@ -508,6 +508,9 @@ private struct Incoming: Sendable {
         }
     }
 
+    /// Some relationship leads to the part.
+    func leads(to name: String) -> Bool { kinds[name] != nil }
+
     /// What Excel hands to the driver of a printer: every relationship and the type say so. The bytes have to as well.
     func isForPrinter(_ name: String, _ type: String) -> Bool {
         type.hasSuffix("officedocument.spreadsheetml.printersettings") && kinds[name] == ["printerSettings"]
@@ -602,6 +605,10 @@ private struct PartStart {
         }
         return words[index + 1].hasPrefix("svg")
     }
+}
+
+private final class L2RootOnly: XMLEventHandler {
+    func start(_ element: borrowing XMLStartElement) -> XMLDirective { .stop }
 }
 
 /// What the copy says about removed names, part by part: formulas, macros, queries and hyperlinks. For the check of a
@@ -717,12 +724,20 @@ struct CopyMentions: Sendable {
     ) throws(SheetFormError) -> Reading {
         switch content(of: part) {
         case .formulas:
-            let reader = MentionReader(names: names, targets: targets, isUserData: isUserData(part), limit: limit)
+            // of a part nothing leads to nobody knows whose words it has
+            let isUserData = isUserData(part) && links.leads(to: part.asciiLowercased)
+            let root = names.isEmpty ? nil : try root(of: part)
+            // the journal of a shared workbook holds old names and formulas
+            if root?.namespace == .spreadsheetML, ["headers", "revisions"].contains(root?.localName) {
+                throw .unreadable(row: nil)
+            }
+            let reader = MentionReader(names: names, targets: targets, isUserData: isUserData, limit: limit)
             try reader.read(open(part, in: copy), limits: limits)
             var known = reader.found
             let type = contentTypes.contentType(of: part)?.lowercased() ?? ""
             if !names.isEmpty, isControl(part.asciiLowercased, type) { known = try controls(part, names, known) }
-            guard mayHoldQueries(part), !names.isEmpty else {
+            // the relationship to the queries may be lost: their root tells
+            guard mayHoldQueries(part) || root?.localName == "DataMashup", !names.isEmpty else {
                 return .read(known, leadsElsewhere: reader.leadsElsewhere)
             }
             let inQueries = try queries(part, names, known)
@@ -753,6 +768,16 @@ struct CopyMentions: Sendable {
             return .read(
                 try controls(part, names, known, mayBeDocument: isCompound && !isControl), leadsElsewhere: false)
         case .other: return .read(RemovedNames.Found(), leadsElsewhere: false)
+        }
+    }
+
+    private func root(of part: PartName) throws(SheetFormError) -> XMLName? {
+        let source = try open(part, in: copy)
+        do throws(PartReadError) {
+            return try XMLReader(vocabulary: XMLVocabulary([]), limits: limits).parse(source, handler: L2RootOnly())
+                .rootName
+        } catch {
+            throw Task.isCancelled ? .cancelled : .unreadable(row: nil)
         }
     }
 

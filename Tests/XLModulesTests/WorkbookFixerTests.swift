@@ -16,17 +16,21 @@ private let audit = OpeningAudit { $0.code.rawValue.hasPrefix("A-09.") || $0.cod
 private let main = "xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\""
 
 /// An export with the sheet "One" (or `title`).
-private func made(_ cells: String, names: String = "", title: String = "One") throws -> URL {
+private func made(
+    _ cells: String, names: String = "", title: String = "One", more: [PackagePart] = [],
+    sheets: String? = nil
+) throws -> URL {
     let marks =
         "xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" "
         + "xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" "
         + "xmlns:mx=\"http://schemas.microsoft.com/office/mac/excel/2008/main\""
     let workbook =
-        "<workbook \(main) \(marks)><sheets><sheet name=\"\(title)\" sheetId=\"1\" r:id=\"r1\"/></sheets>"
+        "<workbook \(main) \(marks)><sheets>"
+        + (sheets ?? "<sheet name=\"\(title)\" sheetId=\"1\" r:id=\"r1\"/>") + "</sheets>"
         + (names.isEmpty ? "" : "<definedNames>\(names)</definedNames>") + "</workbook>"
     let url = FileManager.default.temporaryDirectory.appending(path: "xlopt-both-\(UUID().uuidString).xlsx")
     let sheet = "<worksheet \(main)><sheetData>\(cells)</sheetData></worksheet>"
-    try Data(zip(smallWorkbook(workbook: workbook, sheet: sheet))).write(to: url)
+    try Data(zip(smallWorkbook(workbook: workbook, sheet: sheet) + more)).write(to: url)
     return url
 }
 
@@ -209,6 +213,39 @@ private struct Unheard: RepairProgressReceiver {
         let list = try await proposal(url, WorkbookFixer(mode: .repair))
         #expect(list.fixes.compactMap(\.after?.value) == ["ROUND(C1,0)", "_xlfn.LAMBDA(_xlpm.r,_xlpm.r)(1)"])
         #expect(try await proposal(url, WorkbookFixer(mode: .adapt)).fixes.count == 3)
+    }
+
+    /// Nothing to show: a corrected formula would not help.
+    @Test(arguments: ContentMode.allCases) func aBookWithoutSheetsIsRefused(mode: ContentMode) async throws {
+        let sort = "<definedName name=\"best\">SORT($A$1:$A$3)</definedName>"
+        for names in ["", sort] {
+            let list = try await proposal(made(Self.sort, names: names, sheets: ""), WorkbookFixer(mode: mode))
+            #expect(list.fixes.isEmpty && !list.canStart)
+            #expect(list.leftovers.contains { $0.cause.rawValue == "A-09.noSheets" && $0.reason == .notSupported })
+        }
+    }
+
+    /// A sheet nothing leads to any more uses a name: the corrected copy keeps it, and so does the reduction after it.
+    @Test(arguments: ContentMode.allCases) func aLostRelationshipCostsNoName(mode: ContentMode) async throws {
+        let stray = "<worksheet \(main)><sheetData>\(row("A1", "used*2", "2"))</sheetData></worksheet>"
+        let names =
+            "<definedName name=\"used\">One!$C$1</definedName><definedName name=\"spare\">One!$C$2</definedName>"
+        let url = try made(
+            Self.sort, names: names, more: [PackagePart("xl/worksheets/sheet9.xml", stray)])
+        let session = try RepairSession(
+            source: await preflight(url, limits: ReadLimits(), log: SilentLog()), sourceURL: url,
+            fixer: WorkbookFixer(mode: mode), optimizers: [], audit: audit, measures: false)
+        let book = try await session.repair(
+            ContentAnswers(), accepted: Set(ConsentKind.allCases), granted: [], progress: Unheard())
+        let package = try #require(book.preflight.package)
+        let text = String(
+            decoding: try package.stream(PartName(rawValue: "/xl/workbook.xml")).readAll(maxBytes: 1 << 20),
+            as: UTF8.self)
+        #expect(text.contains(names))
+        let offer = try await NameOptimizer().propose(package, context: try #require(book.preflight.context))
+        let offered = offer.opportunities.compactMap(\.changeSet.book).flatMap(\.basis.candidates).map(\.index)
+        #expect(offered == [1])
+        await session.discard()
     }
 
     @Test func aLongListCanBeStopped() async throws {

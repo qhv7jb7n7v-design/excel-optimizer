@@ -91,6 +91,9 @@ struct SheetScan: Sendable {
     /// its end.
     var opening: OpeningFacts?
 
+    /// Relationships the sheet names, without those of hyperlinks.
+    var relationships: Set<String> = []
+
     /// What the lists above hold; over a limit when `isOverLimit`.
     var cost = MemoCost.zero
     /// The sheet holds more than the limits of a workbook: the lists are empty, the rest was not read.

@@ -12,6 +12,8 @@ enum PrinterSettingsKeptReason: String, Sendable {
     case notPrinterSettings
     /// The sheet that names the part is not in UTF-8, so its `pageSetup` cannot be edited.
     case unsupportedEncoding
+    /// Some part names a relationship that is gone: it may have led here.
+    case lostReference
     /// `[Content_Types].xml` has several `Override` elements for the part.
     case repeatedOverride
     /// The relationships of the sheet, or `[Content_Types].xml`, cannot be edited.
@@ -28,7 +30,7 @@ enum PrinterSettingsProposal {
     static func make(
         _ package: any ReadOnlyPackage, context: AnalysisContext, overrides: [String: Int],
         declined: Set<WriteConfirmation>, factory: FindingFactory
-    ) throws -> OptimizerOutput {
+    ) async throws -> OptimizerOutput {
         var findings: [Finding] = []
         var kept: [PartName: PrinterSettingsKeptReason] = [:]
         var perSheet: [PartName: [Candidate]] = [:]
@@ -62,6 +64,7 @@ enum PrinterSettingsProposal {
         }
 
         var collector = MetadataDeletion.Collector()
+        let mayBeWanted = perSheet.isEmpty ? false : try await LostLinks.areThere(in: package, context: context)
         let refused = declined.contains(.printerSettingsReset)
         // each part is reached by one relationship: no part stands here twice
         let unique = perSheet.values.joined().map(\.part).filter { overrides[$0.asciiLowercased] == 1 }
@@ -84,6 +87,8 @@ enum PrinterSettingsProposal {
                 let id = candidate.relationship.id
                 if references.usedElsewhere.contains(id) {
                     kept[candidate.part] = .referencedOutsidePageSetup
+                } else if mayBeWanted {
+                    kept[candidate.part] = .lostReference
                 } else if refused {
                     kept[candidate.part] = .declined
                 } else if let obstacle = references.obstacle, references.pageSetupMatches[id] != nil {

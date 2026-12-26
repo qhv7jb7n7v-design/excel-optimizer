@@ -9,7 +9,7 @@ enum ThumbnailProposal {
     /// Only the relationships of the package root count; thumbnails of parts are not looked at (§2.1, item 3).
     static func make(
         _ package: any ReadOnlyPackage, context: AnalysisContext, overrides: [String: Int], factory: FindingFactory
-    ) throws -> OptimizerOutput {
+    ) async throws -> OptimizerOutput {
         var findings: [Finding] = []
         var collector = MetadataDeletion.Collector()
         var ids: [String] = []
@@ -43,6 +43,14 @@ enum ThumbnailProposal {
             }
         }
         guard !collector.isEmpty else { return OptimizerOutput(findings: findings) }
+        // a drawing whose relationship is gone, or leads out of the file to a picture of the same name
+        if try await LostLinks.areThere(in: package, context: context) || isWantedOutside(collector.parts, context) {
+            return OptimizerOutput(
+                findings: findings
+                    + collector.parts.map {
+                        factory.finding("lostReference", .warning, arguments: [.part($0)], subjects: [.part($0)])
+                    })
+        }
         // what the write would refuse is not offered: it would take the other operations with it
         if let problem = try PackageEdits.problem(
             cuttingOverridesOf: collector.parts, overrides, package, context.limits)
@@ -59,5 +67,16 @@ enum ThumbnailProposal {
             heuristic: SizeEstimate(bytes: collector.footprint, confidence: Fixed1(rounding: 1)),
             changeSet: collector.changeSet())
         return OptimizerOutput(opportunities: [opportunity], findings: findings)
+    }
+
+    private static func isWantedOutside(_ parts: [PartName], _ context: AnalysisContext) -> Bool {
+        func file(_ path: String) -> Substring? { path.lowercased().split { $0 == "/" || $0 == "\\" }.last }
+        let names = Set(parts.compactMap { file($0.rawValue) })
+        return context.graph.relationships.contains { relationship in
+            guard relationship.kind.rawValue == "image", case .external(let address) = relationship.target else {
+                return false
+            }
+            return file(address).map(names.contains) ?? false
+        }
     }
 }

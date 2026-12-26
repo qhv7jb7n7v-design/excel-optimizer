@@ -66,6 +66,18 @@ struct RepairRun {
         causes = report.entries.map {
             Cause(rule: $0.rule.rawValue, part: $0.part, count: $0.count, first: $0.first)
         }
+        // nothing can be repaired in a workbook without sheets, and there is no list to look through
+        if let cause = causes.first(where: { $0.rule == OpeningRule.noSheets.rawValue }) {
+            found.leave(.opening(cause.rule), .notSupported, [.part(cause.part)])
+            return found.proposal()
+        }
+        // which sheet to show is for the owner to say; the same condition as in A-02
+        let sheets = context.sheets.entries
+        if !sheets.isEmpty, sheets.allSatisfy({ $0.state != .value(.visible) }), let main = context.format.mainPart,
+            context.sheets.source != .partNamesOnly
+        {
+            found.leave(FindingCode(rawValue: "A-02.noVisibleSheet"), .notSupported, [.part(main)])
+        }
         let others = try await otherCauses()
         try await repairNames(hasLostNames: others.hasLostNames)
         try await repairStyles()

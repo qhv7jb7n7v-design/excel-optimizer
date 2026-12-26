@@ -55,10 +55,11 @@ struct MentionParts {
             return nil
         }
         let isCalledXML = isCalledXML(part)
-        let reading: Reading =
-            isCalledXML && !Self.isCustomXML(part) || ofWorkbook.contains(part) ? .document : .data
+        let isDocument = isCalledXML && !Self.isCustomXML(part) || ofWorkbook.contains(part)
+        // of a part nothing leads to nobody knows whose data it is
+        let reading: Reading = isDocument || OrphanParts.isOrphan(part, context) ? .document : .data
         let isCalledPrinter = printerSettings.contains(part)
-        if isCalledXML, reading == .document, !isCalledPrinter { return reading }
+        if isCalledXML, isDocument, !isCalledPrinter { return reading }
         // what cannot be read has to be found unreadable by whoever reads all of it
         guard let head = try head(of: part) else { return reading }
         // an item of data without a byte mentions nothing; one with broken markup may
@@ -69,7 +70,7 @@ struct MentionParts {
             return KnownBytes.isPicture(head) || KnownBytes.isPacked(head) ? nil : .binary
         }
         // drawings of other programs come with a DTD, which no part of a workbook may have
-        return reading == .data && Self.isPictureWithDTD(head) ? nil : reading
+        return !isDocument && Self.isPictureWithDTD(head) ? nil : reading
     }
 
     static func isCustomXML(_ part: PartName) -> Bool { part.asciiLowercased.hasPrefix("/customxml/") }

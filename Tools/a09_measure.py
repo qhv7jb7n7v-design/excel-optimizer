@@ -93,6 +93,8 @@ RULES = {
     "K8": "calculation chain with a cell that has no formula",
     "K9": "table named like the address of a cell",
     "K10": "shared formula with a reference to a sheet",
+    "S1": "no sheet in the workbook",
+    "S2": "all sheets are hidden",
     "T2": "space in the name of a sheet part",
     "A": "ROUND, ROUNDUP, ROUNDDOWN, IFERROR or INDEX with one argument",
 }
@@ -348,6 +350,9 @@ class Book:
         if root is None or local(root.tag) != "workbook":
             self.hits["no workbook"] += 1
             return
+        listed = [e for e in root.iter() if local(e.tag) == "sheet" and space(e.tag) in MAIN]
+        self.hits["S1"] += not listed
+        self.hits["S2"] += bool(listed) and all(e.get("state") in ("hidden", "veryHidden") for e in listed)
         self.scan_workbook(main, root)
         styles = next(iter(self.targets(main, "styles")), None)
         if (root := self.part(styles)) is not None:
