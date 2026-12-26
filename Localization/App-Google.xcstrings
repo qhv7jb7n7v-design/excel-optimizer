@@ -54,13 +54,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Until this is corrected, a copy for Excel cannot be saved."
+            "value": "We cannot adapt this workbook, so a copy for Excel cannot be saved."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Пока это не исправлено, копию для Excel сохранить нельзя."
+            "value": "Эту книгу мы адаптировать не можем, поэтому сохранить копию для Excel нельзя."
           }
         }
       }

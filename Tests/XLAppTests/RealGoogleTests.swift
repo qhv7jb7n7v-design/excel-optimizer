@@ -36,7 +36,7 @@ extension RealRepairTests {
             #expect(!proposal.fixes.isEmpty && walk.copies.isEmpty)
             let copy = try await walk.save()
             #expect(copy.lastPathComponent == "\(book) (fixed).xlsx" && walk.copies == [copy.lastPathComponent])
-            #expect(try sha(walk.file) == before && correctedFiles().isEmpty)
+            #expect(try sha(walk.file) == before && walk.correctedFiles.isEmpty)
             if mode == .advanced {
                 let expected = try await sheets(AnalysisFixtures.url("GSHEET-002/\(book).after.xlsx"))
                 #expect(try await sheets(copy) == expected)
@@ -74,7 +74,7 @@ extension RealRepairTests {
             #expect(repair.questions.map(\.mode) == [.adapt, .repair, .adapt, .adapt])
             try await walk.makeCorrected()
             let copy = try await walk.save()
-            #expect(copy.lastPathComponent == "pos_two_modules (fixed).xlsx" && correctedFiles().isEmpty)
+            #expect(copy.lastPathComponent == "pos_two_modules (fixed).xlsx" && walk.correctedFiles.isEmpty)
             #expect(try sha(walk.file) == before)
 
             let again = AnalysisSession(language: .en)
@@ -237,9 +237,24 @@ extension RealRepairTests {
             }
             #expect(walk.repair == nil && walk.session?.canAdapt == true && walk.session?.canReturnToBook == false)
             #expect(walk.model === ordinary && walk.session?.copyTarget?.isRepaired == false)
-            #expect(correctedFiles().count == 1)
+            #expect(walk.correctedFiles.count == 1)
             await walk.finish()
-            #expect(correctedFiles().isEmpty)
+            #expect(walk.correctedFiles.isEmpty)
+        }
+
+        /// An adaptation that waited for "Adapt for Excel", and one that is the first screen.
+        @Test(arguments: ["pos_frozen_values", "pos_missing_argument"])
+        func aClosedWindowLeavesNothing(book: String) async throws {
+            let walk = try await RepairWalk("GSHEET-002/\(book).xlsx")
+            if walk.repair == nil { try walk.adapt() }
+            try await walk.makeCorrected()
+            let (session, repair) = (try #require(walk.session), try #require(walk.repair))
+            #expect(repair.mode == .adapt && walk.correctedFiles.count == 1)
+            await hostedWindow(session).close()
+            await repair.task?.value
+            #expect(walk.correctedFiles.isEmpty)
+            #expect(walk.repair == nil && walk.model == nil && session.adaptation == nil && !session.canAdapt)
+            await walk.finish()
         }
 
         /// Nothing to replace, or nobody knows with what: the workbook that opens goes the way of 1.1.
@@ -258,6 +273,10 @@ extension RealRepairTests {
         @Test func aFormulaWithoutAValueLeavesNoCopy() async throws {
             for book in ["neg_sort_computed", "neg_braces"] {
                 let walk = try await RepairWalk("GSHEET-002/\(book).xlsx")
+                // the offer of the report has the words of the adaptation, not those of the repair
+                let offer = RepairContext(model: try #require(walk.repair), open: {})
+                #expect(RepairOffer.title(offer) == .repairAdvWhy, "\(book)")
+                #expect(RepairOffer.Lead.first.key(offer.model.mode, isBlocked: true) == .googleAdvNoCopy, "\(book)")
                 guard case .repair(.cannot(let cannot)) = try walk.root().shown.screen else {
                     Issue.record("\(book): \(try walk.root().shown.screen)")
                     continue

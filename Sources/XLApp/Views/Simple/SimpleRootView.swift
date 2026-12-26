@@ -186,7 +186,7 @@ struct SimpleRootView: View {
         return (
             words.readyChrome(
                 fileName: source.name, isChecking: screen.isLocked, notice: presenter.news(frame)),
-            .ready(words.ready(sizes: presenter.sizes(total)))
+            .ready(words.ready(sizes: presenter.sizes(total), more: plan.flatMap(presenter.moreInAdvanced)))
         )
     }
 

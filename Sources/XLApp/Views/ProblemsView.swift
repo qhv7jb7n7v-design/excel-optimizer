@@ -34,9 +34,10 @@ struct RepairOffer: View {
         }
     }
 
-    /// "Repair the Workbook" or "Adapt for Excel".
+    /// "Repair the Workbook" or "Adapt for Excel"; "Show the Reason" when neither will be.
     static func title(_ context: RepairContext) -> UIKey {
-        context.model.mode == .adapt ? .googleStart : .repairStart
+        if isBlocked(context.model.state) { return .repairAdvWhy }
+        return context.model.mode == .adapt ? .googleStart : .repairStart
     }
 
     /// Something that nobody can put right for the user: the step says what.

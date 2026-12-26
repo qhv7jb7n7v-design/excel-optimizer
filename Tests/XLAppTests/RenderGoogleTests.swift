@@ -9,7 +9,7 @@ import XLReport
 // both window sizes: real books at every step, then lists longer than those books have.
 
 /// Every kind of a replacement and the places to look at. The names and formulas are made up.
-private enum GoogleSamples {
+enum GoogleSamples {
     static func fix(
         _ kind: FixKind, _ row: Int, _ before: String?, _ after: String?, to last: Int? = nil,
         loss: ContentLoss? = nil, consequences: Set<ContentConsequence> = [], values: [ContentValue] = []

@@ -247,6 +247,7 @@ in the strict Open XML format (Strict).
 
 1. **Workbook.** Open the file. If there is a cause, the next screen is called “Excel may not open this workbook” and lists
    what is in the way. In the advanced view, click “Repair the Workbook” in the “Problems” or “Optimization” section.
+   If the workbook cannot be repaired, the button there is “Show the Reason”.
 2. **Repair.** Under the heading “What we will fix” there are checkboxes. One is for all the fixes that do not change the
    data, formulas or look of the sheets, and there is one for each kind of noticeable change. The text under a checkbox says
    what will change and when to leave it off, and “Show the changes” opens a list: the place, before, after, what is lost.

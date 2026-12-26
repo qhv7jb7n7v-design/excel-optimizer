@@ -549,6 +549,7 @@ public enum UIKey: String, CaseIterable, Sendable {
     case repairAdvCanFix = "ui.repair.adv.canFix"
     case repairAdvFirst = "ui.repair.adv.first"
     case repairAdvNoCopy = "ui.repair.adv.noCopy"
+    case repairAdvWhy = "ui.repair.adv.why"
     case repairAlso = "ui.repair.also"
     case repairCancelled = "ui.repair.cancelled"
     case repairCantAddressAdvice = "ui.repair.cant.address.advice"

@@ -153,6 +153,11 @@ struct SimplePresenter: Sendable {
         return found
     }
 
+    /// "Up to 30 MB more can be removed in the advanced view." nil: not as much as would be worth a question.
+    func moreInAdvanced(_ plan: SimplePlan) -> String? {
+        plan.hasMoreInAdvanced ? string(.simplePermMoreAdvanced, amount(plan.advancedOnlyBytes)) : nil
+    }
+
     private func ofSize(
         _ finding: SimpleFinding, plan: SimplePlan?, screen: PlanScreen?, report: ReportScreen, hasMacros: Bool
     ) -> SimpleFoundScreen {
@@ -167,12 +172,11 @@ struct SimplePresenter: Sendable {
         case .noPlan(let words):
             return SimpleFoundScreen(
                 title: string(.simpleNoPlanTitle), lines: [SimpleLine(text: words)], details: problems)
-        case .compact where plan?.hasMoreInAdvanced == true:
-            return SimpleFoundScreen(
-                title: string(.simpleCompactAdvancedTitle),
-                lines: [SimpleLine(text: string(.simplePermMoreAdvanced, amount(plan?.advancedOnlyBytes ?? 0)))],
-                details: problems)
         case .compact:
+            if let more = plan.flatMap(moreInAdvanced) {
+                return SimpleFoundScreen(
+                    title: string(.simpleCompactAdvancedTitle), lines: [SimpleLine(text: more)], details: problems)
+            }
             // "nothing was found" is not true when a copy would gain a little or the advanced view has something
             let isLeft =
                 screen?.canSave == true

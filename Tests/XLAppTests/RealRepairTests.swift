@@ -80,19 +80,11 @@ private func check(_ copy: URL, of source: URL, book: String, isOptimized: Bool)
     }
 }
 
-/// The corrected files of this process that lie in the temporary folder now.
-func correctedFiles() -> [URL] {
-    let manager = FileManager.default
-    let own = "sheetslim-repair-\(ProcessInfo.processInfo.processIdentifier)-"
-    let folders = (try? manager.contentsOfDirectory(at: manager.temporaryDirectory, includingPropertiesForKeys: nil))
-    return (folders ?? []).filter { $0.lastPathComponent.hasPrefix(own) }.flatMap { folder in
-        (manager.enumerator(at: folder, includingPropertiesForKeys: nil)?.allObjects as? [URL] ?? [])
-            .filter { $0.lastPathComponent.hasPrefix("corrected") }
-    }
-}
-
 @MainActor final class RepairWalk {
     let folder: Workfolder
+    /// Where the corrected files of this walk lie, and nobody else's: the tests of other targets that run in the same
+    /// process repair workbooks too.
+    private let temporary: Workfolder
     let file: URL
     let mode: ViewMode
     var session: AnalysisSession?
@@ -103,15 +95,25 @@ func correctedFiles() -> [URL] {
     /// - Parameter edit: of the XML of the first sheet; the parts are packed again, and badly.
     init(_ book: String, mode: ViewMode = .simple, edit: ((String) -> String)? = nil) async throws {
         folder = try Workfolder()
+        temporary = try Workfolder()
         self.mode = mode
         file = try folder.copy(book)
         if let edit { try Self.pack(file, edit) }
-        session = AnalysisSession(language: .en)
+        session = AnalysisSession(language: .en, corrected: RepairWorkspace(in: temporary.url))
         session?.open([file])
         await session?.task?.value
         await repair?.task?.value
         await session?.adaptation?.task?.value
         refresh()
+    }
+
+    /// Not in `finish`: the tests look for leftovers after it.
+    isolated deinit { temporary.remove() }
+
+    /// The corrected files there are now.
+    var correctedFiles: [URL] {
+        let everything = FileManager.default.enumerator(at: temporary.url, includingPropertiesForKeys: nil)
+        return (everything?.allObjects as? [URL] ?? []).filter { $0.lastPathComponent.hasPrefix("corrected") }
     }
 
     /// So long that there is something to make smaller.
@@ -255,7 +257,7 @@ func correctedFiles() -> [URL] {
             Issue.record("\(String(describing: walk.repair?.state))")
             return
         }
-        #expect(correctedFiles().count == 1 && walk.copies.isEmpty && !proposal.fixes.isEmpty)
+        #expect(walk.correctedFiles.count == 1 && walk.copies.isEmpty && !proposal.fixes.isEmpty)
 
         let copy = try await walk.save()
         let name = (book as NSString).deletingPathExtension
@@ -266,7 +268,7 @@ func correctedFiles() -> [URL] {
         }
         #expect(written.sourceSize == report.sourceSize && written.sourceSHA256 == before)
         #expect(try sha(walk.file) == before)
-        #expect(walk.copies == [copy.lastPathComponent] && correctedFiles().isEmpty)
+        #expect(walk.copies == [copy.lastPathComponent] && walk.correctedFiles.isEmpty)
         try await check(copy, of: walk.file, book: book, isOptimized: mode == .simple)
 
         // the copy has nothing left to repair, and its report is that of a repair
@@ -287,7 +289,7 @@ func correctedFiles() -> [URL] {
             return
         }
         #expect(!proposal.leftovers.isEmpty && walk.model == nil && walk.session?.copyTarget == nil)
-        #expect(walk.copies.isEmpty && correctedFiles().isEmpty)
+        #expect(walk.copies.isEmpty && walk.correctedFiles.isEmpty)
         await walk.finish()
     }
 
@@ -357,7 +359,7 @@ func correctedFiles() -> [URL] {
                     progress: NoProgress())
             }
         }
-        #expect(try sha(walk.file) == before && correctedFiles().count == 1)
+        #expect(try sha(walk.file) == before && walk.correctedFiles.count == 1)
         // nothing is lost: the same corrected file is saved elsewhere
         let copy = try await walk.save(to: walk.folder.url.appending(path: "good.xlsx"))
         #expect(FileManager.default.fileExists(atPath: copy.path))
@@ -378,7 +380,7 @@ func correctedFiles() -> [URL] {
         await walk.session?.task?.value
         await first?.task?.value
         await walk.repair?.task?.value
-        #expect(walk.repair !== first && walk.repair?.questions.count == 1 && correctedFiles().isEmpty)
+        #expect(walk.repair !== first && walk.repair?.questions.count == 1 && walk.correctedFiles.isEmpty)
         await walk.finish()
     }
 
@@ -388,7 +390,7 @@ func correctedFiles() -> [URL] {
     {
         let walk = try await RepairWalk("REPAIR-001/pos_two_causes.xlsx", mode: mode)
         try await walk.makeCorrected()
-        try FileManager.default.removeItem(at: try #require(correctedFiles().first))
+        try FileManager.default.removeItem(at: try #require(walk.correctedFiles.first))
         let copy = try await walk.save()
         #expect(!FileManager.default.fileExists(atPath: copy.path))
         guard case .failed(.repairedFileGone)? = walk.model?.phase else {
@@ -457,34 +459,35 @@ func correctedFiles() -> [URL] {
 
     // MARK: The corrected file goes
 
-    @Test(arguments: ["open", "close", "free", "quit"]) func nothingIsLeft(way: String) async throws {
+    @Test(arguments: ["open", "close", "window", "free", "quit"]) func nothingIsLeft(way: String) async throws {
         let walk = try await RepairWalk("REPAIR-001/pos_two_causes.xlsx")
         try await walk.makeCorrected()
-        #expect(correctedFiles().count == 1)
+        #expect(walk.correctedFiles.count == 1)
         let repair = try #require(walk.repair)
         switch way {
         case "open": walk.session?.open([AnalysisFixtures.url("PKG-003/pos_calcchain.xlsx")])
         case "close": walk.session?.close()
+        case "window": await hostedWindow(try #require(walk.session)).close()
         case "free": walk.session = nil
         default: #expect(await QuitGuard.shared.prepareToQuit(among: [], repairs: [repair]) { false })
         }
         await walk.session?.task?.value
         await repair.task?.value
-        #expect(correctedFiles().isEmpty)
+        #expect(walk.correctedFiles.isEmpty)
         await walk.finish()
     }
 
     @Test func anotherRepairTakesThePlaceOfTheFile() async throws {
         let walk = try await RepairWalk("REPAIR-001/pos_sheet_name_macro.xlsm")
         try await walk.makeCorrected()
-        let first = correctedFiles()
+        let first = walk.correctedFiles
         try walk.press(.back)
         let field = try #require(walk.repair?.questions.flatMap(\.names).first)
         walk.repair?.perform(.rename(field.sheet, "Sales"))
         try await walk.makeCorrected()
-        #expect(first.count == 1 && correctedFiles().count == 1 && correctedFiles() != first)
+        #expect(first.count == 1 && walk.correctedFiles.count == 1 && walk.correctedFiles != first)
         await walk.finish()
-        #expect(correctedFiles().isEmpty)
+        #expect(walk.correctedFiles.isEmpty)
     }
 
     @Test func aCancelledRepairLeavesNothingAndMayBeRepeated() async throws {
@@ -492,7 +495,7 @@ func correctedFiles() -> [URL] {
         try walk.start()
         try walk.press(.cancelWrite)
         await walk.repair?.task?.value
-        #expect(walk.repair?.wasCancelled == true && walk.model == nil && correctedFiles().isEmpty)
+        #expect(walk.repair?.wasCancelled == true && walk.model == nil && walk.correctedFiles.isEmpty)
         try await walk.makeCorrected()
         let copy = try await walk.save()
         #expect(FileManager.default.fileExists(atPath: copy.path))
@@ -512,9 +515,9 @@ func correctedFiles() -> [URL] {
             Issue.record("\(String(describing: walk.repair?.state))")
             return
         }
-        #expect(correctedFiles().count == 1 && walk.repair?.book != nil)
+        #expect(walk.correctedFiles.count == 1 && walk.repair?.book != nil)
         await walk.finish()
-        #expect(correctedFiles().isEmpty)
+        #expect(walk.correctedFiles.isEmpty)
     }
 
     // MARK: The window lives

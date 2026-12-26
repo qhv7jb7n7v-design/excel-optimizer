@@ -418,6 +418,9 @@ import XLCore
             presenter.ready(sizes: sizes).lines.map(\.text) == [
                 words(.repairNotSaved, .ru), words(.repairReadyNothingMore, .ru),
             ])
+        // much is left for the advanced view: that instead of "nothing else"
+        #expect(
+            presenter.ready(sizes: sizes, more: "more").lines.map(\.text) == [words(.repairNotSaved, .ru), "more"])
         let waiting = presenter.readyChrome(fileName: "Prices.xlsx", isChecking: true)
         #expect(waiting.primary?.isEnabled == false && waiting.notice == words(.optimizeHintChecking, .ru))
         let ready = presenter.readyChrome(fileName: "Prices.xlsx", isChecking: false)
