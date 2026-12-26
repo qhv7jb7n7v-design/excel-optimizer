@@ -78,9 +78,9 @@ public enum SimpleQuestions {
                 let (left, right) = ($0.candidate.mayOpen, $1.candidate.mayOpen)
                 return left == right ? $0.bytes > $1.bytes : left
             }
-            .prefix(SimplePlan.ownQuestionLimit)
         let own = candidates.map { found in
             var question = found.candidate.question(bytes: found.bytes, proposal: proposal)
+            question.savesFaster = savesFaster(found.candidate, threshold)
             if let part = part(of: found.candidate, selection, separate, opening: opening) {
                 question.parts = [part.candidate.question(bytes: part.bytes, proposal: proposal)]
             }
@@ -160,7 +160,9 @@ public enum SimpleQuestions {
             case .signature: "signature"
             case .names: "names"
             case .futureFormat: "futureFormat"
+            case .blankSheets: "blankSheets"
             case .rules: "rules"
+            case .styleMerge: "styleMerge"
             case .printer: "printer"
             case .macros: "macros"
             case .fromAdvanced: "adv.\(opportunities.first?.id.rawValue ?? "")"
@@ -181,7 +183,10 @@ public enum SimpleQuestions {
         return [
             names(among: opportunities, opening: opening),
             only(.futureFormat) { $0.id.rawValue == LineStyleOptimizer.moduleID.rawValue },
+            // a form to fill in is a sheet without data too: the text of the question says when to leave it off
+            only(.blankSheets) { $0.id.rawValue == "RANGE-001.noData" },
             only(.rules) { $0.id.rawValue == RuleMergeOptimizer.moduleID.rawValue },
+            only(.styleMerge) { $0.id.rawValue == "STYLE-002" },
             only(.printer) { $0.id.rawValue == "META-001.printerSettings" },
             // nothing but the macros makes these ask
             only(.macros) { !$0.confirmations.isEmpty && macros.isSuperset(of: $0.confirmations) },
@@ -263,7 +268,13 @@ public enum SimpleQuestions {
     ) -> Bool {
         if candidate.kind == .rules { return going(.rules, in: candidate.opportunities) >= threshold.rules }
         if candidate.mayOpen || threshold.isWorthAsking(saved: bytes, sourceSize: sourceSize) { return true }
-        return candidate.kind == .macros && going(.styles, in: candidate.opportunities) >= threshold.styles
+        return savesFaster(candidate, threshold)
+    }
+
+    /// The time Excel takes to save a workbook grows with the number of its styles, used or not.
+    private static func savesFaster(_ candidate: Candidate, _ threshold: Threshold) -> Bool {
+        let styles = going(.styles, in: candidate.opportunities) + going(.mergedStyles, in: candidate.opportunities)
+        return styles > 0 && styles >= threshold.styles
     }
 
     /// How many of `what` the operations take away.

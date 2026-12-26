@@ -216,6 +216,30 @@ private func jargon(in value: Any) throws -> [String] {
         #expect(screen.lines.count <= SimpleFoundScreen.lineLimit)
     }
 
+    /// Without a word the step "Permissions" looks lost.
+    @Test(arguments: languages)
+    func whyNothingIsAsked(language: ReportLanguage) async throws {
+        let l = Localizer(language: language)
+        let report = try await report("PKG-003/pos_calcchain.xlsx", language)
+        func last(_ plan: SimplePlan) -> String? {
+            SimplePresenter(language: language).found(
+                .optimizable, plan: plan, screen: planScreen([card(pack, bytes: 5, language)]), report: report,
+                hasMacros: true
+            ).lines.last?.text
+        }
+        func left(_ bytes: Int64, isMuch: Bool) -> SimplePlan {
+            SimplePlan(
+                automatic: [pack], questions: [], advancedOnly: [chain], advancedOnlyBytes: bytes,
+                hasMoreInAdvanced: isMuch)
+        }
+        #expect(last(simplePlan([pack])) == l.t(.simpleFoundNoQuestions))
+        #expect(last(left(0, isMuch: false)) == l.t(.simpleFoundNoQuestionsLittle))
+        #expect(
+            last(left(400_000, isMuch: true))
+                == l.t(.simpleFoundNoQuestionsMore, [.literal(l.byteCount(400_000))]))
+        #expect(last(simplePlan([pack], [question(.rules)])) == l.t(.simpleFoundMacros))
+    }
+
     @Test(arguments: languages)
     func theSizesSayLessOnlyWhenTheCopyIsSmaller(language: ReportLanguage) async throws {
         let l = Localizer(language: language)
@@ -379,6 +403,10 @@ private func jargon(in value: Any) throws -> [String] {
             case (.names, .definedNameRemoval): .simpleQNamesText
             case (.futureFormat, .futureInputFormat): .simpleQFormatText
             case (.futureFormat, .usedRangeChange): .simpleQFormatMacros
+            case (.blankSheets, .blankSheetFormats): .simpleQBlankText
+            case (.blankSheets, .usedRangeChange), (.styleMerge, .usedRangeChange): .simpleQFormatMacros
+            case (.styleMerge, .namedStyleMerge): .simpleQMergeText
+            case (.styleMerge, .macrosMayUseStyleNames): .simpleQMergeMacros
             case (.rules, .conditionalFormatMerge): .simpleQRulesText
             case (.printer, .printerSettingsReset): .simpleQPrinterText
             case (.macros, .usedRangeChange): .simpleQMacrosCells
@@ -387,7 +415,7 @@ private func jargon(in value: Any) throws -> [String] {
             }
         }
         let kinds: [SimpleQuestion.Kind] = [
-            .signature, .names, .futureFormat, .rules, .printer, .macros, .fromAdvanced,
+            .signature, .names, .futureFormat, .blankSheets, .rules, .styleMerge, .printer, .macros, .fromAdvanced,
         ]
         for kind in kinds {
             for confirmation in WriteConfirmation.allCases {
@@ -500,9 +528,10 @@ private func jargon(in value: Any) throws -> [String] {
             case ("NAME-001.powerQuery", .names): .simpleQNamesQueries
             case ("NAME-001.activeXBinary", .names), ("LINK-001.activeXBinary", .names): .simpleQNamesControls
             case ("NAME-001.vbaUnreadable", .names), ("LINK-001.vbaUnreadable", .names),
-                ("STYLE-003.vbaUnreadable", .macros):
+                ("STYLE-003.vbaUnreadable", .macros), ("STYLE-002.vbaUnreadable", .styleMerge):
                 .simpleQMacrosUnread
             case ("STYLE-003.vba", .macros): .simpleQMacrosStyles
+            case ("STYLE-002.vba", .styleMerge): .simpleQMergeMacros
             default: nil
             }
         }
@@ -514,6 +543,10 @@ private func jargon(in value: Any) throws -> [String] {
             case (.usedRangeChange, .futureFormat): .simpleQFormatMacros
             case (.usedRangeChange, .macros): .simpleQMacrosCells
             case (.macrosMayUseStyleNames, .macros): .simpleQMacrosStyles
+            case (.blankSheetFormats, .blankSheets): .simpleQBlankText
+            case (.usedRangeChange, .blankSheets), (.usedRangeChange, .styleMerge): .simpleQFormatMacros
+            case (.namedStyleMerge, .styleMerge): .simpleQMergeText
+            case (.macrosMayUseStyleNames, .styleMerge): .simpleQMergeMacros
             case (.conditionalFormatMerge, .rules): .simpleQRulesText
             case (.printerSettingsReset, .printer): .simpleQPrinterText
             case (.signedPackage, .signature): .simpleQSignedText

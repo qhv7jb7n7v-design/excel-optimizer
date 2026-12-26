@@ -545,6 +545,54 @@
         }
       }
     },
+    "ui.simple.found.noQuestions": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We found no changes that need your permission."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Правок, на которые нужно ваше разрешение, мы не нашли."
+          }
+        }
+      }
+    },
+    "ui.simple.found.noQuestions.little": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There is nothing to ask you about: the changes that need your permission would hardly make this workbook smaller or faster. They are in the advanced view."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Спрашивать вас не о чем: правки, на которые нужно ваше разрешение, почти не уменьшат и не ускорят книгу. Они есть в расширенном виде."
+          }
+        }
+      }
+    },
+    "ui.simple.found.noQuestions.more": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We will not ask for permissions here. Up to %1$@ more can be removed in the advanced view."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разрешений здесь не попросим. Ещё до %1$@ можно убрать в расширенном виде."
+          }
+        }
+      }
+    },
     "ui.simple.found.nothingSelected": {
       "localizations": {
         "en": {
@@ -865,6 +913,38 @@
         }
       }
     },
+    "ui.simple.q.blank.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The sheets will look the same: we will remove empty cells that show nothing. Leave this off if there are blank forms to fill in among them: the format of the empty cells will be lost, and 00123 may turn into 123."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вид листов не изменится: уберём пустые ячейки, в которых ничего не видно. Не отмечайте, если среди них есть бланки для заполнения: формат пустых ячеек пропадёт, и 00123 может превратиться в 123."
+          }
+        }
+      }
+    },
+    "ui.simple.q.faster": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel will save the workbook faster."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel будет быстрее сохранять книгу."
+          }
+        }
+      }
+    },
     "ui.simple.q.format.macros": {
       "localizations": {
         "en": {
@@ -1005,6 +1085,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Прочитать макросы не удалось: неизвестно, нужно ли им то, что мы уберём."
+          }
+        }
+      }
+    },
+    "ui.simple.q.merge.macros": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A macro that looks a style up by name may stop with an error or get another answer."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Макрос, который ищет стиль по имени, может остановиться с ошибкой или получить другой ответ."
+          }
+        }
+      }
+    },
+    "ui.simple.q.merge.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cells will look the same. Leave this off if you plan to change these styles separately: an edit will change all their cells at once."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ячейки будут выглядеть так же. Не отмечайте, если собираетесь менять эти стили по отдельности: правка изменит сразу все их ячейки."
           }
         }
       }

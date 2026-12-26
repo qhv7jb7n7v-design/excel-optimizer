@@ -59,6 +59,21 @@ private func styles(_ unused: Int, macros: Bool, bytes: Int64 = 0) -> Optimizati
         changes: ChangeSet([], styles: StyleChange(basis: basis, part: .unusedNames)))
 }
 
+/// `going` styles become one with another of the same look.
+private func equalStyles(_ going: Int, bytes: Int64 = 0) -> OptimizationOpportunity {
+    let twins = (0...going).map {
+        StyleName(
+            sample: UInt32($0 + 1), isUnused: false, twin: StyleTwin(look: 0, rank: UInt32($0), canGo: $0 > 0))
+    }
+    let basis = StyleBasis(
+        part: PartName(rawValue: "/xl/styles.xml"), samples: going + 2, formats: going + 2,
+        formatsBySample: Array(repeating: 1, count: going + 2),
+        names: [StyleName(sample: 0, isUnused: false, isNormal: true)] + twins)
+    return operation(
+        "STYLE-002", .medium, [.namedStyleMerge], bytes: bytes, benefit: .tidy,
+        changes: ChangeSet([], styles: StyleChange(basis: basis, part: .equalNames)))
+}
+
 private func name(
     _ index: UInt32, _ group: NameGroup, mentions: [UInt32] = [], links: [UInt32] = []
 ) -> NameCandidate {
@@ -153,12 +168,10 @@ private func checked(
         confirm(question.savedBytes.map { $0 > 0 } ?? true, "\(question.id): \(question.savedBytes ?? 0)")
     }
     confirm(Set(plan.questions.map(\.id)).count == plan.questions.count, "one id for two questions")
-    let own = plan.questions.filter { $0.kind != .signature && $0.kind != .fromAdvanced }
-    confirm(own.count <= SimplePlan.ownQuestionLimit, "too many")
     func rank(_ kind: SimpleQuestion.Kind) -> Int {
         switch kind {
         case .signature: 0
-        case .names, .futureFormat, .rules, .printer, .macros: 1
+        case .names, .futureFormat, .blankSheets, .rules, .styleMerge, .printer, .macros: 1
         case .fromAdvanced: 2
         }
     }
@@ -179,13 +192,13 @@ private func checked(
         let plan = checked(proposal(offered))
 
         #expect(plan.automatic == ids("PKG-001", "PKG-003", "RANGE-001"))
-        #expect(plan.questions.map(\.id) == ["futureFormat", "printer"])
-        #expect(plan.questions.map(\.savedBytes) == [400_000, 200_000])
-        #expect(plan.questions.map(\.count) == [0, 3])
-        #expect(plan.questions[0].grants == [.futureInputFormat])
-        // the largest saving of all, and still not asked about: a form without data is one
-        #expect(plan.advancedOnly == ids("RANGE-001.noData", "STYLE-002"))
-        #expect(plan.advancedOnlyBytes == 5_007_000)
+        #expect(plan.questions.map(\.id) == ["blankSheets", "futureFormat", "printer"])
+        #expect(plan.questions.map(\.savedBytes) == [5_000_000, 400_000, 200_000])
+        #expect(plan.questions.map(\.count) == [0, 0, 3])
+        #expect(plan.questions[0].grants == [.blankSheetFormats])
+        #expect(plan.questions[1].grants == [.futureInputFormat])
+        #expect(plan.advancedOnly == ids("STYLE-002"))
+        #expect(plan.advancedOnlyBytes == 7_000)
         #expect(plan.needsPermissions)
     }
 
@@ -203,12 +216,14 @@ private func checked(
                 operation("STYLE-002", .medium, [.namedStyleMerge, .macrosMayUseStyleNames], bytes: 900_000),
             ]))
         #expect(plan.automatic == ids("PKG-001"))
-        #expect(plan.questions.map(\.id) == ["futureFormat", "macros"])
-        #expect(plan.questions[0].grants == [.futureInputFormat, .usedRangeChange])
-        #expect(plan.questions[1].opportunities == ids("RANGE-001", "STYLE-003"))
-        #expect(plan.questions[1].grants == [.usedRangeChange, .macrosMayUseStyleNames])
-        #expect(plan.questions[1].savedBytes == 301_000)
-        #expect(plan.advancedOnly == ids("RANGE-001.noData", "STYLE-002"))
+        #expect(plan.questions.map(\.id) == ["blankSheets", "styleMerge", "futureFormat", "macros"])
+        #expect(plan.questions[0].grants == [.blankSheetFormats, .usedRangeChange])
+        #expect(plan.questions[1].grants == [.namedStyleMerge, .macrosMayUseStyleNames])
+        #expect(plan.questions[2].grants == [.futureInputFormat, .usedRangeChange])
+        #expect(plan.questions[3].opportunities == ids("RANGE-001", "STYLE-003"))
+        #expect(plan.questions[3].grants == [.usedRangeChange, .macrosMayUseStyleNames])
+        #expect(plan.questions[3].savedBytes == 301_000)
+        #expect(plan.advancedOnly.isEmpty)
     }
 
     @Test func aSignatureAlone() {
@@ -244,18 +259,29 @@ private func checked(
         #expect(plan.questions.isEmpty && plan.advancedOnly == ids("NEW-001"))
     }
 
+    /// The time Excel takes to save depends on the number of styles and not on their bytes.
+    @Test(arguments: [(999, false), (1_000, true)])
+    func aMergeOfManyStylesIsAskedForTheSpeed(going: Int, isAsked: Bool) {
+        let merge = OptimizationCounts.removed(by: equalStyles(going)).map(\.number)
+        #expect(merge == [Int64(going)])
+        let plan = checked(proposal([pack, equalStyles(going)]))
+        #expect(plan.questions.map(\.id) == (isAsked ? ["styleMerge"] : []))
+        #expect(plan.questions.allSatisfy { $0.savesFaster && $0.savedBytes == nil })
+        #expect(plan.advancedOnly == (isAsked ? [] : ids("STYLE-002")))
+    }
+
     // MARK: Order and number
 
-    /// There are five kinds: with all of them worth it the smallest one waits in the advanced view.
-    @Test func fiveCandidatesAndASignature() {
+    /// What is done for the speed saves the fewest bytes: a limit on the number would drop it first.
+    @Test func everythingWorthItIsAsked() {
         let offered =
             [
                 pack, futureFormat(macros: true, bytes: 400_000), rules(5_000, bytes: 0), printer(bytes: 150_000),
                 emptyCells(macros: true, bytes: 900_000),
             ] + names([name(0, .broken)], bytes: 250_000)
         let plan = checked(proposal(offered, signed: true))
-        #expect(plan.questions.map(\.id) == ["signature", "macros", "futureFormat", "names", "printer"])
-        #expect(plan.advancedOnly == ids("RANGE-003"))
+        #expect(plan.questions.map(\.id) == ["signature", "macros", "futureFormat", "names", "printer", "rules"])
+        #expect(plan.advancedOnly.isEmpty)
     }
 
     @Test func theNamesThatOpenTheWorkbookAreFirstAndNeedNoSaving() {
@@ -389,10 +415,10 @@ private func checked(
     /// As much as would be worth a question, and only then.
     @Test(arguments: [(99_999, false), (100_000, true), (0, false)] as [(Int64, Bool)])
     func whatIsLeftForTheAdvancedView(bytes: Int64, isMore: Bool) {
-        let blank = operation("RANGE-001.noData", .medium, [.blankSheetFormats], bytes: bytes)
-        #expect(checked(proposal([pack, blank])).hasMoreInAdvanced == isMore)
-        #expect(checked(proposal([pack, blank]), threshold: .zero).hasMoreInAdvanced == (bytes > 0))
-        #expect(!checked(proposal([pack, blank]), selection: ids("RANGE-001.noData")).hasMoreInAdvanced)
+        let chain = operation("PKG-003", .medium, [.iterativeCalculation], bytes: bytes)
+        #expect(checked(proposal([pack, chain])).hasMoreInAdvanced == isMore)
+        #expect(checked(proposal([pack, chain]), threshold: .zero).hasMoreInAdvanced == (bytes > 0))
+        #expect(!checked(proposal([pack, chain]), selection: ids("PKG-003")).hasMoreInAdvanced)
     }
 
     // MARK: Threshold
@@ -522,16 +548,15 @@ private func checked(
         // its own question is not asked twice; the one below the threshold is asked because the user wants it
         #expect(
             plan.questions.map(\.id) == [
-                "signature", "futureFormat", "adv.META-001.printerSettings", "adv.NAME-001.ordinary",
-                "adv.RANGE-001.noData",
+                "signature", "blankSheets", "futureFormat", "adv.META-001.printerSettings", "adv.NAME-001.ordinary",
             ])
-        #expect(plan.questions.map(\.savedBytes) == [nil, 400_000, 100, nil, 700_000])
-        #expect(plan.questions[3].grants == [.definedNameRemoval, .plainNameRemoval])
+        #expect(plan.questions.map(\.savedBytes) == [nil, 700_000, 400_000, 100, nil])
+        #expect(plan.questions[4].grants == [.definedNameRemoval, .plainNameRemoval])
         #expect(plan.advancedOnly == ids("STYLE-002") && plan.advancedOnlyBytes == 5_000)
     }
 
-    /// They come over the limit, and a selection changes nothing in the questions of the simple view itself.
-    @Test func theLimitIsForItsOwnQuestions() {
+    /// A selection changes nothing in the questions of the simple view itself.
+    @Test func theChoicesComeAfterItsOwnQuestions() {
         let offered =
             [
                 pack, futureFormat(macros: true), rules(5_000), printer(), emptyCells(macros: true),
@@ -540,10 +565,9 @@ private func checked(
         let all = Set(offered.map(\.id))
         let before = checked(proposal(offered))
         let after = checked(proposal(offered), selection: all)
-        #expect(before.questions.count == 4)
-        #expect(Array(after.questions.prefix(4)) == before.questions)
-        #expect(
-            after.questions.dropFirst(4).map(\.id) == ["adv.NAME-001.hidden", "adv.PKG-003", "adv.RANGE-003"])
+        #expect(before.questions.count == 5)
+        #expect(Array(after.questions.prefix(5)) == before.questions)
+        #expect(after.questions.dropFirst(5).map(\.id) == ["adv.NAME-001.hidden", "adv.PKG-003"])
         #expect(after.advancedOnly.isEmpty && after.advancedOnlyBytes == 0)
     }
 
@@ -646,7 +670,7 @@ private struct RealBook {
         ("META-001/pos_printer_settings_signed.xlsx", ["signature", "printer"]),
         ("RANGE-003/pos_exact_copy.xlsx", ["rules"]), ("STYLE-003/pos_macro_book.xlsm", ["macros"]),
         ("RANGE-001/pos_macro_book.xlsm", ["macros"]), ("PKG-003/neg_iterate.xlsx", ["adv.PKG-003"]),
-        ("RANGE-001/pos_form_macros.xlsm", ["adv.RANGE-001.noData"]),
+        ("RANGE-001/pos_form_macros.xlsm", ["blankSheets"]),
         ("NAME-001/pos_groups_left_holds.xlsx", ["names", "adv.NAME-001.hidden", "adv.NAME-001.ordinary"]),
     ])
     func theWriteTakesTheConsentOfTheQuestions(path: String, expected: [String]) async throws {

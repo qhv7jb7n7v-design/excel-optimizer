@@ -23,6 +23,13 @@ still does not change values, formulas or the look.
 - Починка исправляет и формулы Google, из-за которых Excel может не открыть книгу. / The repair also corrects the Google
   formulas because of which Excel may not open the workbook.
 - Файлы Strict, `.xlsb` и `.xlam` не адаптируются. / Strict, `.xlsb` and `.xlam` files are not adapted.
+- Простой вид спрашивает и о том, что ускоряет Excel, даже если файл почти не станет меньше: об объединении одинаковых
+  стилей, когда их больше тысячи. Появился вопрос о листах без данных. Если спрашивать не о чем, программа так и пишет. /
+  The simple view also asks about what makes Excel faster even when the file hardly gets smaller: merging identical
+  styles when there are more than a thousand. It now asks about sheets without data too. If there is nothing to ask, the
+  app says so.
+- Списки «Подробнее» раскрываются нажатием на текст, а не только на треугольник. / The “Details” lists open with a click on
+  the words, not only on the triangle.
 - Исправлено: в 1.2.0 простой вид мог остаться на экране «Исправляем и проверяем…», хотя починка уже закончилась. / Fixed:
   in 1.2.0 the simple view could stay on “Fixing and checking…” although the repair was over.
 

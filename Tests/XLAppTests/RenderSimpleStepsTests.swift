@@ -143,6 +143,7 @@ private enum FoundCase: String, CaseIterable {
             break
         case .macros:
             lines.append(SimpleLine(text: words(.simpleFoundMacros)))
+            lines.append(SimpleLine(text: words(.simpleFoundNoQuestionsLittle)))
         case .mayNotOpenFixable, .mayNotOpenAsIs:
             let isFixable = self == .mayNotOpenFixable
             if !isFixable { lines.append(SimpleLine(text: words(.simpleFoundMacros))) }

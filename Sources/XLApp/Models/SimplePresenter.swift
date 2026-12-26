@@ -201,10 +201,19 @@ struct SimplePresenter: Sendable {
             } else {
                 failed = [SimpleDisclosure(title: string(.simpleMore), items: [SimpleItem(id: 0, title: banner.text)])]
             }
+        } else if let plan, plan.questions.isEmpty {
+            // not after a failure: what that module would ask about is not known
+            lines.append(SimpleLine(text: nothingToAsk(plan)))
         }
         return SimpleFoundScreen(
             title: string(.simpleFoundTitle), sizes: screen?.total.map(sizes), lines: lines,
             details: whatExactly(taken) + problems + failed)
+    }
+
+    /// Why there is no step "Permissions": without the words it looks lost.
+    private func nothingToAsk(_ plan: SimplePlan) -> String {
+        if plan.hasMoreInAdvanced { return string(.simpleFoundNoQuestionsMore, amount(plan.advancedOnlyBytes)) }
+        return string(plan.advancedOnly.isEmpty ? .simpleFoundNoQuestions : .simpleFoundNoQuestionsLittle)
     }
 
     /// Whether the next step does anything about it, as `SimpleQuestions` has proved; else the words of the notice.
@@ -364,7 +373,9 @@ struct SimplePresenter: Sendable {
         case .names where question.links == 0: return string(.simpleQNamesTitle, count)
         case .names: return string(.simpleQNamesTitleWithLinks, count, .integer(Int64(question.links)))
         case .futureFormat: return string(.simpleQFormatTitle)
+        case .blankSheets: return string(.optimizeOpRange001NoDataTitle)
         case .rules: return string(.optimizeOpRange003Title)
+        case .styleMerge: return string(.optimizeOpStyle002Title)
         case .printer: return string(.simpleQPrinterTitle, count)
         case .macros: return string(.simpleQMacrosTitle)
         case .fromAdvanced: return question.opportunities.min().map(titles.cardTitle) ?? ""
@@ -388,6 +399,15 @@ struct SimplePresenter: Sendable {
         case .futureFormat:
             say(.simpleQFormatText, .futureInputFormat)
             if question.grants.contains(.usedRangeChange) { say(.simpleQFormatMacros, .usedRangeChange) }
+        case .blankSheets:
+            say(.simpleQBlankText, .blankSheetFormats)
+            if question.grants.contains(.usedRangeChange) { say(.simpleQFormatMacros, .usedRangeChange) }
+        case .styleMerge:
+            say(.simpleQMergeText, .namedStyleMerge)
+            if question.grants.contains(.macrosMayUseStyleNames) {
+                say(.simpleQMergeMacros, .macrosMayUseStyleNames)
+            }
+            if question.grants.contains(.usedRangeChange) { say(.simpleQFormatMacros, .usedRangeChange) }
         case .rules:
             say(.simpleQRulesText, .conditionalFormatMerge)
             if hasMacros { say(.simpleQRulesMacros) }
@@ -407,6 +427,7 @@ struct SimplePresenter: Sendable {
         {
             return warning
         }
+        if question.savesFaster { words.insert(string(.simpleQFaster), at: 0) }
         words += question.grants.subtracting(said).sorted().compactMap { grant in
             grant == .signedPackage
                 ? string(.simpleQSignedText) : confirmations.warning(grant, sheets: question.count)

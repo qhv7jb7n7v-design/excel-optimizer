@@ -418,7 +418,7 @@ private func compactBook(in folder: Workfolder) async throws -> URL {
     @Test(arguments: [(openingBook, XLCore.ContentMode.repair), ("GSHEET-002/pos_missing_argument.xlsx", .adapt)])
     func whatIsLeftForTheAdvancedViewIsSaidBeforeTheCopy(book: String, mode: XLCore.ContentMode) async throws {
         let list = mode == .adapt ? GoogleSamples.all : RepairSamples.many
-        let bench = try await Bench("RANGE-001/pos_formatting_only.xlsx", book: book, list: { _ in list })
+        let bench = try await Bench("PKG-003/neg_iterate.xlsx", book: book, list: { _ in list })
         #expect(bench.session.repair?.mode == mode)
         await bench.repair()
         guard case .ready(let ready) = bench.root.shown.screen else {

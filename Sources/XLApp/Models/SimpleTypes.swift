@@ -31,9 +31,12 @@ public enum SimpleStep: Int, Sendable, CaseIterable {
 
 /// One checkbox of the step "Permissions": the operations it selects and the consent it gives.
 public struct SimpleQuestion: Sendable, Equatable, Identifiable {
-    public enum Kind: Sendable, Equatable { case signature, names, futureFormat, rules, printer, macros, fromAdvanced }
+    public enum Kind: Sendable, Equatable {
+        case signature, names, futureFormat, blankSheets, rules, styleMerge, printer, macros, fromAdvanced
+    }
 
-    /// Stable: "signature", "names", "futureFormat", "rules", "printer", "macros", "adv.<OpportunityID>".
+    /// Stable: "signature", "names", "futureFormat", "blankSheets", "rules", "styleMerge", "printer", "macros",
+    /// "adv.<OpportunityID>".
     public let id: String
     public let kind: Kind
     /// What the tick selects; empty for the signature.
@@ -54,6 +57,8 @@ public struct SimpleQuestion: Sendable, Equatable, Identifiable {
     public var links = 0
     /// What the modules of `opportunities` could not see in the workbook, by the codes of their findings.
     public var warnings: Set<String> = []
+    /// So many styles go that Excel saves the copy faster.
+    public var savesFaster = false
     /// The same question for the operations that were selected when the plan was made; empty unless they were only
     /// some of `opportunities`.
     public var parts: [SimpleQuestion] = []
@@ -75,7 +80,7 @@ public struct SimpleQuestion: Sendable, Equatable, Identifiable {
 public struct SimplePlan: Sendable, Equatable {
     /// LOW only (НФТ-5).
     public let automatic: Set<OpportunityID>
-    /// The signature first, then at most `ownQuestionLimit` of its own, then those of `.fromAdvanced`.
+    /// The signature first, then its own, then those of `.fromAdvanced`.
     public let questions: [SimpleQuestion]
     /// What the simple view does not ask about and nobody has selected.
     public let advancedOnly: Set<OpportunityID>
@@ -84,9 +89,6 @@ public struct SimplePlan: Sendable, Equatable {
     public var hasMoreInAdvanced = false
     /// The automatic ones take away so many styles that Excel saves the copy faster: a reason for it of its own.
     public var savesFaster = false
-
-    /// The signature and the choices of the advanced view do not count.
-    public static let ownQuestionLimit = 4
 
     /// The one condition of the step "Permissions": macros alone do not make it.
     public var needsPermissions: Bool { !questions.isEmpty }

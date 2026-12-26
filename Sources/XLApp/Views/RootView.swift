@@ -6,5 +6,6 @@ public struct RootView: View {
 
     public var body: some View {
         IntakeScreen()
+            .disclosureGroupStyle(WholeLineDisclosureStyle())
     }
 }
