@@ -96,7 +96,7 @@ final class PackageSearch {
         var reason: ContentLeftover.Reason? {
             switch self {
             case .gone: nil
-            case .present: .ambiguous
+            case .present: .notLinked
             case .unreadable: .unreadable
             }
         }

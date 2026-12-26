@@ -33,8 +33,13 @@ struct RepairWords {
 
     /// The title and the advice for a cause that stays; a nil title: the words of its finding.
     static func keys(_ leftover: ContentLeftover) -> (title: String?, advice: String) {
+        if leftover.reason == .notLinked {
+            let title = leftover.cause.rawValue == "A-09.lostString" ? "texts" : "title"
+            return ("ui.repair.cant.notLinked.\(title)", "ui.repair.cant.notLinked.advice")
+        }
         let own: String? =
             switch (leftover.cause.rawValue, leftover.reason) {
+            case ("A-09.calcChain", .ambiguous): "chainUnknown"
             case ("A-09.lostCellFormat", _): "cellFormat"
             case ("A-09.calcChain", _): "calcChain"
             case ("A-09.tableName", _): "tableName"
@@ -49,7 +54,7 @@ struct RepairWords {
         if let own { return ("ui.repair.cant.\(own).title", "ui.repair.cant.\(own).advice") }
         return switch leftover.reason {
         case .ambiguous, .unknownMention: (nil, "ui.repair.cant.ambiguous.advice")
-        case .notSupported, .noSavedValue, .unreadable: (nil, "ui.repair.cant.notSupported.advice")
+        case .notSupported, .noSavedValue, .unreadable, .notLinked: (nil, "ui.repair.cant.notSupported.advice")
         }
     }
 

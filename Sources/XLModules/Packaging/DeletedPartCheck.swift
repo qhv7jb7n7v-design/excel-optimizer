@@ -104,6 +104,9 @@ enum DeletedPartCheck {
         return isLink
     }
 
+    /// In lower case.
+    static let calcChainType = "application/vnd.openxmlformats-officedocument.spreadsheetml.calcchain+xml"
+
     /// False also for a part that cannot be read. Throws `PartReadError.io` and `CancellationError` only.
     static func isCalcChain(
         _ part: PartName, _ package: any ReadOnlyPackage, _ context: AnalysisContext
@@ -113,7 +116,7 @@ enum DeletedPartCheck {
             case "application/vnd.ms-excel.calcchain":
                 var reader = XLSBRecordReader(try package.stream(part), maxRecordBytes: 64 << 10)
                 return try reader.next()?.type == beginCalcChain
-            case "application/vnd.openxmlformats-officedocument.spreadsheetml.calcchain+xml":
+            case calcChainType:
                 return try PartRoot.read(part, package, limits: context.limits) == .calcChain
             default: return false
             }

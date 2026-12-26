@@ -504,7 +504,7 @@ func sheetOfANameIsRead(_ sheet: String, _ after: String?) async throws {
     let spelled =
         damaged(old, "\(office)/extended-properties", "docProps/my%20app.xml")
         + [PackagePart("docProps/my app.xml", "<Properties/>")]
-    #expect(left(try await repair(spelled)) == ["A-01.brokenRelationship ambiguous"])
+    #expect(left(try await repair(spelled)) == ["A-01.brokenRelationship notLinked"])
 }
 
 /// The list, the report and the CSV are made of `after`.
@@ -669,4 +669,37 @@ func blankHeadingIsShown(_ text: String) async throws {
     parts[0] = PackagePart("[Content_Types].xml", types.replacing("</Types>", with: sheet + "</Types>"))
     let fix = try #require(try await repair(parts).proposal.fixes.first)
     #expect(fix.kind == .otherHeading && fix.before?.value == text && fix.after?.value == "Qty")
+}
+
+/// The core removes the chain together with a formula and refuses the whole list if the part may be something else.
+@Test(
+    "A chain that is not certain is named, not a bug",
+    arguments: [
+        ("calcChain", "/xl/calcChain.xml", 1), ("calcChain", "/xl/&amp;", 1), ("other", "/xl/calcChain.xml", 1),
+        ("calcChain", "/xl/calcChain.xml", 2), ("calcChain", "/xl/calcChain.xml", 0),
+    ])
+func uncertainChainIsLeft(_ root: String, _ declared: String, _ count: Int) async throws {
+    let type = "application/vnd.openxmlformats-officedocument.spreadsheetml.calcChain+xml"
+    let names = ["xl/calcChain.xml", "xl/chain2.xml"]
+    let chains = names.prefix(max(count, 1)).map { PackagePart($0, "<\(root) xmlns=\"\(main)\"/>") }
+    func workbook(_ formula: String) -> [PackagePart] {
+        var parts = book(
+            "One", rows: "<row r=\"1\"><c r=\"A1\"><f>\(formula)</f><v>1</v></c></row>", more: chains,
+            links: names.prefix(count).enumerated().map {
+                "<Relationship Id=\"r\($0 + 8)\" Type=\"\(office)/calcChain\" Target=\"/\($1)\"/>"
+            }.joined())
+        let types = String(decoding: parts[0].data, as: UTF8.self)
+        let own =
+            "<Override PartName=\"\(declared)\" ContentType=\"\(type)\"/>"
+            + (count > 1 ? "<Override PartName=\"/\(names[1])\" ContentType=\"\(type)\"/>" : "")
+        parts[0] = PackagePart("[Content_Types].xml", types.replacing("</Types>", with: own + "</Types>"))
+        return parts
+    }
+    let repaired = try await repair(workbook("A5a$5"))
+    let isCertain = root == "calcChain" && declared == "/xl/calcChain.xml" && count == 1
+    #expect(
+        left(repaired) == Array(repeating: "A-09.calcChain ambiguous", count: isCertain ? 0 : max(count, 1)))
+    #expect(repaired.proposal.fixes.map(\.kind) == [.badAddress])
+    // no formula goes, so nobody asks what the part is
+    #expect(try await repair(workbook("A5")).proposal.leftovers.isEmpty)
 }

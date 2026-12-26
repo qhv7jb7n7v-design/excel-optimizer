@@ -61,6 +61,7 @@ struct RepairRun {
         repairLostProperties()
         // the diagnosis says of the copy that it cannot tell, and there would be none
         if report.isPartial, !found.drafts.isEmpty { try await leaveUnread() }
+        try leaveUncertainChain()
         return found.proposal()
     }
 
@@ -86,6 +87,26 @@ struct RepairRun {
         if isChainUnread, let chain, !found.losesFormula { found.leave(code, .unreadable, [.part(chain)]) }
         guard !isChainUnread, found.leftovers.count == before, let main = context.format.mainPart else { return }
         found.leave(code, .unreadable, [.part(main)])
+    }
+
+    /// The core takes the chain away together with a formula, but only a part that is a chain by every sign. Else it
+    /// refuses the whole list, and a person would read of a bug.
+    private mutating func leaveUncertainChain() throws {
+        guard found.losesFormula else { return }
+        let types = context.graph.contentTypes
+        let chains = Set(
+            context.graph.relationships.filter { $0.kind == .calcChain }.compactMap(\.target.partName)
+                + context.index.parts.filter {
+                    types.contentType(of: $0)?.lowercased() == DeletedPartCheck.calcChainType
+                })
+        for part in chains.sorted() where context.index.entry(for: part) != nil {
+            let incoming = context.graph.incoming(to: part)
+            guard
+                try chains.count > 1 || incoming.isEmpty || incoming.contains(where: { $0.kind != .calcChain })
+                    || !DeletedPartCheck.isCalcChain(part, package, context)
+            else { continue }
+            found.leave(.opening("calcChain"), .ambiguous, [.part(part)])
+        }
     }
 
     // MARK: causes
