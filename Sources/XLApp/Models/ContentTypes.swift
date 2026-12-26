@@ -91,11 +91,14 @@ public struct RepairInput: Sendable {
         case .listing, .blocked, .failed: []
         }
     }
+    /// Formulas of Google Sheets stay in the copy: Excel opens the workbook with them.
+    let leavesGoogle: Bool
 
     public init(
         fileName: String, state: RepairState, answers: RepairAnswers, causes: [RepairCause],
         questions: [RepairQuestion], isSigned: Bool, wasCancelled: Bool, revised: Set<ConsentKind> = [],
-        attention: RepairAttention? = nil, isOptional: Bool = false, expected: ContentMode = .repair
+        attention: RepairAttention? = nil, isOptional: Bool = false, expected: ContentMode = .repair,
+        leavesGoogle: Bool = false
     ) {
         self.fileName = fileName
         self.state = state
@@ -108,6 +111,7 @@ public struct RepairInput: Sendable {
         self.attention = attention
         self.isOptional = isOptional
         self.expected = expected
+        self.leavesGoogle = leavesGoogle
     }
 }
 
@@ -248,6 +252,8 @@ public struct RepairChoiceScreen: Sendable, Equatable {
     /// "What we will fix"
     public let section: String
     public let hint: String
+    /// Formulas do not look here as they do in Excel; once for all the lists.
+    public let formulas: String?
     /// The signature: `SimpleQuestionRow` as on the step "Permissions", before the rest.
     public let signature: SimpleQuestionRow?
     public let rows: [RepairRow]

@@ -153,14 +153,17 @@ public struct ContentPresenter: Sendable {
             // the advice of "Problems" is how to do without us
             causes: input.causes.prefix(limit).enumerated().map { SimpleItem(id: $0.offset, title: $0.element.text) },
             moreCauses: count > limit ? string(.repairMore, number(count - limit)) : nil,
-            section: string(.repairSection), hint: string(.repairHint), signature: signature(input),
+            section: string(.repairSection), hint: string(.repairHint),
+            formulas: formulas(input.questions.lazy.flatMap { $0.changes.prefix(RepairList.rowLimit) }),
+            signature: signature(input),
             rows: input.questions.map {
                 row(
                     $0, isOn: input.answers.accepted.contains($0.kind), isRevised: input.revised.contains($0.kind))
             },
             about: about(input.questions),
             notes: notes(input, title: .googleNotesTitle, hasSave: input.questions.contains(where: Self.savesList)),
-            footer: string(.repairKeep), attention: input.attention)
+            footer: input.leavesGoogle ? string(.repairKeep) + " " + string(.googleLater) : string(.repairKeep),
+            attention: input.attention)
     }
 
     private func lead(_ input: RepairInput) -> String {
@@ -170,7 +173,8 @@ public struct ContentPresenter: Sendable {
         }
         if count > 0 { return string(.googleLeadClosed) }
         let isFrozen = input.questions.allSatisfy { $0.changes.allSatisfy { Self.frozen.contains($0.id.kind) } }
-        return string(isFrozen ? .googleLeadFrozen : .googleLeadOpens)
+        // "we will correct this" is not true of the places under "Have a look yourself"
+        return string(isFrozen ? .googleLeadFrozen : input.notes.isEmpty ? .googleLeadOpens : .googleLeadOpensPartly)
     }
 
     private static let frozen: Set<FixKind> = [.frozenFormula, .frozenError, .frozenResult]
@@ -191,15 +195,24 @@ public struct ContentPresenter: Sendable {
         let notes = input.notes
         guard !notes.isEmpty else { return nil }
         let groups = ContentWording.grouped(notes).enumerated().map { index, group in
-            let hidden = group.notes.count - RepairNotes.placeLimit
+            // one note may be an area with all the places after the first thousand
+            let hidden = Self.cells(group.notes.dropFirst(RepairNotes.placeLimit).map(\.place))
             return RepairNotes.Group(
                 id: index, title: localizer.string(group.key + ".title"), text: localizer.string(group.key + ".text"),
                 places: group.notes.prefix(RepairNotes.placeLimit).map(place),
                 more: hidden > 0 ? string(.googleNotesMore, number(hidden)) : nil)
         }
         return RepairNotes(
-            title: string(title, number(notes.count)), lead: string(.googleNotesLead), groups: groups,
+            title: string(title, number(Self.cells(notes.map(\.place)))), lead: string(.googleNotesLead),
+            groups: groups,
             save: hasSave || groups.allSatisfy { $0.more == nil } ? nil : saveButton)
+    }
+
+    /// Something that is not of cells counts as one.
+    private static func cells(_ places: some Sequence<ContentPlace>) -> Int {
+        places.reduce(0) { sum, place in
+            if case .cells(_, _, _, let count) = place { sum + count } else { sum + 1 }
+        }
     }
 
     private func place(_ note: ContentNote) -> String {
@@ -245,15 +258,28 @@ public struct ContentPresenter: Sendable {
         let text = ([string(question.kind.words(question.mode).text)] + question.additions.map(words))
             .compactMap(\.self).joined(separator: " ")
         return RepairRow(
-            id: question.kind, title: title(question.kind, question.mode, count: count), text: text, isOn: isOn,
-            spoken: string(.repairSpoken, .literal(name(question.kind, question.mode)), .literal(text), number(count)),
+            id: question.kind, title: title(question), text: text, isOn: isOn,
+            spoken: string(
+                .repairSpoken, .literal(name(question.kind, question.mode)), .literal(text),
+                number(Self.count(question))),
             notice: isRevised ? string(.repairRevised) : nil, names: question.names.map(field),
             list: list(
                 shownChanges(question, limit: RepairList.rowLimit), count: count,
                 title: string(.repairListShow, number(count)),
                 canSave: Self.savesList(question),
                 // of a single change, the checkbox over it has said that
-                notes: count > 1))
+                notes: count > 1, hasHint: false))
+    }
+
+    private func title(_ question: RepairQuestion) -> String {
+        title(question.kind, question.mode, count: Self.count(question))
+    }
+
+    /// The N of the title: the changes, and where the title is about cells, the cells. Google repeats one formula or one
+    /// mark in thousands of them, and that is one change.
+    private static func count(_ question: RepairQuestion) -> Int {
+        question.kind == .record && question.mode == .adapt
+            ? cells(question.changes.lazy.flatMap { [$0.place] + $0.alsoAt }) : question.changes.count
     }
 
     private func title(_ kind: ConsentKind, _ mode: ContentMode, count: Int) -> String {
@@ -291,17 +317,35 @@ public struct ContentPresenter: Sendable {
     // MARK: The list of changes
 
     /// `changes`: at least the first `rowLimit` of `count`; the rest is not looked at for a screen.
-    private func list(_ changes: [RepairChange], count: Int, title: String, canSave: Bool, notes: Bool = true)
-        -> RepairList
-    {
+    private func list(
+        _ changes: [RepairChange], count: Int, title: String, canSave: Bool, notes: Bool = true, hasHint: Bool = true
+    ) -> RepairList {
         let hidden = count - RepairList.rowLimit
         return RepairList(
             title: title,
-            hint: localizer.language == .ru && changes.prefix(RepairList.rowLimit).contains(where: Self.showsFormula)
-                ? string(.repairListAsInFile) : nil,
+            hint: hasHint ? formulas(changes.prefix(RepairList.rowLimit)) : nil,
             rows: changes.prefix(RepairList.rowLimit).map { row($0, notes: notes) },
             more: hidden > 0 ? string(.repairListMore, number(hidden)) : nil,
             save: canSave ? saveButton : nil)
+    }
+
+    /// Why the formulas do not look as they do in Excel: the language, and the prefixes of the file.
+    private func formulas(_ changes: some Sequence<RepairChange>) -> String? {
+        var isForeign = false
+        var hasPrefix = false
+        for change in changes {
+            isForeign = isForeign || localizer.language == .ru && Self.showsFormula(change)
+            hasPrefix = hasPrefix || [change.before, change.after].contains(where: Self.showsPrefix)
+        }
+        let words = [
+            isForeign ? string(.repairListAsInFile) : nil, hasPrefix ? string(.googleListPrefix) : nil,
+        ].compactMap(\.self)
+        return words.isEmpty ? nil : words.joined(separator: " ")
+    }
+
+    private static func showsPrefix(_ text: RepairText?) -> Bool {
+        guard case .content(let text)? = text else { return false }
+        return ["_xlfn.", "_xlws.", "_xlpm."].contains { text.contains($0) }
     }
 
     /// Of a function, or of several arguments: an address looks the same in every language.
@@ -474,7 +518,7 @@ public struct ContentPresenter: Sendable {
                 : SimpleDisclosure(
                     title: string(.repairCantOurs, number(ours.count)),
                     items: ours.enumerated().map { index, question in
-                        SimpleItem(id: index, title: title(question.kind, question.mode, count: question.changes.count))
+                        SimpleItem(id: index, title: title(question))
                     }))
     }
 
@@ -595,6 +639,7 @@ public struct ContentPresenter: Sendable {
         }
         lines += rest.filter { $0.kind != .plain }
         lines.append(SimpleLine(text: string(.repairDoneTry)))
+        if input.leavesGoogle { lines.append(SimpleLine(text: string(.googleLater))) }
         lines += rest.filter { $0.kind == .plain }
         return SimpleSaved(
             title: string(.repairDoneTitle), fileName: saved.fileName, sizes: saved.sizes, lines: lines,
@@ -650,12 +695,12 @@ public struct ContentPresenter: Sendable {
 
     /// "Adapt for Excel" on the ordinary step "Findings" of a workbook that opens as it is; without a button when it is
     /// the main one of the step.
-    func offer(on found: SimpleFoundScreen, isMain: Bool) -> SimpleFoundScreen {
+    func offer(_ offer: ContentModel.Offer, on found: SimpleFoundScreen, isMain: Bool) -> SimpleFoundScreen {
         var found = found
-        // "there is no reason to save a copy" is not true here
-        if found.isCompact { found.lines = [] }
-        found.lines.append(SimpleLine(kind: .warning, text: string(.googleAdvOpens)))
-        if !isMain { found.problemAction = button(.googleStart, .adapt) }
+        // "there is no reason to save a copy" is not true here, or not known yet
+        if found.isCompact, offer != .impossible { found.lines = [] }
+        found.lines.append(SimpleLine(kind: offer == .checking ? .plain : .warning, text: said(offer)))
+        if offer == .open, !isMain { found.problemAction = button(.googleStart, .adapt) }
         return found
     }
 
@@ -667,6 +712,14 @@ public struct ContentPresenter: Sendable {
         case .notSaved: string(.repairNotSaved)
         case .start: string(.repairStart)
         case .same: string(.repairDoneSame)
+        }
+    }
+
+    func said(_ offer: ContentModel.Offer) -> String {
+        switch offer {
+        case .checking: string(.googleChecking)
+        case .open: string(.googleAdvOpens)
+        case .impossible: string(.googleAdvCannot)
         }
     }
 

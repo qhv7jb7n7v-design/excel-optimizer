@@ -24,6 +24,8 @@ public final class ContentModel {
     /// The workbook opens as it is: the person may do without all of this.
     public let isOptional: Bool
     @ObservationIgnored private let expected: ContentMode
+    /// The workbook has formulas of Google Sheets that this repair leaves alone.
+    @ObservationIgnored private let leavesGoogle: Bool
     /// The corrected workbook that takes the place of the one before; nil: that one is gone, another is being made.
     @ObservationIgnored var onBook: (@MainActor (RepairedBook?) -> Void)?
     @ObservationIgnored private let repairing: any ContentRepairing
@@ -45,9 +47,10 @@ public final class ContentModel {
 
     public init(
         repairing: any ContentRepairing, hasMacros: Bool, isSigned: Bool, isOptional: Bool = false,
-        expected: ContentMode = .repair
+        expected: ContentMode = .repair, leavesGoogle: Bool = false
     ) {
         self.isOptional = isOptional
+        self.leavesGoogle = leavesGoogle
         self.expected = expected
         self.repairing = repairing
         self.hasMacros = hasMacros
@@ -91,7 +94,7 @@ public final class ContentModel {
         RepairInput(
             fileName: fileName, state: state, answers: answers, causes: causes, questions: questions,
             isSigned: isSigned, wasCancelled: wasCancelled, revised: revised, attention: attention,
-            isOptional: isOptional, expected: expected)
+            isOptional: isOptional, expected: expected, leavesGoogle: leavesGoogle)
     }
 
     /// Whose words speak of it.
@@ -102,6 +105,20 @@ public final class ContentModel {
     var isOffered: Bool {
         if case .choosing = state { isOptional } else { false }
     }
+
+    /// What the ordinary step "Findings" and "Problems" say of the replacements a person may do without.
+    var offer: Offer? {
+        guard isOptional else { return nil }
+        return switch state {
+        case .listing: .checking
+        case .choosing: .open
+        case .blocked: .impossible
+        case .working, .repaired, .failed: nil
+        }
+    }
+
+    /// `checking`: the list is still being made, and may turn out empty.
+    enum Offer { case checking, open, impossible }
 
     // MARK: Answers
 

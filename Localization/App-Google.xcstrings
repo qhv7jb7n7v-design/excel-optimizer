@@ -17,6 +17,22 @@
         }
       }
     },
+    "ui.google.adv.cannot": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This workbook was exported from Google Sheets. Some of the formulas will not work in Excel, and we cannot replace them."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Книгу выгрузили из Google Таблиц. Часть формул в Excel работать не будет, и заменить их мы не можем."
+          }
+        }
+      }
+    },
     "ui.google.adv.first": {
       "localizations": {
         "en": {
@@ -61,6 +77,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Книгу выгрузили из Google Таблиц. Открыть её Excel может, но часть формул в нём работать не будет."
+          }
+        }
+      }
+    },
+    "ui.google.adv.return": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go Back to the Workbook without the Changes"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вернуться к книге без замен"
           }
         }
       }
@@ -253,6 +285,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Мест, которые надо изменить, больше 500 000. Столько за один раз мы не меняем."
+          }
+        }
+      }
+    },
+    "ui.google.checking": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking the formulas of Google Sheets…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверяем формулы Google Таблиц…"
           }
         }
       }
@@ -673,6 +721,22 @@
         }
       }
     },
+    "ui.google.later": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The workbook also has formulas of Google Sheets that do not work in Excel. They do not keep it from opening. To replace them, open the finished copy here."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В книге есть и формулы Google Таблиц, которые в Excel не работают. Открыть её они не мешают. Чтобы заменить их, откройте здесь готовую копию."
+          }
+        }
+      }
+    },
     "ui.google.lead.closed": {
       "localizations": {
         "en": {
@@ -721,6 +785,22 @@
         }
       }
     },
+    "ui.google.lead.opensPartly": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some formulas are not written the way Excel reads them. The workbook opens, but some results turn into errors. We will correct what we can in a copy; the other places are listed below."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Часть формул записана не так, как их читает Excel. Книга откроется, но вместо некоторых результатов будут ошибки. Что можем, исправим в копии; остальные места перечислены ниже."
+          }
+        }
+      }
+    },
     "ui.google.left": {
       "localizations": {
         "en": {
@@ -749,6 +829,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Что сделано"
+          }
+        }
+      }
+    },
+    "ui.google.list.prefix": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The prefixes _xlfn., _xlws. and _xlpm. belong to the file: that is how Excel stores newer functions and names. You will not see them in Excel."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Приставки _xlfn., _xlws. и _xlpm. – служебные: так Excel хранит в файле новые функции и имена. В самом Excel вы их не увидите."
           }
         }
       }
@@ -1094,13 +1190,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "More places: %1$lld. All of them are in the list that you can save."
+            "value": "More places: %1$lld. Their addresses are in the list that you can save."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "И ещё мест: %1$lld. Все они – в списке, который можно сохранить."
+            "value": "И ещё мест: %1$lld. Их адреса – в списке, который можно сохранить."
           }
         }
       }

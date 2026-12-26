@@ -77,7 +77,7 @@ struct ProblemsView: View {
     let notes: [ReportFindingGroup]
     let text: ReportText
     var repair: RepairContext?
-    /// Under the topic of the workbooks of other programs; only as long as there is something to replace.
+    /// Under the topic of the workbooks of other programs.
     var adaptation: RepairContext?
 
     var body: some View {
@@ -95,8 +95,13 @@ struct ProblemsView: View {
                 if topic.topic == .opening, let repair {
                     RepairOffer(context: repair, text: text, lead: .canFix)
                 }
-                if topic.topic == .compatibility, let adaptation, adaptation.model.isOffered {
-                    RepairOffer(context: adaptation, text: text, lead: .opens)
+                if topic.topic == .compatibility, let adaptation, let offer = adaptation.model.offer {
+                    if offer == .open {
+                        RepairOffer(context: adaptation, text: text, lead: .opens)
+                    } else {
+                        Text(ContentPresenter(language: text.localizer.language, mode: .adapt).said(offer))
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
             }
         }
@@ -111,12 +116,12 @@ struct ProblemsView: View {
         }
     }
 
-    /// From a finding to the step that corrects it. One list corrects both, so a finding of Google may lead to a repair.
+    /// From a finding to the step that corrects it. A repair leaves alone what Excel opens the workbook with.
     func road(_ row: ReportProblemRow) -> RepairContext? {
         if row.isRepairable, let repair, !RepairOffer.isClosed(repair.model.state) { return repair }
         guard ProblemCatalog.isAdaptable(row.finding.code) else { return nil }
         if let adaptation, adaptation.model.isOffered { return adaptation }
-        return repair.flatMap { RepairOffer.isClosed($0.model.state) ? nil : $0 }
+        return repair.flatMap { $0.model.mode == .repair || RepairOffer.isClosed($0.model.state) ? nil : $0 }
     }
 
     private var title: String {

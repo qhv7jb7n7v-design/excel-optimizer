@@ -100,12 +100,12 @@ func correctedFiles() -> [URL] {
         excel: ExcelOpener(application: { nil }, launch: { _, _ in nil }), threshold: .zero,
         flow: SimpleFlow(reading: .zero), reveal: { _ in })
 
-    /// - Parameter isLoose: a sheet gets a long comment and is packed badly, so there is something to make smaller.
-    init(_ book: String, mode: ViewMode = .simple, isLoose: Bool = false) async throws {
+    /// - Parameter edit: of the XML of the first sheet; the parts are packed again, and badly.
+    init(_ book: String, mode: ViewMode = .simple, edit: ((String) -> String)? = nil) async throws {
         folder = try Workfolder()
         self.mode = mode
         file = try folder.copy(book)
-        if isLoose { try Self.loosen(file) }
+        if let edit { try Self.pack(file, edit) }
         session = AnalysisSession(language: .en)
         session?.open([file])
         await session?.task?.value
@@ -114,7 +114,12 @@ func correctedFiles() -> [URL] {
         refresh()
     }
 
-    private static func loosen(_ file: URL) throws {
+    /// So long that there is something to make smaller.
+    nonisolated static func withLongComment(_ sheet: String) -> String {
+        sheet + "<!--" + (1...20_000).map(String.init).joined(separator: " ") + "-->"
+    }
+
+    private static func pack(_ file: URL, _ edit: (String) -> String) throws {
         let parts = try Workfolder()
         defer { parts.remove() }
         let packed = parts.url.appending(path: "packed.xlsx")
@@ -125,8 +130,7 @@ func correctedFiles() -> [URL] {
         ] {
             if tool == "zip" {
                 let sheet = content.appending(path: "xl/worksheets/sheet1.xml")
-                let comment = "<!--" + (1...20_000).map(String.init).joined(separator: " ") + "-->"
-                try (Data(contentsOf: sheet) + Data(comment.utf8)).write(to: sheet)
+                try Data(edit(String(contentsOf: sheet, encoding: .utf8)).utf8).write(to: sheet)
             }
             let process = Process()
             process.executableURL = URL(filePath: "/usr/bin/" + tool)
@@ -305,7 +309,7 @@ func correctedFiles() -> [URL] {
             guard let opened = try? await RunnerService().run(file, progress: { _ in }).preflight else { continue }
             let isStrict = opened.format.conformance == .strict
             guard file.pathExtension != "xlsx" || isStrict else { continue }
-            #expect(AnalysisSession.repairSession(opened, file) == nil, "\(file.lastPathComponent)")
+            #expect(AnalysisSession.repairSession(opened, file, .repair) == nil, "\(file.lastPathComponent)")
             kinds.insert(isStrict ? "strict" : file.pathExtension)
         }
         #expect(kinds == ["xlsb", "xlam", "strict"])
@@ -544,7 +548,7 @@ func correctedFiles() -> [URL] {
     @Test func theRepairRunsOffTheMainThread() async throws {
         let file = AnalysisFixtures.url("REPAIR-001/pos_two_causes.xlsx")
         let opened = try #require(try await RunnerService().run(file, progress: { _ in }).preflight)
-        let repairing = try #require(AnalysisSession.repairSession(opened, file))
+        let repairing = try #require(AnalysisSession.repairSession(opened, file, .repair))
         let proposal = try await repairing.proposal(ContentAnswers())
         let watch = ThreadWatch()
         _ = try await repairing.repair(

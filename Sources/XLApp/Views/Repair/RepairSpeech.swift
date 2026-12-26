@@ -4,7 +4,7 @@ import XLReport
 /// What the repair says by itself, in both views: in the advanced one its step gives way to the report, so this
 /// belongs to the window. The start of a repair and its error are said by the screen.
 struct RepairSpeech: ViewModifier {
-    enum Moment { case none, listing, choice, attention, cancelled, working, blocked, ready }
+    enum Moment { case none, checking, offered, listing, choice, attention, cancelled, working, blocked, ready }
 
     let session: AnalysisSession
     let desk: SimpleDesk
@@ -17,7 +17,14 @@ struct RepairSpeech: ViewModifier {
     }
 
     static func moment(_ session: AnalysisSession, _ desk: SimpleDesk, _ mode: ViewMode) -> Moment {
-        guard let repair = session.repair else { return .none }
+        guard let repair = session.repair else {
+            // it comes when the plan is on the screen already
+            return switch session.adaptation?.offer {
+            case .checking?: .checking
+            case .open?: .offered
+            case .impossible?, nil: .none
+            }
+        }
         // the report of the advanced view says the rest itself
         let isShown = mode == .simple || desk.isRepairOpen(in: session)
         switch repair.state {
@@ -40,13 +47,15 @@ struct RepairSpeech: ViewModifier {
         let input = session.repair?.input(fileName: "", causes: [])
         let presenter = ContentPresenter(language: session.language, mode: input?.mode ?? .repair)
         return switch now {
+        case .offered where before == .checking:
+            ContentPresenter(language: session.language, mode: .adapt).said(.open)
         case .cancelled where before == .working: presenter.said(.cancelled)
         case .choice where before == .listing: presenter.said(.choice)
         case .blocked where before != .none: presenter.said(.blocked)
         case .ready where before == .working: presenter.said(.notSaved)
         case .attention:
             input.flatMap(presenter.attentionWords)
-        case .none, .listing, .choice, .cancelled, .working, .blocked, .ready: nil
+        case .none, .checking, .offered, .listing, .choice, .cancelled, .working, .blocked, .ready: nil
         }
     }
 }

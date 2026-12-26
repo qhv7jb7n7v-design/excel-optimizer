@@ -110,7 +110,7 @@ import XLCore
     @Test func formulasOfTheFileAreExplainedInRussian() throws {
         func hint(_ kind: FixKind, _ before: String, _ language: ReportLanguage) throws -> String? {
             let list = ContentProposal(fixes: [RepairSamples.fix(kind, before: before, after: "x")])
-            return try choice(RepairSamples.input(.choosing(list), accepted: []), language).rows.first?.list.hint
+            return try choice(RepairSamples.input(.choosing(list), accepted: []), language).formulas
         }
         #expect(try hint(.argumentCount, "FLOOR(A1)", .ru) == words(.repairListAsInFile, .ru))
         #expect(try hint(.nameWithoutSheet, "SUM($A$1,$C$1)", .ru) != nil)

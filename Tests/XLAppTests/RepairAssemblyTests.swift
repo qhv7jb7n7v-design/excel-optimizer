@@ -52,7 +52,7 @@ private func compactBook(in folder: Workfolder) async throws -> URL {
             temporary: temporary, sizes: (source: 900_000, corrected: Int64(size)), list: list)
         self.stub = stub
         session = AnalysisSession(
-            service: RunnerService(), language: .en, access: Recorder().access, repair: { _, _ in stub })
+            service: RunnerService(), language: .en, access: Recorder().access, repair: { _, _, _ in stub })
         session.open([file])
         await session.task?.value
         if listGate == nil { await session.repair?.task?.value }
@@ -147,7 +147,7 @@ private func compactBook(in folder: Workfolder) async throws -> URL {
     /// The factory may also say that a workbook is not for it.
     @Test func aFactoryThatDeclinesLeavesTheOrdinaryWay() async throws {
         let session = AnalysisSession(
-            service: RunnerService(), language: .en, access: Recorder().access, repair: { _, _ in nil })
+            service: RunnerService(), language: .en, access: Recorder().access, repair: { _, _, _ in nil })
         session.open([AnalysisFixtures.url(openingBook)])
         await session.task?.value
         #expect(session.repair == nil && session.optimization != nil)
@@ -402,7 +402,7 @@ private func compactBook(in folder: Workfolder) async throws -> URL {
         let temporary = folder.url.appending(path: "corrected.xlsx")
         let stub = StubRepair(temporary: temporary, list: { _ in RepairSamples.one })
         var session: AnalysisSession? = AnalysisSession(
-            service: RunnerService(), language: .en, access: Recorder().access, repair: { _, _ in stub })
+            service: RunnerService(), language: .en, access: Recorder().access, repair: { _, _, _ in stub })
         session?.open([AnalysisFixtures.url(openingBook)])
         await session?.task?.value
         await session?.repair?.task?.value
@@ -508,7 +508,7 @@ private func compactBook(in folder: Workfolder) async throws -> URL {
         try FileManager.default.copyItem(at: AnalysisFixtures.url("REPAIR-001/pos_theme_missing.xlsx"), to: file)
         let stub = StubRepair { _ throws(ContentError) in RepairSamples.many }
         let session = AnalysisSession(
-            service: RunnerService(), language: .en, access: Recorder().access, repair: { _, _ in stub })
+            service: RunnerService(), language: .en, access: Recorder().access, repair: { _, _, _ in stub })
         session.open([file])
         await session.task?.value
         let result = try #require(session.result)

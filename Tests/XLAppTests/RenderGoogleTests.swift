@@ -130,7 +130,7 @@ extension RealRepairTests {
                 return
             }
             #expect(choice.rows.last?.list.rows.first?.after == "#Н/Д")
-            #expect(choice.rows.first?.list.hint != nil)
+            #expect(choice.formulas?.contains("_xlfn.") == true)
         }
 
         @Test func theRoadOfRealBooks() async throws {
@@ -169,11 +169,18 @@ extension RealRepairTests {
             try draw(shown, "saved", expanded: true)
             await shown.finish()
 
-            let smaller = try await RepairWalk("GSHEET-002/pos_frozen_values.xlsx", isLoose: true)
+            let smaller = try await RepairWalk("GSHEET-002/pos_frozen_values.xlsx", edit: RepairWalk.withLongComment)
             await smaller.model?.settle()
             smaller.refresh()
             try draw(smaller, "found-smaller")
             await smaller.finish()
+
+            let twice =
+                #"</sheetData><mergeCells count="2"><mergeCell ref="D1:E1"/><mergeCell ref="D1:E1"/></mergeCells>"#
+            let later = try await RepairWalk(
+                "GSHEET-002/pos_frozen_errors.xlsx", edit: { $0.replacing("</sheetData>", with: twice) })
+            try draw(later, "repair-only")
+            await later.finish()
 
             let blocked = try await RepairWalk("GSHEET-002/neg_sort_computed.xlsx")
             try draw(blocked, "cannot")

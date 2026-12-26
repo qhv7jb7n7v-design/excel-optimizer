@@ -11,6 +11,8 @@ struct OptimizeContext {
     var repair: ContentModel?
     /// Analyzes the opened file again (the action of an error that the file itself caused).
     var reopen: @MainActor () -> Void = {}
+    /// Of a workbook adapted for Excel: back to the ordinary copy; nil when there is no such way.
+    var returnToBook: (@MainActor () -> Void)?
     /// Shows the copy in Finder. The file was chosen by the user in the save panel, so the sandbox allows it.
     var showInFinder: @MainActor (URL) -> Void = { NSWorkspace.shared.activateFileViewerSelecting([$0]) }
     var excel = ExcelOpener.system
@@ -39,6 +41,9 @@ struct OptimizeSection: View {
             if model.repaired != nil, case .plan = model.phase {
                 Label(words.said(.notSaved), systemImage: "info.circle")
                     .fixedSize(horizontal: false, vertical: true)
+            }
+            if model.repaired != nil, let leave = context.returnToBook, Self.mayLeave(model.phase) {
+                Button(text(.googleAdvReturn), action: leave)
             }
             switch model.phase {
             case .result(let report):
@@ -88,6 +93,14 @@ struct OptimizeSection: View {
         }
         .onChange(of: model.phase.stage) { _, stage in
             if stage != .plan { focusPlan = false }
+        }
+    }
+
+    /// Not under a write, a sheet or a panel.
+    private static func mayLeave(_ phase: OptimizationModel.Phase) -> Bool {
+        switch phase {
+        case .plan, .unavailable, .failed, .nothingToOptimize, .result: true
+        case .loading, .confirming, .choosingTarget, .writing: false
         }
     }
 

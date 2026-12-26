@@ -103,6 +103,11 @@ struct IntakeScreen: View {
             hasRepair: session.repair != nil, localizer: localizer)
     }
 
+    private var returnToBook: (@MainActor () -> Void)? {
+        guard session.repair?.isOptional == true else { return nil }
+        return { session.returnToBook() }
+    }
+
     @ViewBuilder private var content: some View {
         switch session.state {
         case .empty:
@@ -119,6 +124,7 @@ struct IntakeScreen: View {
                 repair: session.repair, openRepair: { desk.openRepair(of: session) },
                 adaptation: session.repair == nil ? session.adaptation : nil,
                 openAdaptation: { desk.openAdaptation(of: session) },
+                returnToBook: returnToBook,
                 reopen: { session.reopenSource() },
                 simple: mode == .simple || desk.isRepairOpen(in: session)
                     ? SimpleContext(session: session, desk: desk, isOverReport: mode == .advanced) : nil

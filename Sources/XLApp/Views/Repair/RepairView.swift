@@ -61,6 +61,7 @@ struct RepairView: View {
             .font(.title3.weight(.semibold))
             .accessibilityAddTraits(.isHeader)
         words(choice.hint).foregroundStyle(.secondary)
+        if let formulas = choice.formulas { words(formulas).foregroundStyle(.secondary) }
         VStack(alignment: .leading, spacing: 9) {
             if let signature = choice.signature {
                 RepairCheckbox(

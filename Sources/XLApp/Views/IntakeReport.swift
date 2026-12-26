@@ -17,6 +17,8 @@ struct IntakeReport: View, Equatable {
     var adaptation: ContentModel?
     /// "Adapt for Excel" of the advanced view (not part of the equality either).
     var openAdaptation: @MainActor () -> Void = {}
+    /// From the adapted workbook back to the ordinary copy; nil: the workbook was repaired, or not adapted.
+    var returnToBook: (@MainActor () -> Void)?
     /// "Analyze the file again" of an error (not part of the equality: it only reaches the session).
     var reopen: @MainActor () -> Void = {}
     /// The simple view of the same file; nil: the advanced one.
@@ -44,7 +46,8 @@ struct IntakeReport: View, Equatable {
             ReportView(
                 screen: screen, language: language,
                 optimize: optimization.map {
-                    OptimizeContext(model: $0, source: source, repair: repair, reopen: reopen)
+                    OptimizeContext(
+                        model: $0, source: source, repair: repair, reopen: reopen, returnToBook: returnToBook)
                 },
                 repair: repair.map {
                     RepairContext(

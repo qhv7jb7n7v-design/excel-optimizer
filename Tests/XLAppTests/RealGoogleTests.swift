@@ -68,7 +68,7 @@ extension RealRepairTests {
                 Issue.record("no choice")
                 return
             }
-            #expect(choice.rows.allSatisfy { $0.list.hint != nil })
+            #expect(choice.formulas?.contains(Localizer(language: .ru).t(.repairListAsInFile)) == true)
             #expect(repair.questions.map(\.kind) == [.record, .address, .googleDifference, .formulaRewritten])
             #expect(repair.questions.map(\.mode) == [.adapt, .repair, .adapt, .adapt])
             try await walk.makeCorrected()
@@ -83,6 +83,62 @@ extension RealRepairTests {
             #expect(again.repair == nil && !again.canAdapt && again.optimization?.opening.isEmpty == true)
             again.close()
             await walk.finish()
+        }
+
+        /// A repair asks for no consent that the workbook opens without: what Google froze is another list, of the copy.
+        @Test func aRepairLeavesTheRestOfGoogleAlone() async throws {
+            let twice =
+                #"</sheetData><mergeCells count="2"><mergeCell ref="D1:E1"/><mergeCell ref="D1:E1"/></mergeCells>"#
+            let walk = try await RepairWalk(
+                "GSHEET-002/pos_frozen_errors.xlsx", edit: { $0.replacing("</sheetData>", with: twice) })
+            let repair = try #require(walk.repair)
+            #expect(repair.mode == .repair && repair.questions.map(\.kind) == [.record])
+            guard
+                case .choice(let choice)? = ContentPresenter(language: .en).screen(
+                    repair.input(fileName: "Book.xlsx", causes: []))
+            else {
+                Issue.record("no choice")
+                return
+            }
+            #expect(choice.footer.hasSuffix(words(.googleLater)) && choice.notes == nil && choice.about == nil)
+            // a finding that the repair does not answer for has no button
+            let result = try #require(walk.session?.result)
+            let view = ProblemsView(
+                topics: ReportPresenter(language: .en).screen(result).problems, notes: [],
+                text: ReportText(language: .en), repair: RepairContext(model: repair, open: {}))
+            let rows = view.topics.flatMap(\.rows)
+            #expect(rows.contains { ProblemCatalog.isAdaptable($0.finding.code) })
+            #expect(rows.allSatisfy { (view.road($0) != nil) == $0.isRepairable })
+
+            try await walk.makeCorrected()
+            let copy = try await walk.save()
+            guard case .copy(.saved(let saved)) = try walk.root().shown.screen else {
+                Issue.record("not saved")
+                return
+            }
+            #expect(saved.lines.contains { $0.text == words(.googleLater) })
+            let again = AnalysisSession(language: .en)
+            again.open([copy])
+            await again.task?.value
+            await again.adaptation?.task?.value
+            #expect(again.repair == nil && again.canAdapt)
+            again.close()
+            await walk.finish()
+        }
+
+        /// Nobody waits in silence, and nobody is promised what we cannot do.
+        @Test func theOfferSaysWhereItIs() async throws {
+            let presenter = ContentPresenter(language: .en, mode: .adapt)
+            let compact = SimpleFoundScreen(
+                title: "", lines: [SimpleLine(text: "No reason to save a copy.")], isCompact: true)
+            for (offer, isMain, lines, hasButton) in [
+                (ContentModel.Offer.checking, false, [words(.googleChecking)], false),
+                (.open, true, [words(.googleAdvOpens)], false), (.open, false, [words(.googleAdvOpens)], true),
+                (.impossible, false, ["No reason to save a copy.", words(.googleAdvCannot)], false),
+            ] {
+                let found = presenter.offer(offer, on: compact, isMain: isMain)
+                #expect(found.lines.map(\.text) == lines && (found.problemAction != nil) == hasButton)
+            }
         }
 
         /// Whether Excel opens the workbook as it is decides which road it is on, and the words say which.
@@ -114,7 +170,8 @@ extension RealRepairTests {
 
         /// The adaptation is a choice: the ordinary copy can be saved before it, and again after coming back.
         @Test(arguments: [ViewMode.simple, .advanced]) func theOrdinaryWayStays(mode: ViewMode) async throws {
-            let walk = try await RepairWalk("GSHEET-002/pos_frozen_values.xlsx", mode: mode, isLoose: true)
+            let walk = try await RepairWalk(
+                "GSHEET-002/pos_frozen_values.xlsx", mode: mode, edit: RepairWalk.withLongComment)
             let ordinary = try #require(walk.model)
             await ordinary.settle()
             walk.refresh()
@@ -141,10 +198,17 @@ extension RealRepairTests {
             #expect(walk.repair?.canRepair == true)
             try await walk.makeCorrected()
             #expect(walk.model != nil && walk.model !== ordinary)
-            try walk.press(.back)
-            #expect(walk.repair != nil && walk.model == nil)
-            // the first press leaves the steps after the replacements, this one the replacements
-            try walk.press(.back)
+            if mode == .advanced {
+                // the plan of the adapted workbook is in the report, and there is a button for both steps
+                #expect(walk.session?.canReturnToBook == true)
+                walk.session?.returnToBook()
+            } else {
+                try walk.press(.back)
+                #expect(walk.repair != nil && walk.model == nil && walk.session?.canReturnToBook == false)
+                // the first press leaves the steps after the replacements, this one the replacements
+                try walk.press(.back)
+            }
+            #expect(walk.repair == nil && walk.session?.canAdapt == true && walk.session?.canReturnToBook == false)
             #expect(walk.model === ordinary && walk.session?.copyTarget?.isRepaired == false)
             #expect(correctedFiles().count == 1)
             await walk.finish()

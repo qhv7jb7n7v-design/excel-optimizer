@@ -128,13 +128,17 @@ struct SimpleRootView: View {
             return (presenter.chrome(input), .permissions(permissions))
         }
         let found = presenter.found(finding, plan: plan, screen: screen, report: report, hasMacros: hasMacros)
+        let offer = context.session.adaptation?.offer
         return (
             presenter.chrome(input),
+            // the button is gone while the ordinary copy is written
             .found(
-                input.canAdapt
-                    ? ContentPresenter(language: language, mode: .adapt).offer(
-                        on: found, isMain: input.isOnlyAdaptation)
-                    : found)
+                offer.map {
+                    $0 == .open && !input.canAdapt
+                        ? found
+                        : ContentPresenter(language: language, mode: .adapt)
+                            .offer($0, on: found, isMain: input.isOnlyAdaptation)
+                } ?? found)
         )
     }
 
