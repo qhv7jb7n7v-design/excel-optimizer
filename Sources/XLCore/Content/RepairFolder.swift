@@ -12,18 +12,24 @@ package final class RepairWorkspace: Sendable {
     static let prefix = "sheetslim-repair-"
 
     let folder: URL
+    /// The name the folder gets before `close` empties it. Nobody else knows it, but it is a name of ours to the letter:
+    /// if the process dies halfway, `removeLeftovers` of the next one finds it.
+    private let closing: URL
     private let parent: URL
     private let count = Mutex(0)
     private let isClosed = Atomic(false)
 
     init(in parent: URL, processID: Int32 = ProcessInfo.processInfo.processIdentifier) {
         self.parent = parent
-        folder = parent.appending(path: "\(Self.prefix)\(processID)-\(UUID().uuidString)", directoryHint: .isDirectory)
+        func name() -> String { "\(Self.prefix)\(processID)-\(UUID().uuidString)" }
+        folder = parent.appending(path: name(), directoryHint: .isDirectory)
+        closing = parent.appending(path: name(), directoryHint: .isDirectory)
     }
 
     func makeFolder() throws(ContentError) -> RepairFolder {
         let own = folder.appending(path: UUID().uuidString, directoryHint: .isDirectory)
         let code = count.withLock { count -> Int32? in
+            guard !isClosed.load(ordering: .sequentiallyConsistent) else { return ECANCELED }
             if count == 0 {
                 Self.removeLeftovers(in: parent)
                 // a folder that is there already must not be somebody else's: it is always made anew
@@ -50,13 +56,30 @@ package final class RepairWorkspace: Sendable {
     /// for the lock: work that is given up may hold it.
     func close() {
         isClosed.store(true, ordering: .sequentiallyConsistent)
-        // whoever still writes may put a file into a folder that is being emptied
-        for _ in 0..<20 {
-            try? FileManager.default.removeItem(at: folder)
+        // From here on no path of a writer leads anywhere, so it makes no more files; one that is open is unlinked with
+        // the rest and is gone with its descriptor. A second call (a signal during the end of the command) finds the
+        // folder renamed and helps to empty it: whoever returns first ends the process.
+        let isRenamed = rename(folder.path, closing.path) == 0 || errno == ENOENT
+        let last = isRenamed ? closing : folder
+        while true {
+            var code: Int32?
+            do { try FileManager.default.removeItem(at: last) } catch { code = Self.errorNumber(of: error) }
             var status = stat()
-            if lstat(folder.path, &status) != 0 { return }
-            usleep(5_000)
+            if lstat(last.path, &status) != 0 { return }
+            // Only a call that had found the folder before it was renamed can still add a file, each call one: that
+            // ends by itself. Any other error does not.
+            guard code == nil || code == ENOTEMPTY || code == ENOENT else { return }
+            usleep(1_000)
         }
+    }
+
+    private static func errorNumber(of error: any Error) -> Int32? {
+        let error = error as NSError
+        if error.domain == NSPOSIXErrorDomain { return Int32(exactly: error.code) }
+        guard let cause = error.userInfo[NSUnderlyingErrorKey] as? NSError else {
+            return error.code == CocoaError.Code.fileNoSuchFile.rawValue ? ENOENT : EIO
+        }
+        return errorNumber(of: cause)
     }
 
     fileprivate func remove(_ own: URL) {
