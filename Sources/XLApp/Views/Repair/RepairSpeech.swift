@@ -37,16 +37,15 @@ struct RepairSpeech: ViewModifier {
     }
 
     static func words(from before: Moment, to now: Moment, _ session: AnalysisSession) -> String? {
-        let localizer = Localizer(language: session.language)
+        let input = session.repair?.input(fileName: "", causes: [])
+        let presenter = ContentPresenter(language: session.language, mode: input?.mode ?? .repair)
         return switch now {
-        case .cancelled where before == .working: localizer.t(.repairCancelled)
-        case .choice where before == .listing: localizer.t(.repairTitle)
-        case .blocked where before != .none: localizer.t(.repairCantTitle)
-        case .ready where before == .working: localizer.t(.repairNotSaved)
+        case .cancelled where before == .working: presenter.said(.cancelled)
+        case .choice where before == .listing: presenter.said(.choice)
+        case .blocked where before != .none: presenter.said(.blocked)
+        case .ready where before == .working: presenter.said(.notSaved)
         case .attention:
-            session.repair.flatMap {
-                ContentPresenter(language: session.language).attentionWords($0.input(fileName: "", causes: []))
-            }
+            input.flatMap(presenter.attentionWords)
         case .none, .listing, .choice, .cancelled, .working, .blocked, .ready: nil
         }
     }

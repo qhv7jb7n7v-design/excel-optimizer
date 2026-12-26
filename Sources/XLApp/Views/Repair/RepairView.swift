@@ -46,7 +46,7 @@ struct RepairView: View {
     }
 
     @ViewBuilder private func choice(_ choice: RepairChoiceScreen) -> some View {
-        SimpleHeadline(title: choice.title, isWarning: true, takesFocus: choice.attention == nil)
+        SimpleHeadline(title: choice.title, isWarning: choice.isWarning, takesFocus: choice.attention == nil)
         words(choice.lead)
         if !choice.causes.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
@@ -75,7 +75,15 @@ struct RepairView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(choice.section)
+        if let about = choice.about { SimpleDisclosureView(disclosure: about) }
         words(choice.footer).foregroundStyle(.secondary)
+        if let notes = choice.notes {
+            Divider()
+            words(notes.title)
+                .font(.title3.weight(.semibold))
+                .accessibilityAddTraits(.isHeader)
+            RepairNotesView(notes: notes, save: { perform(.saveList) })
+        }
     }
 
     @ViewBuilder private func cannot(_ cannot: RepairCannotScreen) -> some View {

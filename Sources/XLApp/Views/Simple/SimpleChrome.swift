@@ -87,7 +87,7 @@ struct SimpleStepsBar: View {
     var body: some View {
         HStack(alignment: .top, spacing: 6) {
             ForEach(model.steps, id: \.self) { step in
-                item(localizer.t(step.title), place(step))
+                item(localizer.t(step.title(model.mode)), place(step))
             }
         }
         .accessibilityElement(children: .ignore)

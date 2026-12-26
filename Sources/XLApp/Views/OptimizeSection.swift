@@ -37,7 +37,7 @@ struct OptimizeSection: View {
                     dismiss: { model.dismissNotice() })
             }
             if model.repaired != nil, case .plan = model.phase {
-                Label(text(.repairNotSaved), systemImage: "info.circle")
+                Label(words.said(.notSaved), systemImage: "info.circle")
                     .fixedSize(horizontal: false, vertical: true)
             }
             switch model.phase {
@@ -49,7 +49,7 @@ struct OptimizeSection: View {
                     toPlan: { backToPlan() }, toPlanLabel: text(.optimizeResultToPlan),
                     finderLabel: text(.optimizeResultFinder),
                     checkWords: (text(.optimizeA11yCheckPassed), text(.optimizeA11yCheckFailed)),
-                    repair: repairInput.map { ContentPresenter(language: language).savedPart($0) },
+                    repair: repairInput.map { words.savedPart($0) },
                     saveList: {
                         guard let input = repairInput else { return }
                         saveList(input)
@@ -63,7 +63,9 @@ struct OptimizeSection: View {
                     checkWords: (text(.optimizeA11yCheckPassed), text(.optimizeA11yCheckFailed)))
             case .failed(let failure):
                 OptimizeFailureView(
-                    presentation: ExecutionFailurePresenter(language: language).presentation(failure),
+                    presentation: ExecutionFailurePresenter(
+                        language: language, mode: context.repair?.mode ?? .repair
+                    ).presentation(failure),
                     perform: { perform($0) })
             case .writing(let progress):
                 OptimizeProgressView(
@@ -88,6 +90,9 @@ struct OptimizeSection: View {
             if stage != .plan { focusPlan = false }
         }
     }
+
+    /// Of the repair, or of the replacements for Google Sheets.
+    private var words: ContentPresenter { ContentPresenter(language: language, mode: context.repair?.mode ?? .repair) }
 
     private var repairInput: RepairInput? {
         guard context.model.repaired != nil else { return nil }
@@ -138,7 +143,8 @@ struct OptimizeSection: View {
             repairSaved: context.model.repaired.map { $0.source - $0.corrected } ?? 0)
         if context.model.repaired != nil, screen.semanticsPassed != false {
             // the copy was compared with the corrected workbook, and that one with the original
-            screen.semantics = Localizer(language: language).t(.repairDoneSame)
+            screen.semantics = ContentPresenter(language: language, mode: context.repair?.mode ?? .repair)
+                .said(.same)
             screen.semanticsPassed = true
         }
         return screen

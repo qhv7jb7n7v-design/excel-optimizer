@@ -47,6 +47,7 @@ struct SimpleCopyView: View {
         }
         if let repair = saved.repair {
             RepairListView(list: repair.list, titlesSingle: true, save: saveList)
+            RepairNotesDisclosure(notes: repair.notes)
             SimpleDisclosureView(disclosure: repair.advice)
         }
         SimpleDisclosureView(disclosure: saved.details)

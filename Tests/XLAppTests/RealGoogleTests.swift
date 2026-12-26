@@ -1,0 +1,173 @@
+import Foundation
+import Testing
+import XLReport
+
+@testable import XLApp
+@testable import XLCore
+
+// From a workbook of Google Sheets to the saved copy with nothing in place of the core: the books of GSHEET-002, and
+// beside each of them the workbook Excel has to get (`….after.xlsx`, made in Python).
+
+extension RealRepairTests {
+    @MainActor @Suite(.serialized) struct RealGoogleTests {
+        private nonisolated static let books = [
+            "pos_prefix_same", "pos_prefix_shared", "pos_lambda_scopes", "pos_unique_caveat", "pos_sort_forms",
+            "pos_missing_argument", "pos_saved_value_instead", "pos_braces", "pos_frozen_values", "pos_frozen_errors",
+            "pos_trace", "neg_shown_only", "neg_wrapper_asked",
+        ]
+
+        private func sheets(_ file: URL) async throws -> [String: String] {
+            try await unpackedParts(file).filter { $0.key.hasPrefix("xl/worksheets/sheet") }.mapValues(canonicalXML)
+        }
+
+        private func words(_ key: UIKey) -> String { Localizer(language: .en).t(key) }
+
+        @Test(arguments: books, [ViewMode.simple, .advanced])
+        func fromTheBookToTheCopy(book: String, mode: ViewMode) async throws {
+            let walk = try await RepairWalk("GSHEET-002/\(book).xlsx", mode: mode)
+            let before = try sha(walk.file)
+            if walk.repair == nil { try walk.adapt() }
+            #expect(walk.model == nil && walk.repair?.mode == .adapt)
+            try await walk.makeCorrected()
+            guard case .repaired(let proposal, _)? = walk.repair?.state else {
+                Issue.record("\(String(describing: walk.repair?.state))")
+                return
+            }
+            #expect(!proposal.fixes.isEmpty && walk.copies.isEmpty)
+            let copy = try await walk.save()
+            #expect(copy.lastPathComponent == "\(book) (fixed).xlsx" && walk.copies == [copy.lastPathComponent])
+            #expect(try sha(walk.file) == before && correctedFiles().isEmpty)
+            if mode == .advanced {
+                let expected = try await sheets(AnalysisFixtures.url("GSHEET-002/\(book).after.xlsx"))
+                #expect(try await sheets(copy) == expected)
+            }
+
+            // Excel has a workbook it understands: nothing to adapt any more
+            let again = AnalysisSession(language: .en)
+            again.open([copy])
+            await again.task?.value
+            await again.adaptation?.task?.value
+            #expect(again.repair == nil && !again.canAdapt && again.optimization?.opening.isEmpty == true)
+            again.close()
+            let export = try #require(walk.session).exportOptimization(.json)
+            #expect(throws: Never.self) { try JSONDecoder().decode(ContentRepairReport.self, from: export.data) }
+            await walk.finish()
+        }
+
+        /// Whether Excel opens the workbook as it is decides which road it is on, and the words say which.
+        @Test func theRoadIsThatOfTheWorkbook() async throws {
+            for (book, isClosed) in [
+                ("pos_missing_argument", true), ("pos_braces", true), ("pos_frozen_values", false),
+                ("pos_prefix_same", false),
+            ] {
+                let walk = try await RepairWalk("GSHEET-002/\(book).xlsx")
+                let session = try #require(walk.session)
+                #expect((session.repair != nil) == isClosed && session.canAdapt == !isClosed, "\(book)")
+                #expect((session.optimization == nil) == isClosed, "\(book)")
+                if !isClosed { try walk.adapt() }
+                guard case .repair(.choice(let choice)) = try walk.root().shown.screen else {
+                    Issue.record("\(book): \(try walk.root().shown.screen)")
+                    continue
+                }
+                #expect(choice.title == words(.googleTitle) && choice.isWarning == isClosed)
+                let lead: UIKey =
+                    isClosed ? .googleLeadClosed : book == "pos_frozen_values" ? .googleLeadFrozen : .googleLeadOpens
+                #expect(choice.lead == words(lead), "\(book)")
+                #expect(choice.causes.isEmpty == !isClosed && (choice.about != nil) == (book == "pos_frozen_values"))
+                let chrome = try walk.root().shown.chrome
+                #expect(chrome.primary?.title == words(.googleStart) && chrome.mode == .adapt)
+                #expect(chrome.back?.action == (isClosed ? .anotherBook : .back))
+                await walk.finish()
+            }
+        }
+
+        /// The adaptation is a choice: the ordinary copy can be saved before it, and again after coming back.
+        @Test(arguments: [ViewMode.simple, .advanced]) func theOrdinaryWayStays(mode: ViewMode) async throws {
+            let walk = try await RepairWalk("GSHEET-002/pos_frozen_values.xlsx", mode: mode)
+            let ordinary = try #require(walk.model)
+            await ordinary.settle()
+            walk.refresh()
+            if mode == .simple {
+                let shown = try walk.root().shown
+                guard case .found(let found) = shown.screen else {
+                    Issue.record("\(shown.screen)")
+                    return
+                }
+                #expect(found.opening == nil && found.problemAction?.action == .adapt)
+                #expect(found.lines.last == SimpleLine(kind: .warning, text: words(.googleAdvOpens)))
+            }
+            #expect(walk.session?.copyTarget?.defaultName == "pos_frozen_values (optimized).xlsx")
+
+            try walk.adapt()
+            #expect(walk.model == nil && walk.session?.canAdapt == false)
+            walk.tickAll()
+            try walk.press(.back)
+            #expect(walk.repair == nil && walk.model === ordinary && walk.desk.step(of: walk.model) == .found)
+            // the ticks are there the next time
+            try walk.adapt()
+            #expect(walk.repair?.canRepair == true)
+            try await walk.makeCorrected()
+            #expect(walk.model != nil && walk.model !== ordinary)
+            try walk.press(.back)
+            #expect(walk.repair != nil && walk.model == nil)
+            // the first press leaves the steps after the replacements, this one the replacements
+            try walk.press(.back)
+            #expect(walk.model === ordinary && walk.session?.copyTarget?.isRepaired == false)
+            #expect(correctedFiles().count == 1)
+            await walk.finish()
+            #expect(correctedFiles().isEmpty)
+        }
+
+        /// Nothing to replace, or nobody knows with what: the workbook that opens goes the way of 1.1.
+        @Test func whatNeedsNothingIsNotOffered() async throws {
+            for book in ["neg_not_needed", "neg_lambda_names", "neg_wrapper_named", "neg_wrapper_shape"] {
+                let walk = try await RepairWalk("GSHEET-002/\(book).xlsx")
+                #expect(walk.repair == nil && walk.session?.canAdapt == false && walk.model != nil, "\(book)")
+                await walk.finish()
+            }
+            // what keeps Excel from opening this one is not of Google
+            let walk = try await RepairWalk("GSHEET-002/neg_not_google.xlsx")
+            #expect(walk.repair?.mode == .repair && walk.session?.adaptation == nil)
+            await walk.finish()
+        }
+
+        @Test func aFormulaWithoutAValueLeavesNoCopy() async throws {
+            for book in ["neg_sort_computed", "neg_braces"] {
+                let walk = try await RepairWalk("GSHEET-002/\(book).xlsx")
+                guard case .repair(.cannot(let cannot)) = try walk.root().shown.screen else {
+                    Issue.record("\(book): \(try walk.root().shown.screen)")
+                    continue
+                }
+                #expect(cannot.title == words(.googleCantTitle) && cannot.next == words(.googleCantNext))
+                #expect(cannot.obstacles.count == 1)
+                #expect(cannot.obstacles.first?.title.hasPrefix(words(.googleCantNoValueTitle) + ": ") == true)
+                #expect(walk.model == nil && walk.copies.isEmpty)
+                await walk.finish()
+            }
+        }
+
+        /// The places to look at are on the choice, on the result and in the saved list, and none has a checkbox.
+        @Test func thePlacesToLookAt() async throws {
+            let walk = try await RepairWalk("GSHEET-002/neg_shown_only.xlsx")
+            if walk.repair == nil { try walk.adapt() }
+            guard case .repair(.choice(let choice)) = try walk.root().shown.screen,
+                case .choosing(let proposal)? = walk.repair?.state
+            else {
+                Issue.record("\(try walk.root().shown.screen)")
+                return
+            }
+            let notes = try #require(choice.notes)
+            #expect(!proposal.notes.isEmpty && notes.title.hasSuffix(": \(proposal.notes.count)") && notes.save == nil)
+            #expect(notes.groups.flatMap(\.places).count == proposal.notes.count)
+            #expect(notes.groups.contains { $0.title == words(.googleNoteImageTitle) })
+            #expect(Set(choice.rows.flatMap(\.list.rows).map(\.id)) == Set(proposal.fixes.map(\.id)))
+
+            let input = try #require(walk.repair).input(fileName: "Book.xlsx", causes: [])
+            let file = ContentPresenter(language: .en, mode: input.mode).listFile(input)
+            #expect(file.records.count == proposal.fixes.count + proposal.notes.count)
+            #expect(file.header.last == words(.googleListColumnKind))
+            #expect(file.records.allSatisfy { $0.count == file.header.count && $0.last?.isEmpty == false })
+            await walk.finish()
+        }
+    }
+}

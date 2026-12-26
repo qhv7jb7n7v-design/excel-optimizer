@@ -13,6 +13,10 @@ struct IntakeReport: View, Equatable {
     var repair: ContentModel?
     /// "Repair the Workbook" of the advanced view (not part of the equality either).
     var openRepair: @MainActor () -> Void = {}
+    /// The replacements for a workbook of Google Sheets that opens as it is; nil: none, or chosen already.
+    var adaptation: ContentModel?
+    /// "Adapt for Excel" of the advanced view (not part of the equality either).
+    var openAdaptation: @MainActor () -> Void = {}
     /// "Analyze the file again" of an error (not part of the equality: it only reaches the session).
     var reopen: @MainActor () -> Void = {}
     /// The simple view of the same file; nil: the advanced one.
@@ -23,7 +27,8 @@ struct IntakeReport: View, Equatable {
     nonisolated static func == (left: Self, right: Self) -> Bool {
         guard let leftHash = left.result.file.sha256, let rightHash = right.result.file.sha256 else { return false }
         return left.language == right.language && left.optimization === right.optimization
-            && left.repair === right.repair && left.simple?.isOverReport == right.simple?.isOverReport
+            && left.repair === right.repair && left.adaptation === right.adaptation
+            && left.simple?.isOverReport == right.simple?.isOverReport
             && (left.simple == nil) == (right.simple == nil)
             && left.result.file.name.value == right.result.file.name.value
             && left.result.file.size == right.result.file.size && leftHash == rightHash
@@ -47,6 +52,9 @@ struct IntakeReport: View, Equatable {
                         verdict: result.snapshot.policy.repairable.map {
                             VerdictPresentation(policy: $0, localizer: Localizer(language: language))
                         })
+                },
+                adaptation: adaptation.map {
+                    RepairContext(model: $0, open: openAdaptation, ordinary: optimization)
                 })
         }
     }

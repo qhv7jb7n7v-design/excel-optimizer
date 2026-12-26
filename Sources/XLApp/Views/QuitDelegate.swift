@@ -25,12 +25,15 @@ public final class QuitDelegate: NSObject, NSApplicationDelegate {
     @MainActor private static func ask() -> Bool {
         let localizer = Localizer.app
         let isWriting = QuitGuard.shared.isWriting
+        let isAdapting = QuitGuard.shared.isAdapting
         let alert = NSAlert()
         alert.alertStyle = .warning
-        alert.messageText = localizer.t(isWriting ? .quitTitle : .repairQuitTitle)
-        alert.informativeText = localizer.t(isWriting ? .quitMessage : .repairQuitMessage)
+        alert.messageText = localizer.t(isWriting ? .quitTitle : isAdapting ? .googleQuitTitle : .repairQuitTitle)
+        alert.informativeText = localizer.t(
+            isWriting ? .quitMessage : isAdapting ? .googleQuitMessage : .repairQuitMessage)
         // the default button: the safe one
-        alert.addButton(withTitle: localizer.t(isWriting ? .quitKeepWriting : .repairQuitKeep))
+        alert.addButton(
+            withTitle: localizer.t(isWriting ? .quitKeepWriting : isAdapting ? .googleQuitKeep : .repairQuitKeep))
         alert.addButton(withTitle: localizer.t(isWriting ? .quitCancelAndQuit : .repairQuitStop))
         return alert.runModal() == .alertSecondButtonReturn
     }

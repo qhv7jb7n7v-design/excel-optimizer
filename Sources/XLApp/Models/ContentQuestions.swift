@@ -5,8 +5,8 @@ import XLReport
 /// has typed and what is true of this workbook. No words here.
 public enum ContentQuestions {
     /// Every fix is in exactly one of them, in the order of the screen. `typed`: the names of sheets as they are in
-    /// the fields; absent: the suggestion. Throws for a list no person could consent to: a checkbox without words, a
-    /// change with nothing to show.
+    /// the fields; absent: the suggestion. Throws for a list no person could consent to: a loss no checkbox owns up
+    /// to, a change with nothing to show.
     public static func questions(
         _ fixes: [ContentFix], typed: [SheetKey: String], hasMacros: Bool
     ) throws(ContentError) -> [RepairQuestion] {
@@ -19,9 +19,6 @@ public enum ContentQuestions {
             let own = consent.fixes.compactMap { byID[$0] }
             var changes: [RepairChange] = []
             for fix in own {
-                guard fix.kind.mode == .repair, consent.kind.words != nil else {
-                    throw .invalidFix(fix.id, .wrongMode)
-                }
                 changes.append(try change(fix, names: names))
             }
             questions.append(
@@ -82,7 +79,11 @@ public enum ContentQuestions {
     private static func additions(
         _ consent: ContentConsent, _ fixes: [ContentFix], hasMacros: Bool
     ) -> [RepairAddition] {
-        var additions: [RepairAddition] = []
+        let google = fixes.filter { $0.kind.mode == .adapt }
+        var additions =
+            google.isEmpty
+            ? []
+            : ContentWording.googleAdditions(google).compactMap(UIKey.init(rawValue:)).map(RepairAddition.google)
         if consent.recalculates, consent.kind != .recalculate { additions.append(.recalculates) }
         let references = fixes.reduce(0) { $0 + $1.renamedReferences }
         if references > 0 { additions.append(.references(references)) }

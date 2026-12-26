@@ -21,6 +21,9 @@ public final class ContentModel {
     /// Of this repair, for the window that opened it.
     let id = UUID()
     public let isSigned: Bool
+    /// The workbook opens as it is: the person may do without all of this.
+    public let isOptional: Bool
+    @ObservationIgnored private let expected: ContentMode
     /// The corrected workbook that takes the place of the one before; nil: that one is gone, another is being made.
     @ObservationIgnored var onBook: (@MainActor (RepairedBook?) -> Void)?
     @ObservationIgnored private let repairing: any ContentRepairing
@@ -40,7 +43,12 @@ public final class ContentModel {
     /// The last one started; the next begins after it, so the session never does two things at once. Tests wait for it.
     @ObservationIgnored private(set) var task: Task<Void, Never>?
 
-    public init(repairing: any ContentRepairing, hasMacros: Bool, isSigned: Bool) {
+    public init(
+        repairing: any ContentRepairing, hasMacros: Bool, isSigned: Bool, isOptional: Bool = false,
+        expected: ContentMode = .repair
+    ) {
+        self.isOptional = isOptional
+        self.expected = expected
         self.repairing = repairing
         self.hasMacros = hasMacros
         self.isSigned = isSigned
@@ -82,7 +90,17 @@ public final class ContentModel {
     public func input(fileName: String, causes: [RepairCause]) -> RepairInput {
         RepairInput(
             fileName: fileName, state: state, answers: answers, causes: causes, questions: questions,
-            isSigned: isSigned, wasCancelled: wasCancelled, revised: revised, attention: attention)
+            isSigned: isSigned, wasCancelled: wasCancelled, revised: revised, attention: attention,
+            isOptional: isOptional, expected: expected)
+    }
+
+    /// Whose words speak of it.
+    var mode: ContentMode { input(fileName: "", causes: []).mode }
+
+    /// There is something to offer for a workbook that opens as it is. If a formula of it cannot be replaced, or
+    /// nothing has to be, the ordinary way is all there is, and "Problems" says the rest.
+    var isOffered: Bool {
+        if case .choosing = state { isOptional } else { false }
     }
 
     // MARK: Answers

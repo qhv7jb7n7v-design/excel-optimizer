@@ -32,7 +32,7 @@ private struct Reference: Decodable {
 }
 
 /// Every part, unpacked, as our own reader gives it.
-private func parts(_ file: URL) async throws -> [String: Data] {
+func unpackedParts(_ file: URL) async throws -> [String: Data] {
     let opened = try #require(try await RunnerService().run(file, progress: { _ in }).preflight)
     let package = try #require(opened.package as? ZipPackage)
     var parts: [String: Data] = [:]
@@ -45,7 +45,7 @@ private func parts(_ file: URL) async throws -> [String: Data] {
     return parts
 }
 
-private func canonical(_ data: Data) throws -> String {
+func canonicalXML(_ data: Data) throws -> String {
     try XMLDocument(data: data).canonicalXMLStringPreservingComments(true)
 }
 
@@ -53,7 +53,7 @@ private func canonical(_ data: Data) throws -> String {
 /// may be gone too, with what leads to it.
 private func check(_ copy: URL, of source: URL, book: String, isOptimized: Bool) async throws {
     let reference = try Reference.of(book)
-    let (old, new) = (try await parts(source), try await parts(copy))
+    let (old, new) = (try await unpackedParts(source), try await unpackedParts(copy))
     var expected = Set(old.keys).subtracting(reference.removed)
     var spared: Set<String> = []
     let chain = "xl/calcChain.xml"
@@ -75,13 +75,13 @@ private func check(_ copy: URL, of source: URL, book: String, isOptimized: Bool)
             for splice in change.splices.sorted(by: { $0.offset > $1.offset }) {
                 bytes.replaceSubrange(splice.offset..<(splice.offset + splice.length), with: Data(splice.new.utf8))
             }
-            #expect(try canonical(data) == canonical(bytes), "\(book) \(name)")
+            #expect(try canonicalXML(data) == canonicalXML(bytes), "\(book) \(name)")
         }
     }
 }
 
 /// The corrected files of this process that lie in the temporary folder now.
-private func correctedFiles() -> [URL] {
+func correctedFiles() -> [URL] {
     let manager = FileManager.default
     let own = "sheetslim-repair-\(ProcessInfo.processInfo.processIdentifier)-"
     let folders = (try? manager.contentsOfDirectory(at: manager.temporaryDirectory, includingPropertiesForKeys: nil))
@@ -91,7 +91,7 @@ private func correctedFiles() -> [URL] {
     }
 }
 
-@MainActor private final class Walk {
+@MainActor final class RepairWalk {
     let folder: Workfolder
     let file: URL
     let mode: ViewMode
@@ -108,6 +108,7 @@ private func correctedFiles() -> [URL] {
         session?.open([file])
         await session?.task?.value
         await repair?.task?.value
+        await session?.adaptation?.task?.value
         refresh()
     }
 
@@ -130,6 +131,13 @@ private func correctedFiles() -> [URL] {
 
     func tickAll() {
         for question in repair?.questions ?? [] { repair?.perform(.accept(question.kind, true)) }
+    }
+
+    /// "Adapt for Excel" of a workbook that opens as it is.
+    func adapt() throws {
+        let session = try #require(session)
+        if mode == .advanced { desk.openAdaptation(of: session) } else { try press(.adapt) }
+        #expect(repair != nil)
     }
 
     func start() throws {
@@ -179,32 +187,35 @@ private func correctedFiles() -> [URL] {
         return target
     }
 
-    func root() throws -> SimpleRootView {
+    func root(_ language: ReportLanguage = .en) throws -> SimpleRootView {
         let session = try #require(session)
         let result = try #require(session.result)
         return SimpleRootView(
             context: SimpleContext(session: session, desk: desk, isOverReport: mode == .advanced),
-            report: ReportPresenter(language: .en).screen(result), policy: result.snapshot.policy,
-            source: PlanSource(name: result.file.name.value, size: result.file.size), language: .en)
+            report: ReportPresenter(language: language).screen(result), policy: result.snapshot.policy,
+            source: PlanSource(name: result.file.name.value, size: result.file.size), language: language)
     }
 
     func finish() async {
-        let repair = repair
+        let models = [repair, session?.adaptation]
         session?.close()
-        await repair?.task?.value
+        for model in models { await model?.task?.value }
         folder.remove()
     }
 }
 
+/// The suites with real writes are extensions of this one, so that they go one after another: each looks into the folder
+/// of the corrected files, one for the whole app.
 @MainActor @Suite(.serialized) struct RealRepairTests {
     private nonisolated static let books = [
-        "pos_merge_repeated.xlsx", "pos_bad_address_value.xlsx", "pos_floor_three.xlsx", "pos_sheet_name_taken.xlsx",
+        "pos_merge_repeated.xlsx", "pos_bad_address_value.xlsx", "pos_floor_three.xlsx",
+        "pos_sheet_name_taken.xlsx",
         "pos_two_causes.xlsx", "pos_sheet_name_macro.xlsm", "pos_theme_missing.xlsx",
     ]
 
     @Test(arguments: books, [ViewMode.simple, .advanced])
     func fromTheBookToTheCopy(book: String, mode: ViewMode) async throws {
-        let walk = try await Walk("REPAIR-001/" + book, mode: mode)
+        let walk = try await RepairWalk("REPAIR-001/" + book, mode: mode)
         let before = try sha(walk.file)
         #expect(walk.repair != nil && walk.model == nil)
         try await walk.makeCorrected()
@@ -238,7 +249,7 @@ private func correctedFiles() -> [URL] {
     }
 
     @Test(arguments: [ViewMode.simple, .advanced]) func aCauseThatStaysLeavesNoCopy(mode: ViewMode) async throws {
-        let walk = try await Walk("REPAIR-001/neg_one_cause_left.xlsx", mode: mode)
+        let walk = try await RepairWalk("REPAIR-001/neg_one_cause_left.xlsx", mode: mode)
         guard case .blocked(let proposal)? = walk.repair?.state else {
             Issue.record("\(String(describing: walk.repair?.state))")
             return
@@ -249,7 +260,7 @@ private func correctedFiles() -> [URL] {
     }
 
     @Test func aSoundBookGoesTheWayOf11() async throws {
-        let walk = try await Walk("PKG-003/pos_calcchain.xlsx")
+        let walk = try await RepairWalk("PKG-003/pos_calcchain.xlsx")
         #expect(walk.repair == nil)
         await walk.model?.settle()
         #expect(walk.model?.canSave == true && walk.model?.repaired == nil)
@@ -273,7 +284,7 @@ private func correctedFiles() -> [URL] {
     }
 
     @Test func theTypedNameIsInTheCopy() async throws {
-        let walk = try await Walk("REPAIR-001/pos_sheet_name_macro.xlsm")
+        let walk = try await RepairWalk("REPAIR-001/pos_sheet_name_macro.xlsm")
         let field = try #require(walk.repair?.questions.flatMap(\.names).first)
         walk.repair?.perform(.rename(field.sheet, "Bad/Name"))
         walk.tickAll()
@@ -287,7 +298,8 @@ private func correctedFiles() -> [URL] {
         #expect(walk.repair?.book != nil)
         await walk.model?.settle()
         let copy = try await walk.save()
-        let workbook = String(decoding: try #require(try await parts(copy)["xl/workbook.xml"]), as: UTF8.self)
+        let workbook = String(
+            decoding: try #require(try await unpackedParts(copy)["xl/workbook.xml"]), as: UTF8.self)
         #expect(workbook.contains("name=\"Sales\""))
         await walk.finish()
     }
@@ -295,7 +307,7 @@ private func correctedFiles() -> [URL] {
     // MARK: What goes wrong at the second write
 
     @Test func theOriginalIsNeverTheTarget() async throws {
-        let walk = try await Walk("REPAIR-001/pos_two_causes.xlsx")
+        let walk = try await RepairWalk("REPAIR-001/pos_two_causes.xlsx")
         let before = try sha(walk.file)
         try await walk.makeCorrected()
         let link = walk.folder.url.appending(path: "link.xlsx")
@@ -321,7 +333,7 @@ private func correctedFiles() -> [URL] {
     }
 
     @Test func aBookThatChangedIsOpenedAgain() async throws {
-        let walk = try await Walk("REPAIR-001/pos_two_causes.xlsx")
+        let walk = try await RepairWalk("REPAIR-001/pos_two_causes.xlsx")
         try await walk.makeCorrected()
         let other = try Data(contentsOf: AnalysisFixtures.url("REPAIR-001/pos_merge_repeated.xlsx"))
         try other.write(to: walk.file, options: .atomic)
@@ -339,9 +351,10 @@ private func correctedFiles() -> [URL] {
     }
 
     /// The system emptied its temporary folder: not a word about the original, and the same answers repair again.
-    @Test(arguments: [ViewMode.simple, .advanced]) func aCorrectedFileThatIsGoneIsMadeAgain(mode: ViewMode) async throws
+    @Test(arguments: [ViewMode.simple, .advanced]) func aCorrectedFileThatIsGoneIsMadeAgain(mode: ViewMode)
+        async throws
     {
-        let walk = try await Walk("REPAIR-001/pos_two_causes.xlsx", mode: mode)
+        let walk = try await RepairWalk("REPAIR-001/pos_two_causes.xlsx", mode: mode)
         try await walk.makeCorrected()
         try FileManager.default.removeItem(at: try #require(correctedFiles().first))
         let copy = try await walk.save()
@@ -366,7 +379,7 @@ private func correctedFiles() -> [URL] {
 
     /// One change of the list, and every formula that gets the new name is counted, before the tick and on the result.
     @Test func aNewSheetNameSaysHowManyPlacesChange() async throws {
-        let walk = try await Walk("REPAIR-001/pos_sheet_name_everywhere.xlsx")
+        let walk = try await RepairWalk("REPAIR-001/pos_sheet_name_everywhere.xlsx")
         guard case .choosing(let proposal)? = walk.repair?.state else {
             Issue.record("\(String(describing: walk.repair?.state))")
             return
@@ -388,8 +401,10 @@ private func correctedFiles() -> [URL] {
 
     /// From a finding of the report to the step of the repair, unless a cause stays.
     @Test func aFindingLeadsToTheRepair() async throws {
-        for (book, isOffered) in [("pos_two_causes", true), ("neg_one_cause_left", true), ("neg_floor_name", false)] {
-            let walk = try await Walk("REPAIR-001/\(book).xlsx", mode: .advanced)
+        for (book, isOffered) in [
+            ("pos_two_causes", true), ("neg_one_cause_left", true), ("neg_floor_name", false),
+        ] {
+            let walk = try await RepairWalk("REPAIR-001/\(book).xlsx", mode: .advanced)
             let result = try #require(walk.session?.result)
             let rows = ReportPresenter(language: .en).screen(result).problems.filter { $0.topic == .opening }
                 .flatMap(\.rows)
@@ -400,7 +415,7 @@ private func correctedFiles() -> [URL] {
         }
     }
 
-    private func stopped(_ walk: Walk) throws -> SimpleStopped {
+    private func stopped(_ walk: RepairWalk) throws -> SimpleStopped {
         guard case .copy(.stopped(let stopped)) = try walk.root().shown.screen else {
             Issue.record("\(try walk.root().shown.screen)")
             throw ExportError.noReport
@@ -411,7 +426,7 @@ private func correctedFiles() -> [URL] {
     // MARK: The corrected file goes
 
     @Test(arguments: ["open", "close", "free", "quit"]) func nothingIsLeft(way: String) async throws {
-        let walk = try await Walk("REPAIR-001/pos_two_causes.xlsx")
+        let walk = try await RepairWalk("REPAIR-001/pos_two_causes.xlsx")
         try await walk.makeCorrected()
         #expect(correctedFiles().count == 1)
         let repair = try #require(walk.repair)
@@ -428,7 +443,7 @@ private func correctedFiles() -> [URL] {
     }
 
     @Test func anotherRepairTakesThePlaceOfTheFile() async throws {
-        let walk = try await Walk("REPAIR-001/pos_sheet_name_macro.xlsm")
+        let walk = try await RepairWalk("REPAIR-001/pos_sheet_name_macro.xlsm")
         try await walk.makeCorrected()
         let first = correctedFiles()
         try walk.press(.back)
@@ -441,7 +456,7 @@ private func correctedFiles() -> [URL] {
     }
 
     @Test func aCancelledRepairLeavesNothingAndMayBeRepeated() async throws {
-        let walk = try await Walk("REPAIR-001/pos_two_causes.xlsx")
+        let walk = try await RepairWalk("REPAIR-001/pos_two_causes.xlsx")
         try walk.start()
         try walk.press(.cancelWrite)
         await walk.repair?.task?.value
@@ -454,7 +469,7 @@ private func correctedFiles() -> [URL] {
 
     /// At once after the cancel, wherever the first repair has come to: the second waits for its end and has its own file.
     @Test(arguments: [0, 5, 20, 60]) func aCancelledRepairIsRepeatedAtOnce(milliseconds: Int) async throws {
-        let walk = try await Walk("REPAIR-001/pos_two_causes.xlsx")
+        let walk = try await RepairWalk("REPAIR-001/pos_two_causes.xlsx")
         try walk.start()
         try await Task.sleep(for: .milliseconds(milliseconds))
         walk.repair?.cancel()

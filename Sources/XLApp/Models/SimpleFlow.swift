@@ -190,6 +190,7 @@ public final class SimpleFlow {
             }
         case .reopen: session.reopenSource()
         case .anotherBook: session.close()
+        case .adapt: session.adapt()
         case .openInExcel, .showInFinder: break
         }
         phaseChanged(plan: plan, model: model)
@@ -199,7 +200,7 @@ public final class SimpleFlow {
     private func perform(_ action: SimpleAction, repair: ContentModel, session: AnalysisSession) {
         switch action {
         case .next: repair.repair()
-        case .back: repair.back()
+        case .back: if !session.leaveAdaptation() { repair.back() }
         case .cancelWrite:
             switch repair.state {
             case .listing: session.close()  // no list to go back to
@@ -208,7 +209,7 @@ public final class SimpleFlow {
             }
         case .reopen: session.reopenSource()
         case .anotherBook: session.close()
-        case .save, .retry, .chooseTargetAgain, .openInExcel, .showInFinder: break
+        case .save, .retry, .chooseTargetAgain, .openInExcel, .showInFinder, .adapt: break
         }
     }
 

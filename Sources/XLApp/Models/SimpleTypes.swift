@@ -22,6 +22,9 @@ public enum SimpleStep: Int, Sendable, CaseIterable {
         case .copy: .simpleStepCopy
         }
     }
+
+    /// "Replacements" instead of "Repair".
+    public func title(_ mode: ContentMode) -> UIKey { self == .repair && mode == .adapt ? .googleStep : title }
 }
 
 // MARK: Rules
@@ -118,6 +121,8 @@ public enum SimpleAction: Sendable, Equatable {
     case next, back, save, cancelWrite
     case retry(SimpleRetry)
     case chooseTargetAgain, reopen, openInExcel, showInFinder, anotherBook
+    /// "Adapt for Excel" of a workbook that opens as it is.
+    case adapt
 }
 
 public struct SimpleButton: Sendable, Equatable {
@@ -145,6 +150,8 @@ public struct SimpleChromeModel: Sendable, Equatable {
     public let primary: SimpleButton?
     public let back: SimpleButton?
     public var extra: [SimpleButton] = []
+    /// Whose name the step `.repair` has.
+    public var mode = ContentMode.repair
 }
 
 // MARK: Screens
@@ -204,12 +211,14 @@ public struct SimpleFoundScreen: Sendable, Equatable {
     public var sizeTitle: String?
     /// nil without a plan.
     public var sizes: SimpleSizes?
-    /// At most `lineLimit`, a `.warning` last.
-    public let lines: [SimpleLine]
+    /// At most `lineLimit`, a `.warning` last; one more over `problemAction`.
+    public var lines: [SimpleLine]
     public var details: [SimpleDisclosure] = []
     /// The place for an action about a problem, under what `opening` says and above the size, else under the last
-    /// line. nil so far: "Repair the Workbook" has a step of its own.
+    /// line. "Repair the Workbook" has a step of its own.
     public var problemAction: SimpleButton?
+    /// There is nothing to make smaller, and `lines` say that a copy is not needed.
+    public var isCompact = false
 
     public static let lineLimit = 4
 }

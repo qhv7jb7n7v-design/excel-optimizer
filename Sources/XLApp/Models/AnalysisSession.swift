@@ -42,16 +42,21 @@ public final class AnalysisSession {
     /// with the file (design 2.7 §4). nil for a refused file, and for one that is to be repaired until it is: a copy
     /// that keeps a known reason not to open is not made (design 7.2). Then it is that of the corrected workbook.
     public var optimization: OptimizationModel? {
-        if let repair {
-            guard case .repaired = repair.state else { return nil }
-        }
-        return current
+        guard let repair else { return current }
+        guard case .repaired = repair.state else { return nil }
+        return corrected
     }
+    /// Of the file as it is; waits while the workbook is adapted by choice.
     private var current: OptimizationModel?
+    /// Of the corrected workbook.
+    private var corrected: OptimizationModel?
     /// Of the corrected workbook, kept for its report after the file is gone.
     @ObservationIgnored private(set) var repairedPreflight: PreflightResult?
     /// Of a file Excel may not open; nil for any other, and as long as there is nobody to repair it.
     public private(set) var repair: ContentModel?
+    /// The replacements for a workbook of Google Sheets that Excel opens as it is; `repair` too once the person has
+    /// chosen them. nil: none.
+    public private(set) var adaptation: ContentModel?
     /// Where the file of the report was opened from, kept in memory only while the report is on the screen
     /// (design 2.7 O-1): the save panel opens in its folder and names the copy after it; "analyze again" uses it.
     @ObservationIgnored private(set) var sourceURL: URL?
@@ -89,7 +94,7 @@ public final class AnalysisSession {
     /// way says why. Only looks at what is known already; the work is not on the main actor.
     static let repairSession: RepairFactory = { source, url in
         try? RepairSession(
-            source: source, sourceURL: url, fixer: RepairFixer(), optimizers: ModuleCatalog.optimizers05,
+            source: source, sourceURL: url, fixer: WorkbookFixer(mode: .adapt), optimizers: ModuleCatalog.optimizers05,
             audit: OpeningAudit { ProblemCatalog.topic(of: $0) == .opening })
     }
 
@@ -116,7 +121,9 @@ public final class AnalysisSession {
         probeTask?.cancel()
         openingTimer?.cancel()
         current?.shutDown()
+        corrected?.shutDown()
         repair?.shutDown()
+        adaptation?.shutDown()
         release?()
     }
 
@@ -261,8 +268,12 @@ public final class AnalysisSession {
         analysisTask?.cancel()
         current?.shutDown()
         current = nil
+        corrected?.shutDown()
+        corrected = nil
         repair?.shutDown()
         repair = nil
+        adaptation?.shutDown()
+        adaptation = nil
         repairedPreflight = nil
         sourceURL = nil
         // a running analysis reads the file until it ends: its own task ends the access then (see `finish`)
@@ -319,19 +330,24 @@ public final class AnalysisSession {
         if case .report(let result) = outcome, let preflight = result.preflight, result.snapshot.policy.canAnalyze {
             // the access stays: the copy is read from the file (O-1)
             sourceURL = file
-            let opening = result.snapshot.modules.flatMap(\.findings).filter {
-                ProblemCatalog.topic(of: $0) == .opening
-            }
+            let findings = result.snapshot.modules.flatMap(\.findings)
+            let opening = findings.filter { ProblemCatalog.topic(of: $0) == .opening }
             if !opening.isEmpty, preflight.policy.repairable != nil,
                 let repairing = makeRepair?(preflight, file)
             {
-                repair = makeRepairModel(repairing, of: result, preflight)
+                repair = makeRepairModel(
+                    repairing, of: result, preflight, expected: Self.isOfGoogle(opening) ? .adapt : .repair)
                 return
             }
             // the report of A-05 goes with it: the plan reads no sheet for what the analysis already knows
             current = OptimizationModel(
                 service: makeOptimization(preflight, file), source: mark, analyzed: AnalyzedRanges(result.snapshot),
                 opening: opening, isOpeningChecked: OpeningWarning.isChecked(result.snapshot.modules))
+            if opening.isEmpty, findings.contains(where: { Self.adaptable.contains($0.code.rawValue) }),
+                let repairing = makeRepair?(preflight, file)
+            {
+                adaptation = makeRepairModel(repairing, of: result, preflight, isOptional: true, expected: .adapt)
+            }
         } else {
             once.call()
             release = nil
@@ -341,20 +357,22 @@ public final class AnalysisSession {
     // MARK: The repair
 
     private func makeRepairModel(
-        _ repairing: any ContentRepairing, of result: AnalysisResult, _ preflight: PreflightResult
+        _ repairing: any ContentRepairing, of result: AnalysisResult, _ preflight: PreflightResult,
+        isOptional: Bool = false, expected: ContentMode
     ) -> ContentModel {
         let model = ContentModel(
             repairing: repairing,
             hasMacros: SimplePresenter.hasMacros(ReportPresenter(language: language).screen(result)),
-            isSigned: preflight.policy.writeConfirmations.contains(.signedPackage))
+            isSigned: preflight.policy.writeConfirmations.contains(.signedPackage),
+            isOptional: isOptional, expected: expected)
         model.onBook = { [weak self] in self?.take($0) }
         return model
     }
 
     /// The corrected workbook is optimized like any other; it may also be saved as it is.
     private func take(_ book: RepairedBook?) {
-        current?.shutDown()
-        current = nil
+        corrected?.shutDown()
+        corrected = nil
         repairedPreflight = book?.preflight
         guard let book, let repair, let source, case .report(let result) = state else { return }
         let model = OptimizationModel(
@@ -364,7 +382,44 @@ public final class AnalysisSession {
             renamed: Self.sheetNames(of: book.preflight))
         model.onSaved = { [weak repair] in repair?.releaseFile() }
         model.onRepairAgain = { [weak repair] in repair?.repairAgain() }
-        current = model
+        corrected = model
+    }
+
+    /// What Excel shows wrong in a workbook of Google Sheets that it opens.
+    static let adaptable: Set<String> = [
+        "GSHEET-001.frozenFormulas", "GSHEET-001.frozenErrors", "GSHEET-001.unknownFunctions",
+        "GSHEET-001.unknownSaved",
+    ]
+
+    /// Only the formulas of Google Sheets keep Excel from opening it, as far as the findings tell: `ROUND(A1)` is
+    /// among the causes of others too.
+    static func isOfGoogle(_ opening: [Finding]) -> Bool {
+        let codes = Set(opening.map(\.code.rawValue))
+        return codes.contains("GSHEET-001.mayNotOpen")
+            && codes.isSubset(of: ["GSHEET-001.mayNotOpen", "A-09.missingArgument", "A-09.argumentCount"])
+    }
+
+    /// Whether "Adapt for Excel" may be pressed: not over a write, a sheet or a panel of the ordinary copy.
+    var canAdapt: Bool {
+        adaptation?.isOffered == true && repair == nil && current?.isWriting != true && current?.isChoosing != true
+    }
+
+    /// The person has chosen the replacements: from here on it is the road of a repair.
+    func adapt() {
+        guard canAdapt else { return }
+        repair = adaptation
+    }
+
+    /// Back from the checkboxes to the workbook as it is; the ticks stay for the next time. False: there is no such
+    /// way from here.
+    @discardableResult
+    func leaveAdaptation() -> Bool {
+        guard let repair, repair === adaptation else { return false }
+        switch repair.state {
+        case .choosing, .blocked, .failed(nil, _): self.repair = nil
+        case .listing, .working, .repaired, .failed: return false
+        }
+        return true
     }
 
     private static func sheetNames(of preflight: PreflightResult) -> [PartName: String] {

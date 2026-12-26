@@ -8,6 +8,8 @@ struct RepairContext {
     let open: @MainActor () -> Void
     /// Of the workbook without what the repair takes away; the overview shows it instead of "can only be inspected".
     var verdict: VerdictPresentation?
+    /// The optimization that goes on without it: nothing begins over its write.
+    var ordinary: OptimizationModel?
 }
 
 /// "Repair the Workbook" in the advanced view: under the reasons why Excel may not open it, and in place of the plan of
@@ -15,7 +17,27 @@ struct RepairContext {
 struct RepairOffer: View {
     let context: RepairContext
     let text: ReportText
-    let lead: UIKey
+    let lead: Lead
+
+    /// What stands over the button.
+    enum Lead {
+        case canFix, first, opens
+
+        func key(_ mode: XLCore.ContentMode, isBlocked: Bool) -> UIKey {
+            let isGoogle = mode == .adapt
+            if isBlocked { return isGoogle ? .googleAdvNoCopy : .repairAdvNoCopy }
+            return switch self {
+            case .canFix: isGoogle ? .googleAdvCanAdapt : .repairAdvCanFix
+            case .first: isGoogle ? .googleAdvFirst : .repairAdvFirst
+            case .opens: .googleAdvOpens
+            }
+        }
+    }
+
+    /// "Repair the Workbook" or "Adapt for Excel".
+    static func title(_ context: RepairContext) -> UIKey {
+        context.model.mode == .adapt ? .googleStart : .repairStart
+    }
 
     /// Something that nobody can put right for the user: the step says what.
     static func isBlocked(_ state: RepairState) -> Bool {
@@ -33,10 +55,11 @@ struct RepairOffer: View {
         let state = context.model.state
         if !Self.isOver(state) {
             VStack(alignment: .leading, spacing: 8) {
-                Text(text(Self.isBlocked(state) ? .repairAdvNoCopy : lead))
+                Text(text(lead.key(context.model.mode, isBlocked: Self.isBlocked(state))))
                     .fixedSize(horizontal: false, vertical: true)
-                Button(text(.repairStart), action: context.open)
+                Button(text(Self.title(context)), action: context.open)
                     .buttonStyle(.borderedProminent)
+                    .disabled(context.ordinary.map { $0.isWriting || $0.isChoosing } == true)
             }
         }
     }
@@ -49,6 +72,8 @@ struct ProblemsView: View {
     let notes: [ReportFindingGroup]
     let text: ReportText
     var repair: RepairContext?
+    /// Under the topic of the workbooks of other programs; only as long as there is something to replace.
+    var adaptation: RepairContext?
 
     var body: some View {
         ReportHeading(text(.sectionFindings))
@@ -62,10 +87,13 @@ struct ProblemsView: View {
                 ForEach(topic.rows) { row in
                     ProblemRow(
                         problem: row, text: text,
-                        repair: repair.flatMap { RepairOffer.isClosed($0.model.state) ? nil : $0.open })
+                        repair: repair.flatMap { RepairOffer.isClosed($0.model.state) ? nil : $0 })
                 }
                 if topic.topic == .opening, let repair {
-                    RepairOffer(context: repair, text: text, lead: .repairAdvCanFix)
+                    RepairOffer(context: repair, text: text, lead: .canFix)
+                }
+                if topic.topic == .compatibility, let adaptation, adaptation.model.isOffered {
+                    RepairOffer(context: adaptation, text: text, lead: .opens)
                 }
             }
         }
@@ -90,7 +118,7 @@ struct ProblemRow: View {
     let problem: ReportProblemRow
     let text: ReportText
     /// Opens the step of the repair.
-    var repair: (@MainActor () -> Void)?
+    var repair: RepairContext?
 
     private var finding: ReportFindingRow { problem.finding }
 
@@ -109,7 +137,7 @@ struct ProblemRow: View {
                 if let advice = problem.advice { labelled(advice) }
                 if let fix = problem.fix { line(fix) }
                 if problem.isRepairable, let repair {
-                    Button(text(.repairStart), action: repair).buttonStyle(.link)
+                    Button(text(RepairOffer.title(repair)), action: repair.open).buttonStyle(.link)
                 }
                 DisclosureGroup(text(.details)) {
                     FindingDetails(finding: finding, text: text)

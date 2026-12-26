@@ -11,13 +11,13 @@ import XLReport
 // are those of `ContentPresenter`, the moments those of `RepairSamples`; names of sheets and causes are made up.
 
 /// One moment of the step "Repair": the screen alone, and in the frame of the steps with its buttons.
-@MainActor private struct RepairMoment {
+@MainActor struct RepairMoment {
     let screen: RepairScreen
     let chrome: SimpleChromeModel
     let language: ReportLanguage
 
     init(_ input: RepairInput, _ language: ReportLanguage) throws {
-        let presenter = ContentPresenter(language: language)
+        let presenter = ContentPresenter(language: language, mode: input.mode)
         screen = try #require(presenter.screen(input))
         chrome = try #require(presenter.chrome(input))
         self.language = language

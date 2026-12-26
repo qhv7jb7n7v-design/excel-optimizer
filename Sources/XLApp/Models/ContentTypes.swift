@@ -68,11 +68,34 @@ public struct RepairInput: Sendable {
     /// The checkboxes that lost their tick because a new name changed what they say.
     public let revised: Set<ConsentKind>
     public let attention: RepairAttention?
+    /// The workbook opens in Excel as it is: the way back is the ordinary optimization, not another workbook.
+    public let isOptional: Bool
+    /// What the findings promise, until there is a list to tell.
+    public let expected: ContentMode
+
+    /// Whose words the screens have: those of Google Sheets only when nothing in the list is a repair.
+    public var mode: ContentMode {
+        var modes = questions.map(\.mode)
+        switch state {
+        case .blocked(let proposal): modes += proposal.leftovers.map(\.mode)
+        case .failed(_, .notRepairable(let leftovers)): modes += leftovers.map(\.mode)
+        default: break
+        }
+        return modes.isEmpty ? expected : modes.contains(.repair) ? .repair : .adapt
+    }
+
+    /// The places to look at that stay as they are.
+    public var notes: [ContentNote] {
+        switch state {
+        case .choosing(let proposal), .working(let proposal, _), .repaired(let proposal, _): proposal.notes
+        case .listing, .blocked, .failed: []
+        }
+    }
 
     public init(
         fileName: String, state: RepairState, answers: RepairAnswers, causes: [RepairCause],
         questions: [RepairQuestion], isSigned: Bool, wasCancelled: Bool, revised: Set<ConsentKind> = [],
-        attention: RepairAttention? = nil
+        attention: RepairAttention? = nil, isOptional: Bool = false, expected: ContentMode = .repair
     ) {
         self.fileName = fileName
         self.state = state
@@ -83,6 +106,8 @@ public struct RepairInput: Sendable {
         self.wasCancelled = wasCancelled
         self.revised = revised
         self.attention = attention
+        self.isOptional = isOptional
+        self.expected = expected
     }
 }
 
@@ -108,6 +133,9 @@ public struct RepairQuestion: Sendable, Equatable, Identifiable {
 
     public var id: ConsentKind { kind }
 
+    /// `.record` may stand for changes of both modes: then it is a repair with more to say.
+    public var mode: ContentMode { changes.contains { $0.id.kind.mode == .repair } ? .repair : .adapt }
+
     public init(
         kind: ConsentKind, changes: [RepairChange], names: [RepairSheetName] = [], additions: [RepairAddition] = []
     ) {
@@ -129,6 +157,8 @@ public enum RepairAddition: Sendable, Equatable {
     /// The old name stays where only its author can correct it. Not for `.documentProperties`: Excel writes them
     /// anew.
     case mention(ContentMention.Kind, oldName: String)
+    /// Of `ContentWording.googleAdditions`.
+    case google(UIKey)
 }
 
 public struct RepairChange: Sendable, Equatable, Identifiable {
@@ -208,6 +238,8 @@ public struct RepairWorking: Sendable, Equatable {
 public struct RepairChoiceScreen: Sendable, Equatable {
     /// "Excel may not open this workbook"
     public let title: String
+    /// Excel may not open it, or some of it does not work there.
+    public let isWarning: Bool
     /// "Causes found: 7. All of them can be fixed in a copy."
     public let lead: String
     public let causes: [SimpleItem]
@@ -219,6 +251,10 @@ public struct RepairChoiceScreen: Sendable, Equatable {
     /// The signature: `SimpleQuestionRow` as on the step "Permissions", before the rest.
     public let signature: SimpleQuestionRow?
     public let rows: [RepairRow]
+    /// "What a frozen formula is", when there are any.
+    public let about: SimpleDisclosure?
+    /// "Look at these yourself": without a checkbox.
+    public let notes: RepairNotes?
     /// "Only what you ticked will change…"
     public let footer: String
     /// Takes the focus when the screen comes back.
@@ -304,6 +340,27 @@ public struct RepairSaveButton: Sendable, Equatable {
     public let warning: String
 }
 
+/// The places of a workbook of Google Sheets that nobody changes and the person has to look at.
+public struct RepairNotes: Sendable, Equatable {
+    public struct Group: Sendable, Equatable, Identifiable {
+        public let id: Int
+        public let title, text: String
+        /// "Sheet “Prices”, B14: =IMAGE(…)", at most `placeLimit`.
+        public let places: [String]
+        /// "More places: N…"
+        public let more: String?
+    }
+
+    /// "Look at these yourself: 7"
+    public let title: String
+    public let lead: String
+    public let groups: [Group]
+    /// Only when some places are not here and nothing else on the screen saves the list.
+    public let save: RepairSaveButton?
+
+    public static let placeLimit = 5
+}
+
 /// "We cannot repair this workbook". No main button but "Another Workbook".
 public struct RepairCannotScreen: Sendable, Equatable {
     public let title: String
@@ -328,6 +385,7 @@ public struct RepairReadyScreen: Sendable, Equatable {
 public struct RepairSavedPart: Sendable, Equatable {
     /// "What was changed: 7", all the checkboxes in one list.
     public let list: RepairList
+    public let notes: RepairNotes?
     /// "If the copy does not open"
     public let advice: SimpleDisclosure
 }
@@ -335,10 +393,11 @@ public struct RepairSavedPart: Sendable, Equatable {
 // MARK: Words
 
 extension ConsentKind {
-    /// The title of the checkbox and the consequence under it. nil: a checkbox of Google Sheets, not in 1.2. The
-    /// title takes the number of changes, except for `.sheet` and `.theme`.
-    public var words: (title: UIKey, text: UIKey)? {
+    /// The title of the checkbox and the consequence under it. The title takes the number of changes, except for
+    /// `.sheet` and `.theme`.
+    public func words(_ mode: ContentMode) -> (title: UIKey, text: UIKey) {
         switch self {
+        case .record where mode == .adapt: (.googleQRecordTitle, .googleQRecordText)
         case .record: (.repairQRecordTitle, .repairQRecordText)
         case .lost: (.repairQLostTitle, .repairQLostText)
         case .numberFormat: (.repairQFormatTitle, .repairQFormatText)
@@ -358,7 +417,10 @@ extension ConsentKind {
         case .heading: (.repairQHeadingTitle, .repairQHeadingText)
         case .headingText: (.repairQHeadingTextTitle, .repairQHeadingTextText)
         case .cellFont: (.repairQCellFontTitle, .repairQCellFontText)
-        case .googleDifference, .formulaRewritten, .formulaToValue, .errorValue: nil
+        case .googleDifference: (.googleQDifferenceTitle, .googleQDifferenceText)
+        case .formulaRewritten: (.googleQRewrittenTitle, .googleQRewrittenText)
+        case .formulaToValue: (.googleQValueTitle, .googleQValueText)
+        case .errorValue: (.googleQErrorTitle, .googleQErrorText)
         }
     }
 }
@@ -369,7 +431,7 @@ extension FixKind {
     /// For a fix whose `after` is nil.
     public var afterWords: UIKey? { places?.after }
 
-    private var places: (before: UIKey, after: UIKey?)? {
+    private var places: (before: UIKey?, after: UIKey?)? {
         switch self {
         case .missingRuleFormat: (.repairWasMissingRuleFormat, .repairWillMissingRuleFormat)
         case .emptyName: (.repairWasEmptyName, .repairWillEmptyName)
@@ -403,9 +465,11 @@ extension FixKind {
         case .numberFormat, .validationTable, .longHeader, .longFontName, .fontSize, .notNumber, .longSheetName,
             .nameWithoutSheet, .longText, .argumentCount, .badAddress, .otherHeading:
             nil
-        case .functionPrefix, .missingArgument, .sortOrder, .arrayLiteral, .unsupportedFormula, .frozenResult,
-            .frozenFormula, .frozenError:
-            nil
+        case .frozenResult: (.googleWasFrozenResult, .googleWillFrozenResult)
+        // the module says nothing when a group of cells keeps values of its own
+        case .functionPrefix, .missingArgument, .sortOrder, .arrayLiteral, .unsupportedFormula, .frozenFormula,
+            .frozenError:
+            (nil, .googleWillSavedValue)
         }
     }
 }
@@ -449,10 +513,16 @@ extension ContentMention.Kind {
 }
 
 extension ContentLeftover {
+    /// The module that has left it is known by the code of the cause.
+    var mode: ContentMode { cause.rawValue.hasPrefix("GSHEET-") ? .adapt : .repair }
+
     /// The title and the advice on the screen "We cannot repair this workbook". A nil title: the words of the finding
     /// `cause`, and after `advice` those of `problem.<cause>.advice`.
     public var words: (title: UIKey?, advice: UIKey) {
         switch (cause.rawValue, reason) {
+        case (_, .noSavedValue) where mode == .adapt: (.googleCantNoValueTitle, .googleCantNoValueAdvice)
+        case (_, .unreadable) where mode == .adapt: (.googleCantSheetTitle, .googleCantSheetAdvice)
+        case _ where mode == .adapt: (.googleCantOutsideTitle, .googleCantOutsideAdvice)
         case ("A-09.lostString", .notLinked): (.repairCantNotLinkedTexts, .repairCantNotLinkedAdvice)
         case (_, .notLinked): (.repairCantNotLinkedTitle, .repairCantNotLinkedAdvice)
         case ("A-09.calcChain", .ambiguous): (.repairCantChainUnknownTitle, .repairCantChainUnknownAdvice)

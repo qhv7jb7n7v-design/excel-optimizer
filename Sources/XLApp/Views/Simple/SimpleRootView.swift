@@ -127,19 +127,21 @@ struct SimpleRootView: View {
                 showsSignatureHint: desk.flow.showsSignatureHint(model: model), screen: screen, hasMacros: hasMacros)
             return (presenter.chrome(input), .permissions(permissions))
         }
+        let found = presenter.found(finding, plan: plan, screen: screen, report: report, hasMacros: hasMacros)
         return (
             presenter.chrome(input),
-            .found(presenter.found(finding, plan: plan, screen: screen, report: report, hasMacros: hasMacros))
+            .found(
+                context.session.canAdapt ? ContentPresenter(language: language, mode: .adapt).offer(on: found) : found)
         )
     }
 
     /// The road of a workbook that has a repair: its step, and after it the steps of 1.1 with the words of design 7.2.
     private func shownRepair(_ input: RepairInput) -> (chrome: SimpleChromeModel, screen: Screen) {
-        let words = ContentPresenter(language: language)
+        let words = ContentPresenter(language: language, mode: input.mode)
         if let screen = words.screen(input), let frame = words.chrome(input) {
             return (context.isOverReport ? words.overReport(frame) : frame, .repair(screen))
         }
-        let presenter = SimplePresenter(language: language)
+        let presenter = SimplePresenter(language: language, mode: input.mode)
         let plan = desk.plan(for: model)
         let step = desk.step(of: model)
         let stopped = (words.uncheckedChrome(fileName: source.name), Screen.copy(.stopped(words.uncheckedCopy)))

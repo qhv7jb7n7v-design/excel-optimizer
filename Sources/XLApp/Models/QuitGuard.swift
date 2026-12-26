@@ -57,6 +57,12 @@ public final class QuitGuard {
 
     public var isWriting: Bool { !writing.isEmpty }
 
+    /// All that runs is a replacement of formulas of Google Sheets: the question names it so.
+    var isAdapting: Bool {
+        let working = repairs.compactMap(\.model).filter(\.isWorking)
+        return !working.isEmpty && working.allSatisfy { $0.mode == .adapt }
+    }
+
     /// Whether the program has to wait before it quits: a write, a repair, or a corrected file on the disk.
     public var mustWait: Bool {
         isWriting || jobs.values.contains(where: \.cleans)

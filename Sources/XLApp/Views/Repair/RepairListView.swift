@@ -48,12 +48,18 @@ struct RepairListView: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            if let button = list.save { saving(button) }
+            if let button = list.save { RepairSaveListButton(button: button, save: save) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
+}
 
-    private func saving(_ button: RepairSaveButton) -> some View {
+/// "Save the List…" with what the file will hold.
+struct RepairSaveListButton: View {
+    let button: RepairSaveButton
+    let save: () -> Void
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Button(button.title, action: save)
                 .accessibilityHint(button.warning)

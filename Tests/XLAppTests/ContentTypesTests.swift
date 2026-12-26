@@ -33,12 +33,8 @@ import XLCore
 
     /// НФТ-5: a checkbox of a change that can be noticed says when not to tick it.
     @Test func everyCheckboxHasWordsAndSaysWhenNotToTickIt() throws {
-        let google: Set<ConsentKind> = [.googleDifference, .formulaRewritten, .formulaToValue, .errorValue]
         for kind in ConsentKind.allCases {
-            guard let words = kind.words else {
-                #expect(google.contains(kind), "\(kind)")
-                continue
-            }
+            let words = kind.words(.repair)
             let russian = Localizer(language: .ru).string(words.text.rawValue)
             let english = Localizer(language: .en).string(words.text.rawValue)
             #expect(russian.contains(kind == .record ? "Причин не отмечать нет" : "Не отмечайте, если"), "\(kind)")

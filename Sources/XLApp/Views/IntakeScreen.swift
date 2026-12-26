@@ -117,6 +117,8 @@ struct IntakeScreen: View {
             IntakeReport(
                 result: result, language: session.language, optimization: session.optimization,
                 repair: session.repair, openRepair: { desk.openRepair(of: session) },
+                adaptation: session.repair == nil ? session.adaptation : nil,
+                openAdaptation: { desk.openAdaptation(of: session) },
                 reopen: { session.reopenSource() },
                 simple: mode == .simple || desk.isRepairOpen(in: session)
                     ? SimpleContext(session: session, desk: desk, isOverReport: mode == .advanced) : nil

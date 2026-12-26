@@ -7,13 +7,16 @@ public struct ReportView: View {
     private let text: ReportText
     private let optimize: OptimizeContext?
     private let repair: RepairContext?
+    private let adaptation: RepairContext?
     @State private var selection: ReportScreen.Section? = .overview
 
     init(
-        screen: ReportScreen, language: ReportLanguage, optimize: OptimizeContext? = nil, repair: RepairContext? = nil
+        screen: ReportScreen, language: ReportLanguage, optimize: OptimizeContext? = nil, repair: RepairContext? = nil,
+        adaptation: RepairContext? = nil
     ) {
         self.screen = screen
         self.repair = repair
+        self.adaptation = adaptation
         self.optimize = optimize
         text = ReportText(language: language)
     }
@@ -62,6 +65,7 @@ public struct ReportView: View {
                 ScrollView {
                     ReportSectionContent(
                         screen: screen, section: section, text: text, optimize: optimize, repair: repair,
+                        adaptation: adaptation,
                         goTo: { selection = $0 })
                 }
                 .id(section)  // every section starts at its top
@@ -80,6 +84,7 @@ struct ReportSectionContent: View {
     let text: ReportText
     var optimize: OptimizeContext?
     var repair: RepairContext?
+    var adaptation: RepairContext?
     var goTo: (ReportScreen.Section) -> Void = { _ in }
 
     var body: some View {
@@ -88,7 +93,9 @@ struct ReportSectionContent: View {
             case .overview:
                 ReportOverview(screen: screen, text: text, optimize: optimize, repair: repair, goTo: goTo)
             case .findings:
-                ProblemsView(topics: screen.problems, notes: screen.noteGroups, text: text, repair: repair)
+                ProblemsView(
+                    topics: screen.problems, notes: screen.noteGroups, text: text, repair: repair,
+                    adaptation: adaptation)
             case .weightMap:
                 if let module = screen.weightMap {
                     ReportModuleSection(module: module, text: text) { WeightMapView(map: $0, text: text) }
@@ -110,7 +117,7 @@ struct ReportSectionContent: View {
                     OptimizeSection(context: optimize, text: text)
                 } else if let repair {
                     ReportHeading(text(.optimizeSection))
-                    RepairOffer(context: repair, text: text, lead: .repairAdvFirst)
+                    RepairOffer(context: repair, text: text, lead: .first)
                 }
             }
         }

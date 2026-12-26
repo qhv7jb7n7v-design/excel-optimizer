@@ -36,12 +36,14 @@ struct SimplePresenter: Sendable {
     private let confirmations: ConfirmationPresenter
     private let failures: ExecutionFailurePresenter
     private let results: ResultPresenter
+    private let mode: ContentMode
 
-    init(language: ReportLanguage) {
+    init(language: ReportLanguage, mode: ContentMode = .repair) {
+        self.mode = mode
         localizer = Localizer(language: language)
         titles = PlanPresenter(language: language)
         confirmations = ConfirmationPresenter(language: language)
-        failures = ExecutionFailurePresenter(language: language)
+        failures = ExecutionFailurePresenter(language: language, mode: mode)
         results = ResultPresenter(language: language)
     }
 
@@ -171,7 +173,7 @@ struct SimplePresenter: Sendable {
             return SimpleFoundScreen(
                 title: string(.simpleCompactTitle),
                 lines: [SimpleLine(text: string(isLeft ? .simpleCompactAlmost : .simpleCompactText))],
-                details: problems + [plan.flatMap(rest)].compactMap(\.self))
+                details: problems + [plan.flatMap(rest)].compactMap(\.self), isCompact: true)
         case .optimizable:
             break
         }
@@ -661,7 +663,7 @@ struct SimplePresenter: Sendable {
                 return Buttons(primary: button(.simpleCopyFailedElsewhere, .chooseTargetAgain), back: back)
             case .reopenSource: return Buttons(primary: button(.optimizeFailureActionReopen, .reopen))
             // "Back" leads to the checkboxes: there is no plan any more
-            case .repairAgain: return Buttons(primary: button(.repairStart, .back))
+            case .repairAgain: return Buttons(primary: button(mode == .adapt ? .googleStart : .repairStart, .back))
             case .backToPlan, .confirmAgain: return Buttons(back: back)
             }
         }

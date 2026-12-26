@@ -58,12 +58,20 @@ final class SimpleDesk {
 
     func openRepair(of session: AnalysisSession) { openedRepair = session.repair?.id }
 
+    /// "Adapt for Excel" in the report of the advanced view.
+    func openAdaptation(of session: AnalysisSession) {
+        session.adapt()
+        if session.repair != nil { openRepair(of: session) }
+    }
+
     /// The view was switched. A repair that runs, or that has failed, goes on over the report: neither may be out of
     /// sight.
     func follow(_ session: AnalysisSession, mode: ViewMode) {
         guard mode == .advanced, let repair = session.repair else { return }
         switch repair.state {
         case .working, .failed(.some, _): openRepair(of: session)
+        // its way out is the back button, and the report has the plan of the workbook as it is
+        case .choosing where repair.isOptional, .blocked where repair.isOptional: openRepair(of: session)
         case .listing, .choosing, .blocked, .repaired, .failed(nil, _): break
         }
     }
@@ -91,7 +99,10 @@ final class SimpleDesk {
             case .choosing, .blocked, .failed(nil, _): action == .back
             case .working, .repaired, .failed: false
             }
-        if isLeaving { openedRepair = nil }
+        if isLeaving {
+            openedRepair = nil
+            session.leaveAdaptation()
+        }
         return isLeaving
     }
 

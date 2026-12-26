@@ -33,6 +33,22 @@
         }
       }
     },
+    "ui.google.adv.noCopy": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Until this is corrected, a copy for Excel cannot be saved."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пока это не исправлено, копию для Excel сохранить нельзя."
+          }
+        }
+      }
+    },
     "ui.google.adv.opens": {
       "localizations": {
         "en": {
@@ -349,6 +365,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Для замен не хватает места на диске: нужно %1$@, свободно %2$@. Освободите место и попробуйте ещё раз."
+          }
+        }
+      }
+    },
+    "ui.google.failed.gone": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The temporary copy is gone. Adapt the workbook once more."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Временная копия пропала. Адаптируйте книгу ещё раз."
+          }
+        }
+      }
+    },
+    "ui.google.failed.gone.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The adapted workbook is gone"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Адаптированная книга пропала"
           }
         }
       }

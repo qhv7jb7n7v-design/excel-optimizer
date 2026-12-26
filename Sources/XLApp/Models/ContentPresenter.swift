@@ -10,8 +10,11 @@ public struct ContentPresenter: Sendable {
     private let content: ContentWording
     private let simple: SimplePresenter
     private let failures: ExecutionFailurePresenter
+    private let mode: ContentMode
 
-    public init(language: ReportLanguage) {
+    /// `mode`: `RepairInput.mode` of the moment.
+    public init(language: ReportLanguage, mode: ContentMode = .repair) {
+        self.mode = mode
         localizer = Localizer(language: language)
         content = ContentWording(language: language)
         simple = SimplePresenter(language: language)
@@ -72,7 +75,7 @@ public struct ContentPresenter: Sendable {
         return SimpleChromeModel(
             steps: frame.steps, current: frame.current, isDone: frame.isDone, spokenStep: frame.spokenStep,
             safeLine: frame.safeLine, notice: frame.notice, primary: out(frame.primary), back: out(frame.back),
-            extra: frame.extra)
+            extra: frame.extra, mode: frame.mode)
     }
 
     /// The corrected workbook cannot be saved after all: its file does not read back, or there is no plan for it.
@@ -87,12 +90,12 @@ public struct ContentPresenter: Sendable {
         return SimpleChromeModel(
             steps: steps, current: .copy, isDone: false, spokenStep: spoken(.copy, of: steps),
             safeLine: string(.simpleSafe, .literal(TextSafety.line(fileName))), primary: button(.simpleBack, .back),
-            back: button(.simpleAnother, .anotherBook))
+            back: button(.simpleAnother, .anotherBook), mode: mode)
     }
 
     /// The frame around `screen`; nil with it.
     public func chrome(_ input: RepairInput) -> SimpleChromeModel? {
-        let another = button(.simpleAnother, .anotherBook)
+        let another = input.isOptional ? button(.simpleBack, .back) : button(.simpleAnother, .anotherBook)
         let cancel = button(.optimizeProgressCancel, .cancelWrite)
         var primary: SimpleButton?
         var back: SimpleButton?
@@ -109,7 +112,7 @@ public struct ContentPresenter: Sendable {
         case .failed(let proposal, .notRepairable), .failed(let proposal, .tooManyEdits):
             primary = another
             // found only for the name that was typed: another name may do
-            if proposal != nil { back = button(.simpleBack, .back) }
+            if proposal != nil, !input.isOptional { back = button(.simpleBack, .back) }
         case .failed(let proposal, let error):
             if case .execution(let failure) = error, failures.presentation(error: failure).action == .reopenSource {
                 primary = button(.optimizeFailureActionReopen, .reopen)
@@ -118,7 +121,7 @@ public struct ContentPresenter: Sendable {
                 primary = another  // there are no checkboxes to go back to
             } else {
                 primary = button(.simpleBack, .back)
-                back = another
+                back = button(.simpleAnother, .anotherBook)
             }
         case .repaired: return nil
         }
@@ -128,7 +131,7 @@ public struct ContentPresenter: Sendable {
         return SimpleChromeModel(
             steps: SimpleStep.repairCases, current: .repair, isDone: false,
             spokenStep: spoken(.repair, of: SimpleStep.repairCases), safeLine: safe, notice: notice, primary: primary,
-            back: back)
+            back: back, mode: mode)
     }
 
     /// Why "Repair the Workbook" is off: a wrong name comes before the number of the ticks.
@@ -146,8 +149,7 @@ public struct ContentPresenter: Sendable {
         let count = input.causes.count
         let limit = RepairChoiceScreen.causeLimit
         return RepairChoiceScreen(
-            title: string(.repairTitle),
-            lead: count > 1 ? string(.repairLeadMany, number(count)) : string(.repairLeadOne),
+            title: string(.repairTitle), isWarning: count > 0 || mode == .repair, lead: lead(input),
             // the advice of "Problems" is how to do without us
             causes: input.causes.prefix(limit).enumerated().map { SimpleItem(id: $0.offset, title: $0.element.text) },
             moreCauses: count > limit ? string(.repairMore, number(count - limit)) : nil,
@@ -156,13 +158,72 @@ public struct ContentPresenter: Sendable {
                 row(
                     $0, isOn: input.answers.accepted.contains($0.kind), isRevised: input.revised.contains($0.kind))
             },
+            about: about(input.questions),
+            notes: notes(input, title: .googleNotesTitle, hasSave: input.questions.contains(where: Self.savesList)),
             footer: string(.repairKeep), attention: input.attention)
+    }
+
+    private func lead(_ input: RepairInput) -> String {
+        let count = input.causes.count
+        guard mode == .adapt else {
+            return count > 1 ? string(.repairLeadMany, number(count)) : string(.repairLeadOne)
+        }
+        if count > 0 { return string(.googleLeadClosed) }
+        let isFrozen = input.questions.allSatisfy { $0.changes.allSatisfy { Self.frozen.contains($0.id.kind) } }
+        return string(isFrozen ? .googleLeadFrozen : .googleLeadOpens)
+    }
+
+    private static let frozen: Set<FixKind> = [.frozenFormula, .frozenError, .frozenResult]
+
+    private func about(_ questions: [RepairQuestion]) -> SimpleDisclosure? {
+        guard questions.contains(where: { $0.changes.contains { Self.frozen.contains($0.id.kind) } }) else {
+            return nil
+        }
+        return SimpleDisclosure(
+            title: string(.googleFrozenWhat),
+            items: [.googleFrozenWhatText, .googleFrozenWhatRefresh].enumerated().map {
+                SimpleItem(id: $0.offset, title: "", text: string($0.element))
+            })
+    }
+
+    /// The places nobody changes, one remark over those it is about. `hasSave`: the list can be saved already.
+    private func notes(_ input: RepairInput, title: UIKey, hasSave: Bool) -> RepairNotes? {
+        let notes = input.notes
+        guard !notes.isEmpty else { return nil }
+        let groups = ContentWording.grouped(notes).enumerated().map { index, group in
+            let hidden = group.notes.count - RepairNotes.placeLimit
+            return RepairNotes.Group(
+                id: index, title: localizer.string(group.key + ".title"), text: localizer.string(group.key + ".text"),
+                places: group.notes.prefix(RepairNotes.placeLimit).map(place),
+                more: hidden > 0 ? string(.googleNotesMore, number(hidden)) : nil)
+        }
+        return RepairNotes(
+            title: string(title, number(notes.count)), lead: string(.googleNotesLead), groups: groups,
+            save: hasSave || groups.allSatisfy { $0.more == nil } ? nil : saveButton)
+    }
+
+    private func place(_ note: ContentNote) -> String {
+        let place = content.place(note.place)
+        guard let formula = note.formula?.value else { return place }
+        let line = TextSafety.line(String(formula.prefix(Self.formulaLimit + 1)))
+        return place + ": " + (line.count > Self.formulaLimit ? line.prefix(Self.formulaLimit) + "\u{2026}" : line)
+    }
+
+    private static let formulaLimit = 120
+
+    private var saveButton: RepairSaveButton {
+        RepairSaveButton(title: string(.repairListSave), warning: string(.repairListWarning))
+    }
+
+    private static func savesList(_ question: RepairQuestion) -> Bool {
+        question.kind == .longText || question.changes.count > RepairList.rowLimit
     }
 
     /// Said when the screen comes back by itself; nil: there is nothing to look at.
     func attentionWords(_ input: RepairInput) -> String? {
         switch input.attention {
-        case .question(let kind): name(kind) + ". " + string(.repairRevised)
+        case .question(let kind):
+            name(kind, input.questions.first { $0.kind == kind }?.mode ?? mode) + ". " + string(.repairRevised)
         case .name(let sheet):
             input.questions.lazy.flatMap(\.names).first { $0.sheet == sheet }.flatMap { name in
                 name.problem.map { field(name).spoken + ". " + words($0) }
@@ -181,27 +242,27 @@ public struct ContentPresenter: Sendable {
 
     private func row(_ question: RepairQuestion, isOn: Bool, isRevised: Bool) -> RepairRow {
         let count = question.changes.count
-        let text = ([question.kind.words.map { string($0.text) }] + question.additions.map(words))
+        let text = ([string(question.kind.words(question.mode).text)] + question.additions.map(words))
             .compactMap(\.self).joined(separator: " ")
         return RepairRow(
-            id: question.kind, title: title(question.kind, count: count), text: text, isOn: isOn,
-            spoken: string(.repairSpoken, .literal(name(question.kind)), .literal(text), number(count)),
+            id: question.kind, title: title(question.kind, question.mode, count: count), text: text, isOn: isOn,
+            spoken: string(.repairSpoken, .literal(name(question.kind, question.mode)), .literal(text), number(count)),
             notice: isRevised ? string(.repairRevised) : nil, names: question.names.map(field),
             list: list(
                 shownChanges(question, limit: RepairList.rowLimit), count: count,
                 title: string(.repairListShow, number(count)),
-                canSave: question.kind == .longText || count > RepairList.rowLimit,
+                canSave: Self.savesList(question),
                 // of a single change, the checkbox over it has said that
                 notes: count > 1))
     }
 
-    private func title(_ kind: ConsentKind, count: Int) -> String {
-        kind.words.map { string($0.title, number(count)) } ?? kind.rawValue
+    private func title(_ kind: ConsentKind, _ mode: ContentMode, count: Int) -> String {
+        string(kind.words(mode).title, number(count))
     }
 
     /// The title without its number, to name the checkbox inside a sentence.
-    private func name(_ kind: ConsentKind) -> String {
-        let title = title(kind, count: 0)
+    private func name(_ kind: ConsentKind, _ mode: ContentMode) -> String {
+        let title = title(kind, mode, count: 0)
         return title.hasSuffix(": 0") ? String(title.dropLast(3)) : title
     }
 
@@ -212,6 +273,7 @@ public struct ContentPresenter: Sendable {
         case .formulaMacros: string(.repairQAlsoFormulaMacros)
         case .mention(let kind, let oldName):
             kind.words.map { string($0, .literal(TextSafety.line(oldName))) }
+        case .google(let key): string(key)
         }
     }
 
@@ -239,8 +301,7 @@ public struct ContentPresenter: Sendable {
                 ? string(.repairListAsInFile) : nil,
             rows: changes.prefix(RepairList.rowLimit).map { row($0, notes: notes) },
             more: hidden > 0 ? string(.repairListMore, number(hidden)) : nil,
-            save: canSave
-                ? RepairSaveButton(title: string(.repairListSave), warning: string(.repairListWarning)) : nil)
+            save: canSave ? saveButton : nil)
     }
 
     /// Of a function, or of several arguments: an address looks the same in every language.
@@ -274,7 +335,7 @@ public struct ContentPresenter: Sendable {
 
     /// The value of a cell as Excel of this language shows it; the file has the English one.
     private func shownAfter(_ change: RepairChange) -> String {
-        if localizer.language == .ru, [.notNumber, .badAddress].contains(change.id.kind),
+        if localizer.language == .ru, [.notNumber, .badAddress, .frozenError].contains(change.id.kind),
             case .content(let text) = change.after, let error = Self.russianErrors[text]
         {
             return error
@@ -284,8 +345,14 @@ public struct ContentPresenter: Sendable {
 
     private func row(_ change: RepairChange, notes: Bool) -> RepairListRow {
         let (place, before, after) = (content.place(change.place), shown(change.before), shownAfter(change))
-        let note =
-            notes && change.references > 0 ? string(.repairQAlsoReferences, number(change.references)) : nil
+        let note: String? =
+            if !notes {
+                nil
+            } else if change.references > 0 {
+                string(.repairQAlsoReferences, number(change.references))
+            } else {
+                content.change(change.id.kind)
+            }
         let others: RepairOtherPlaces? =
             change.alsoAt.isEmpty
             ? nil
@@ -364,7 +431,10 @@ public struct ContentPresenter: Sendable {
                 kind: change.id.kind, place: change.place, alsoAt: change.alsoAt, before: whole(change.before),
                 after: whole(change.after), loss: change.loss)
         }
-        return ContentListFile(rows, of: input.fileName, language: localizer.language)
+        let isGoogle = !input.notes.isEmpty || rows.contains { $0.kind.mode == .adapt }
+        return isGoogle
+            ? ContentListFile(adapting: rows, notes: input.notes, of: input.fileName, language: localizer.language)
+            : ContentListFile(rows, of: input.fileName, language: localizer.language)
     }
 
     // MARK: No repair
@@ -401,7 +471,7 @@ public struct ContentPresenter: Sendable {
                 : SimpleDisclosure(
                     title: string(.repairCantOurs, number(ours.count)),
                     items: ours.enumerated().map { index, question in
-                        SimpleItem(id: index, title: title(question.kind, count: question.changes.count))
+                        SimpleItem(id: index, title: title(question.kind, question.mode, count: question.changes.count))
                     }))
     }
 
@@ -457,7 +527,8 @@ public struct ContentPresenter: Sendable {
             let culprit = report.failures.lazy.compactMap(\.culprit).first
             let question = questions.first { $0.changes.contains { $0.id == culprit } }
             reason =
-                question.map { string(.repairFailedAfter, .literal(name($0.kind))) } ?? string(.repairFailedUnknown)
+                question.map { string(.repairFailedAfter, .literal(name($0.kind, $0.mode))) }
+                ?? string(.repairFailedUnknown)
         case .auditFailed(let failures):
             let remains = failures.contains { if case .causeRemains = $0 { true } else { false } }
             reason = string(remains ? .repairFailedRemains : .repairFailedUnchecked)
@@ -480,7 +551,8 @@ public struct ContentPresenter: Sendable {
         if step == .permissions, notice == nil { notice = string(.repairNotSaved) }
         return SimpleChromeModel(
             steps: steps, current: step, isDone: frame.isDone, spokenStep: spoken(step, of: steps),
-            safeLine: frame.safeLine, notice: notice, primary: frame.primary, back: frame.back, extra: frame.extra)
+            safeLine: frame.safeLine, notice: notice, primary: frame.primary, back: frame.back, extra: frame.extra,
+            mode: mode)
     }
 
     /// "Now save the copy". `sizes`: from the workbook the person opened, not from the corrected file.
@@ -497,7 +569,8 @@ public struct ContentPresenter: Sendable {
             steps: steps, current: .copy, isDone: false, spokenStep: spoken(.copy, of: steps),
             safeLine: string(.simpleSafe, .literal(TextSafety.line(fileName))),
             notice: isChecking ? string(.optimizeHintChecking) : notice,
-            primary: button(.simpleSave, .save, isEnabled: !isChecking), back: button(.simpleBack, .back))
+            primary: button(.simpleSave, .save, isEnabled: !isChecking), back: button(.simpleBack, .back),
+            mode: mode)
     }
 
     /// The result of 1.1 with what the repair has changed. Its check compared the copy with the corrected workbook, so
@@ -532,6 +605,7 @@ public struct ContentPresenter: Sendable {
         return RepairSavedPart(
             list: list(
                 changes, count: count, title: string(.repairDoneChanges, number(count)), canSave: true),
+            notes: notes(input, title: .googleDoneNotes, hasSave: true),
             advice: SimpleDisclosure(
                 title: string(.repairDoneStillClosed),
                 items: [SimpleItem(id: 0, title: "", text: string(.repairDoneStillClosedText))]))
@@ -542,7 +616,7 @@ public struct ContentPresenter: Sendable {
     private func spoken(_ step: SimpleStep, of steps: [SimpleStep]) -> String {
         string(
             .simpleStepSpoken, number((steps.firstIndex(of: step) ?? 0) + 1), number(steps.count),
-            .literal(string(step.title)))
+            .literal(string(step.title(mode))))
     }
 
     private func button(_ title: UIKey, _ action: SimpleAction, isEnabled: Bool = true) -> SimpleButton {
@@ -552,6 +626,45 @@ public struct ContentPresenter: Sendable {
     private func number(_ value: Int) -> TextArgument { .integer(Int64(value)) }
 
     private func string(_ key: UIKey, _ arguments: TextArgument...) -> String {
-        localizer.string(key.rawValue, arguments)
+        localizer.string((mode == .adapt ? Self.google[key] ?? key : key).rawValue, arguments)
     }
+
+    /// What the same place says when all of it is about a workbook of Google Sheets.
+    private static let google: [UIKey: UIKey] = [
+        .repairTitle: .googleTitle, .repairSection: .googleSection, .repairHint: .googleHint,
+        .repairKeep: .googleKeep, .repairStart: .googleStart, .repairLeft: .googleLeft,
+        .repairListing: .googleListing, .repairWorking: .googleWorking, .repairCancelled: .googleCancelled,
+        .repairNotSaved: .googleNotSaved, .repairCantTitle: .googleCantTitle, .repairCantLead: .googleCantLead,
+        .repairCantNext: .googleCantNext, .repairCantNextOurs: .googleCantNext, .repairCantOurs: .googleCantOurs,
+        .repairCantTooMany: .googleCantTooMany, .repairDoneFixed: .googleDoneFixed, .repairDoneSame: .googleDoneSame,
+        .repairDoneTry: .googleDoneTry, .repairDoneStillClosedText: .googleDoneStillClosedText,
+        .repairFailedAfter: .googleFailedAfter, .repairFailedDiskFull: .googleFailedDiskFull,
+        .repairFailedList: .googleFailedList, .repairFailedRemains: .googleFailedRemains,
+        .repairFailedTemporary: .googleFailedTemporary, .repairFailedUnchecked: .googleFailedUnchecked,
+    ]
+
+    // MARK: The words other places take from here
+
+    /// "Adapt for Excel" on the ordinary step "Findings" of a workbook that opens as it is.
+    func offer(on found: SimpleFoundScreen) -> SimpleFoundScreen {
+        var found = found
+        // "there is no reason to save a copy" is not true here
+        if found.isCompact { found.lines = [] }
+        found.lines.append(SimpleLine(kind: .warning, text: string(.googleAdvOpens)))
+        found.problemAction = button(.googleStart, .adapt)
+        return found
+    }
+
+    func said(_ words: Said) -> String {
+        switch words {
+        case .cancelled: string(.repairCancelled)
+        case .choice: string(.repairTitle)
+        case .blocked: string(.repairCantTitle)
+        case .notSaved: string(.repairNotSaved)
+        case .start: string(.repairStart)
+        case .same: string(.repairDoneSame)
+        }
+    }
+
+    enum Said { case cancelled, choice, blocked, notSaved, start, same }
 }

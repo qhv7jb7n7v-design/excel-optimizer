@@ -37,8 +37,11 @@ public struct ExecutionFailurePresentation: Sendable, Equatable {
 public struct ExecutionFailurePresenter: Sendable {
     private let localizer: Localizer
     private let wording: ResultWording
+    private let mode: ContentMode
 
-    public init(language: ReportLanguage) {
+    /// `mode`: what the workbook went through before the copy; only for a corrected file that is gone.
+    public init(language: ReportLanguage, mode: ContentMode = .repair) {
+        self.mode = mode
         localizer = Localizer(language: language)
         wording = ResultWording(language: language)
     }
@@ -152,8 +155,11 @@ public struct ExecutionFailurePresenter: Sendable {
         _ title: String, _ body: String, action: ExecutionFailurePresentation.Action, details: [String] = [],
         arguments: [TextArgument] = [], copyNotSaved: Bool = true
     ) -> ExecutionFailurePresentation {
-        let titleText = localizer.string("ui.optimize.failure." + title)
-        let bodyText = localizer.string("ui.optimize.failure." + body, arguments)
+        let isAdapted = action == .repairAgain && mode == .adapt
+        let titleText =
+            isAdapted ? localizer.t(.googleFailedGoneTitle) : localizer.string("ui.optimize.failure." + title)
+        let bodyText =
+            isAdapted ? localizer.t(.googleFailedGone) : localizer.string("ui.optimize.failure." + body, arguments)
         var assurance = localizer.string(UIKey.optimizeFailureAssuranceSourceUnchanged.rawValue)
         if copyNotSaved {
             assurance += " " + localizer.string(UIKey.optimizeFailureAssuranceCopyNotSaved.rawValue)
@@ -164,7 +170,7 @@ public struct ExecutionFailurePresenter: Sendable {
             case .chooseTargetAgain: .optimizeFailureActionChooseTarget
             case .reopenSource: .optimizeFailureActionReopen
             case .confirmAgain: .optimizeFailureActionConfirm
-            case .repairAgain: .repairStart
+            case .repairAgain: isAdapted ? .googleStart : .repairStart
             }
         return ExecutionFailurePresentation(
             title: titleText, body: bodyText, assurance: assurance, details: details,

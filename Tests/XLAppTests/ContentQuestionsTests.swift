@@ -4,27 +4,26 @@ import XLCore
 @testable import XLApp
 
 @Suite struct ContentQuestionsTests {
-    private static let google: [FixKind] = FixKind.allCases.filter { $0.mode == .adapt }
-
     /// A new kind without a checkbox or without words does not pass here.
     @Test func everyFixIsInOneCheckboxAndHasSomethingToShow() throws {
-        let kinds = FixKind.allCases.filter { $0.mode == .repair }
+        let kinds = FixKind.allCases
         let fixes = kinds.map { RepairSamples.fix($0) }
         let questions = try ContentQuestions.questions(fixes, typed: [:], hasMacros: false)
 
         let changes = questions.flatMap(\.changes)
+        // `.googleDifference` is another loss of the kinds under `.record`
         #expect(changes.count == kinds.count && Set(changes.map(\.id)) == Set(fixes.map(\.id)))
         #expect(questions.map(\.kind) == questions.map(\.kind).sorted())
-        #expect(Set(questions.map(\.kind)) == Set(ConsentKind.allCases.filter { $0.words != nil }))
+        #expect(Set(questions.map(\.kind)) == Set(ConsentKind.allCases).subtracting([.googleDifference]))
     }
 
-    @Test func theKindsOfGoogleSheetsAreRefused() {
-        #expect(!Self.google.isEmpty)
-        for kind in Self.google {
-            #expect(throws: ContentError.self, "\(kind)") {
-                try ContentQuestions.questions([RepairSamples.fix(kind)], typed: [:], hasMacros: false)
-            }
-        }
+    /// The workbook has both troubles: one checkbox for all that nobody will notice, with what is true of either.
+    @Test func aCheckboxOfBothModesIsARepair() throws {
+        let fixes = [RepairSamples.fix(.mergeOverlap), RepairSamples.fix(.frozenResult), RepairSamples.fix(.sortOrder)]
+        let questions = try ContentQuestions.questions(fixes, typed: [:], hasMacros: false)
+        #expect(questions.map(\.kind) == [.record, .formulaRewritten])
+        #expect(questions.map(\.mode) == [.repair, .adapt])
+        #expect(questions[0].additions == [.google(.googleQAlsoRest)])
     }
 
     /// Nothing to show is a bug of the module, not an empty row.
