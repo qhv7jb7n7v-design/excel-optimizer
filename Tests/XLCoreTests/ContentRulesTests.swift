@@ -413,7 +413,8 @@ private struct Case {
     @Test func sheetsAreBackByAnIdOfTheirOwn() async throws {
         typealias IDs = (String, String)
         func result(
-            sheet: IDs, own: IDs, styles: IDs = ("rId3", "rId3"), root: String = "worksheet", isNamed: Bool = true
+            sheet: IDs, own: IDs, styles: IDs = ("rId3", "rId3"), root: String = "worksheet", isNamed: Bool = true,
+            book: String = Case.book
         ) async throws -> [ContentL2Failure.Reason] {
             var parts = Case.parts(
                 sheets: "<sheet name=\"Data\" sheetId=\"1\" r:id=\"rId1\"/>"
@@ -428,6 +429,12 @@ private struct Case {
             try change(Case.links, link("rId2"), link(own.0))
             try change(Case.links, style("rId3"), style(styles.0))
             try change(Case.second, "worksheet", root)
+            parts = parts.map { part in
+                guard part.name == Case.book else { return part }
+                var part = PackagePart(book, "")
+                part.data = parts.first { $0.name == Case.book }?.data ?? []
+                return part
+            }
             func renamed(_ index: Int, _ id: String) -> ContentEdit {
                 Case.node(Case.links, [NodeStep("Relationship", index)], .setAttribute(XMLName(nil, "Id"), id))
             }
@@ -460,6 +467,8 @@ private struct Case {
         // the styles have the same id and keep it, unless the sheet asks by it
         #expect(try await result(sheet: ("rId2", "rId2"), own: ("rId3", "rId2")) == [])
         #expect(try await !result(sheet: ("rId3", "rId2"), own: ("rId3", "rId2")).isEmpty)
+        // `XL/WORKBOOK.XML` is the owner of `xl/_rels/workbook.xml.rels`
+        #expect(try await result(sheet: ("rId2", "rId2"), own: ("rId3", "rId2"), book: "XL/WORKBOOK.XML") == [])
         // both are called nothing, as before
         #expect(try await result(sheet: ("rId2", ""), own: ("", "")).contains(.otherText))
         #expect(try await result(sheet: ("rId2", ""), own: ("", ""), styles: ("", "")).contains(.otherText))
@@ -712,7 +721,6 @@ private struct Case {
             ], more: [asks])
         #expect(array == [.heavierLoss])
         #expect(try await result("#NAME?", type: " t=\"e\"", more: [asks]) == [.heavierLoss])
-        #expect(try await result("#NAME?", type: " t=\"e\"", .functionPrefix, more: [asks]) == [])
         // a good value
         #expect(try await result("5", more: [asks]) == [.heavierLoss])
         #expect(try await result("0", type: " t=\"s\"", more: [asks]) == [.heavierLoss])

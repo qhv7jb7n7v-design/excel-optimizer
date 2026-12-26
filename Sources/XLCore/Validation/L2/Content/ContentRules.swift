@@ -854,7 +854,7 @@ final class ContentRules {
         var given = links.filter { $0.kind == "worksheet" && $0.part == orphans[0] }.map(\.id)
         var (isSheetDone, isLinkDone) = (false, false)
         for site in sites {
-            let isOfWorkbook = ContentBook.owner(of: site.edit.part) == .some(.some(workbook))
+            let isOfWorkbook = isOfWorkbook(site.edit.part)
             switch site.edit.operation {
             case .setAttribute(let name, let value?) where site.element.name == "sheet":
                 guard name == XMLName(.officeRelationships, "id"), !isSheetDone,
@@ -895,7 +895,7 @@ final class ContentRules {
     /// Another relationship of the workbook gets an id because it had none, or that of its neighbour. Its type and
     /// target are not touched, and whoever asked by the old id still finds the same part.
     private func isNamed(_ site: Site, _ value: String) -> Bool {
-        guard let workbook = source.workbook, ContentBook.owner(of: site.edit.part) == .some(.some(workbook)),
+        guard let workbook = source.workbook, isOfWorkbook(site.edit.part),
             site.element.name == "Relationship", Self.isGoodID(value)
         else { return false }
         let links = source.relationships(of: workbook)
@@ -905,6 +905,12 @@ final class ContentRules {
         if isUnused(old) { return true }
         return !old.isEmpty
             && same.allSatisfy { $0.type == same[0].type && $0.target == same[0].target && !$0.isExternal }
+    }
+
+    /// The relationships of the workbook; the two names may be written in letters of another size.
+    private func isOfWorkbook(_ part: PartName) -> Bool {
+        guard let owner = ContentBook.owner(of: part), let workbook = source.workbook else { return false }
+        return owner?.asciiLowercased == workbook.asciiLowercased
     }
 
     /// `xsd:ID`, of the characters everybody writes.
