@@ -1,9 +1,15 @@
 import AppKit
+import XLCore
 import XLReport
 
 /// ⌘Q during the write of a copy (review 0.3, M-8): the program asks, stops the write, waits for its cleanup and
 /// then quits. Without a write it quits at once. The same for a repair and its corrected file.
 public final class QuitDelegate: NSObject, NSApplicationDelegate {
+    /// The corrected workbooks of a program that crashed are not left on the disk until the next repair.
+    public func applicationDidFinishLaunching(_ notification: Notification) {
+        Task.detached(priority: .utility) { RepairSession.removeLeftovers() }
+    }
+
     public func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         MainActor.assumeIsolated {
             guard QuitGuard.shared.mustWait else { return .terminateNow }

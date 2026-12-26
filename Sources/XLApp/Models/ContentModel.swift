@@ -25,6 +25,8 @@ public final class ContentModel {
     @ObservationIgnored private var suggested: [SheetKey: String] = [:]
     /// The names the core did not take though `SheetNameRule` did.
     @ObservationIgnored private var refused: [SheetKey: (name: String, problem: SheetNameProblem)] = [:]
+    /// The fixes of the questions with a field: the only ones to make anew with every letter typed.
+    @ObservationIgnored private var named: [ContentFix] = []
     /// The answers that the list on the screen, and the corrected file, are for.
     @ObservationIgnored private var listedAnswers = ContentAnswers()
     @ObservationIgnored private var bookAnswers: ContentAnswers?
@@ -75,7 +77,7 @@ public final class ContentModel {
 
     /// `.saveList` changes nothing here: it needs a panel, which the window has.
     public func perform(_ action: RepairAction) {
-        guard !isShutDown, case .choosing(let proposal) = state else { return }
+        guard !isShutDown, case .choosing = state else { return }
         switch action {
         case .accept(let kind, let isOn):
             guard questions.contains(where: { $0.kind == kind }) else { return }
@@ -84,8 +86,7 @@ public final class ContentModel {
         case .rename(let sheet, let name):
             guard let first = suggested[sheet] else { return }
             answers.sheetNames[sheet] = name == first ? nil : name
-            guard let made = try? makeQuestions(proposal) else { return }
-            questions = made
+            renameInQuestions()
         case .saveList: return
         }
         wasCancelled = false
@@ -190,8 +191,9 @@ public final class ContentModel {
             case .failure(.cancelled): break
             case .failure(let error): model.state = .failed(nil, error)
             case .success(let proposal):
-                model.suggested = Self.suggestions(proposal)
-                model.show(proposal, listedFor: ContentAnswers())
+                let made = await model.makeQuestions(proposal, isFirst: true)
+                guard model.run == run else { return }
+                model.show(proposal, made, listedFor: ContentAnswers())
             }
         }
     }
@@ -204,12 +206,18 @@ public final class ContentModel {
     }
 
     /// The list is on the screen, or it says why there is no repair.
-    private func show(_ proposal: ContentProposal, listedFor answers: ContentAnswers) {
+    private func show(
+        _ proposal: ContentProposal, _ made: Result<Made, ContentError>, listedFor answers: ContentAnswers
+    ) {
         listedAnswers = answers
-        do throws(ContentError) {
-            questions = try makeQuestions(proposal)
-        } catch {
+        switch made {
+        case .success(let made):
+            questions = made.questions
+            named = made.named
+            if let first = made.suggested { suggested = first }
+        case .failure(let error):
             questions = []
+            named = []
             state = .failed(nil, error)
             return
         }
@@ -238,10 +246,11 @@ public final class ContentModel {
             if proposal.hasTooManyEdits {
                 return finish(.failure(.tooManyEdits(proposal.editCount)), shown, wanted, run: run)
             }
-            let before = questions
-            show(proposal, listedFor: wanted)
+            let made = await makeQuestions(proposal, before: questions)
+            guard self.run == run else { return }
+            show(proposal, made, listedFor: wanted)
             guard case .choosing = state else { return }
-            answers.accepted.formIntersection(questions.filter(before.contains).map(\.kind))
+            if case .success(let made) = made { answers.accepted.formIntersection(made.unchanged) }
             guard canRepair else { return }
             state = .working(proposal, RepairProgress(phase: .fixing, fraction: 0))
         }
@@ -287,7 +296,7 @@ public final class ContentModel {
         case .failure(.invalidSheetName(let sheet, let problem)) where suggested[sheet] != nil:
             // the person can put it right, at the field
             refused[sheet] = (answers.sheetNames[sheet] ?? suggested[sheet] ?? "", problem)
-            if let made = try? makeQuestions(proposal) { questions = made }
+            renameInQuestions()
             state = .choosing(proposal)
         case .failure(let error): state = .failed(proposal, error)
         }
@@ -295,23 +304,79 @@ public final class ContentModel {
 
     // MARK: Questions
 
-    private func makeQuestions(_ proposal: ContentProposal) throws(ContentError) -> [RepairQuestion] {
-        // a list made for other names suggests those: the field keeps what the person sees in it
-        let typed = suggested.merging(answers.sheetNames) { _, answer in answer }
-        return try ContentQuestions.questions(proposal.fixes, typed: typed, hasMacros: hasMacros).map { question in
-            RepairQuestion(
-                kind: question.kind, changes: question.changes,
-                names: question.names.map { name in
-                    guard name.problem == nil, let refusal = refused[name.sheet], refusal.name == name.typed else {
-                        return name
-                    }
-                    return RepairSheetName(
-                        sheet: name.sheet, oldName: name.oldName, typed: name.typed, problem: refusal.problem)
-                }, additions: question.additions)
+    /// What the list gives the screen.
+    private struct Made: Sendable {
+        let questions: [RepairQuestion]
+        let named: [ContentFix]
+        /// Of the first list only.
+        let suggested: [SheetKey: String]?
+        /// The checkboxes that say what they said before.
+        let unchanged: Set<ConsentKind>
+    }
+
+    /// The names in the fields. A list made for other names suggests those: the field keeps what the person sees in it.
+    private struct Fields: Sendable {
+        var typed: [SheetKey: String]
+        let refused: [SheetKey: (name: String, problem: SheetNameProblem)]
+        let hasMacros: Bool
+
+        func questions(_ fixes: [ContentFix]) throws(ContentError) -> [RepairQuestion] {
+            try ContentQuestions.questions(fixes, typed: typed, hasMacros: hasMacros).map { question in
+                guard !question.names.isEmpty else { return question }
+                return RepairQuestion(
+                    kind: question.kind, changes: question.changes,
+                    names: question.names.map { name in
+                        guard name.problem == nil, let refusal = refused[name.sheet], refusal.name == name.typed else {
+                            return name
+                        }
+                        return RepairSheetName(
+                            sheet: name.sheet, oldName: name.oldName, typed: name.typed, problem: refusal.problem)
+                    }, additions: question.additions)
+            }
         }
     }
 
-    private static func suggestions(_ proposal: ContentProposal) -> [SheetKey: String] {
+    private var fields: Fields {
+        Fields(
+            typed: suggested.merging(answers.sheetNames) { _, answer in answer }, refused: refused,
+            hasMacros: hasMacros)
+    }
+
+    private func makeQuestions(
+        _ proposal: ContentProposal, isFirst: Bool = false, before: [RepairQuestion] = []
+    ) async -> Result<Made, ContentError> {
+        await Self.make(proposal, fields, isFirst: isFirst, before: before)
+    }
+
+    /// Not on the main actor: a list may have half a million fixes, which are seconds.
+    @concurrent private nonisolated static func make(
+        _ proposal: ContentProposal, _ fields: Fields, isFirst: Bool, before: [RepairQuestion]
+    ) async -> Result<Made, ContentError> {
+        do throws(ContentError) {
+            let first = isFirst ? suggestions(proposal) : nil
+            var fields = fields
+            if let first { fields.typed = first }
+            let questions = try fields.questions(proposal.fixes)
+            let kinds = Set(questions.filter { !$0.names.isEmpty }.map(\.kind))
+            return .success(
+                Made(
+                    questions: questions,
+                    named: kinds.isEmpty
+                        ? []
+                        : proposal.fixes.filter { $0.kind.consent(for: $0.loss).map(kinds.contains) == true },
+                    suggested: first, unchanged: Set(questions.filter(before.contains).map(\.kind))))
+        } catch {
+            return .failure(error)
+        }
+    }
+
+    /// A name was typed, or refused by the core.
+    private func renameInQuestions() {
+        guard let made = try? fields.questions(named) else { return }
+        questions = questions.map { old in made.first { $0.kind == old.kind } ?? old }
+    }
+
+    private nonisolated static func suggestions(_ proposal: ContentProposal) -> [SheetKey: String] {
         var names: [SheetKey: String] = [:]
         for fix in proposal.fixes {
             if case .sheetName(let sheet, let suggested, _)? = fix.input { names[sheet] = suggested }

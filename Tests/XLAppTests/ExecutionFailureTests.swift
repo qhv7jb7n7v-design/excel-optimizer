@@ -47,6 +47,22 @@ import XLReport
         #expect(try await Self.samples().count == 21)
     }
 
+    /// The copy of a corrected workbook did not pass the diagnosis: what is wrong, not "an internal error".
+    @Test(arguments: languages) func theDiagnosisOfTheCopyHasWordsOfItsOwn(language: ReportLanguage) {
+        let presenter = ExecutionFailurePresenter(language: language)
+        let localizer = Localizer(language: language)
+        let cause = RewriteAuditFailure(code: "A-09.emptyName", part: nil, count: 1)
+        let unread = RewriteAuditFailure(code: "unreadable", part: nil, count: 1)
+        for (failures, words) in [
+            ([cause], UIKey.optimizeFailureAuditRemains), ([unread, cause], .optimizeFailureAuditRemains),
+            ([unread], .optimizeFailureAuditUnchecked),
+        ] {
+            let shown = presenter.presentation(error: .auditFailed(failures))
+            #expect(shown.body == localizer.t(words))
+            #expect(shown.title == localizer.t(.optimizeFailureTitleValidation) && shown.action == .backToPlan)
+        }
+    }
+
     @Test(arguments: languages)
     func everyErrorHasWordsAndSaysThatTheOriginalIsNotChanged(language: ReportLanguage) async throws {
         let presenter = ExecutionFailurePresenter(language: language)

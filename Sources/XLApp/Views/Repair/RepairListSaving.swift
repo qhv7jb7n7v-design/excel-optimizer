@@ -5,14 +5,14 @@ import XLReport
 
 /// "Save the List…" (design 7.2 §3.5): the panel only names the place, as for a report.
 extension EnvironmentValues {
-    var saveRepairList: @MainActor (ContentListFile) -> Void {
+    var saveRepairList: @MainActor (RepairInput) -> Void {
         get { self[SaveRepairListKey.self] }
         set { self[SaveRepairListKey.self] = newValue }
     }
 }
 
 private struct SaveRepairListKey: EnvironmentKey {
-    static let defaultValue: @MainActor (ContentListFile) -> Void = { _ in }
+    static let defaultValue: @MainActor (RepairInput) -> Void = { _ in }
 }
 
 enum RepairListWriter {
@@ -48,13 +48,14 @@ struct RepairListSaving: ViewModifier {
             ) {}
     }
 
-    private func save(_ list: ContentListFile) {
+    private func save(_ input: RepairInput) {
         guard saving == nil else { return }
         let copy: SourceMark? =
             if case .result(let report)? = session.optimization?.phase { SourceMark(report.target) } else { nil }
         let books = [session.source, copy].compactMap(\.self)
+        let language = session.language
         let panel = NSSavePanel()
-        panel.nameFieldStringValue = list.name + ".csv"
+        panel.nameFieldStringValue = ContentListFile([], of: input.fileName, language: language).name + ".csv"
         panel.message = localizer.t(.repairListWarning)
         panel.allowedContentTypes = [.commaSeparatedText]
         saving = Task {
@@ -63,7 +64,9 @@ struct RepairListSaving: ViewModifier {
             guard response == .OK, let target = panel.url else { return }
             _ = QuitGuard.shared.guarded {
                 let outcome = await OffMain.run {
-                    Result { try RepairListWriter.write(list, to: target, sparing: books) }
+                    // the list may have half a million lines
+                    let list = ContentPresenter(language: language).listFile(input)
+                    return Result { try RepairListWriter.write(list, to: target, sparing: books) }
                 }
                 if case .failure(let error)? = outcome {
                     failure = RepairListWriter.failureText(error, localizer: localizer)

@@ -209,6 +209,38 @@
         }
       }
     },
+    "ui.optimize.failure.auditRemains": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A cause that keeps Excel from opening the workbook was found in the smaller copy, so it is not saved. This is an error of SheetSlim, not of your workbook."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В уменьшенной копии нашлась причина, по которой Excel мог бы её не открыть, поэтому мы её не сохранили. Это ошибка SheetSlim, а не вашей книги."
+          }
+        }
+      }
+    },
+    "ui.optimize.failure.auditUnchecked": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The smaller copy could not be checked to the end, so it is not saved. Try again."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверить уменьшенную копию до конца не удалось, поэтому мы её не сохранили. Попробуйте ещё раз."
+          }
+        }
+      }
+    },
     "ui.optimize.failure.blocked": {
       "localizations": {
         "en": {

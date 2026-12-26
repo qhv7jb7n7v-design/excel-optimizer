@@ -173,7 +173,8 @@ public struct ContentPresenter: Sendable {
             spoken: string(.repairSpoken, .literal(name(question.kind)), .literal(text), number(count)),
             names: question.names.map(field),
             list: list(
-                shownChanges(question), title: string(.repairListShow, number(count)),
+                shownChanges(question, limit: RepairList.rowLimit), count: count,
+                title: string(.repairListShow, number(count)),
                 canSave: question.kind == .longText || count > RepairList.rowLimit))
     }
 
@@ -209,8 +210,9 @@ public struct ContentPresenter: Sendable {
 
     // MARK: The list of changes
 
-    private func list(_ changes: [RepairChange], title: String, canSave: Bool) -> RepairList {
-        let hidden = changes.count - RepairList.rowLimit
+    /// `changes`: at least the first `rowLimit` of `count`; the rest is not looked at for a screen.
+    private func list(_ changes: [RepairChange], count: Int, title: String, canSave: Bool) -> RepairList {
+        let hidden = count - RepairList.rowLimit
         return RepairList(
             title: title, rows: changes.prefix(RepairList.rowLimit).map(row),
             more: hidden > 0 ? string(.repairListMore, number(hidden)) : nil,
@@ -219,9 +221,9 @@ public struct ContentPresenter: Sendable {
     }
 
     /// A name that may not be used is not what the sheet will be called.
-    private func shownChanges(_ question: RepairQuestion) -> [RepairChange] {
+    private func shownChanges(_ question: RepairQuestion, limit: Int = .max) -> [RepairChange] {
         let wrong = Set(question.names.filter { $0.problem != nil }.map(\.sheet))
-        return question.changes.map { change in
+        return question.changes.prefix(limit).map { change in
             guard case .sheet(let sheet, _) = change.place, wrong.contains(sheet) else { return change }
             return RepairChange(
                 id: change.id, place: change.place, alsoAt: change.alsoAt, before: change.before,
@@ -289,7 +291,7 @@ public struct ContentPresenter: Sendable {
             case .described: nil
             }
         }
-        let rows = input.questions.flatMap(shownChanges).map { change in
+        let rows = input.questions.flatMap { shownChanges($0) }.map { change in
             ContentListRow(
                 kind: change.id.kind, place: change.place, alsoAt: change.alsoAt, before: whole(change.before),
                 after: whole(change.after), loss: change.loss)
@@ -303,15 +305,17 @@ public struct ContentPresenter: Sendable {
 
     private func cannot(_ input: RepairInput, leftovers: [ContentLeftover], isTooMany: Bool) -> RepairCannotScreen {
         var obstacles: [(title: String, text: String)] = []
-        var groups: [(first: ContentLeftover, places: [ContentPlace])] = []
+        var groups: [(first: ContentLeftover, places: [ContentPlace], known: Set<ContentPlace>)] = []
         for leftover in leftovers {
             // a cause may stay for two reasons, and those have different words
             if let index = groups.firstIndex(where: {
                 $0.first.cause == leftover.cause && $0.first.words.advice == leftover.words.advice
             }) {
-                if !groups[index].places.contains(leftover.place) { groups[index].places.append(leftover.place) }
+                if groups[index].known.insert(leftover.place).inserted {
+                    groups[index].places.append(leftover.place)
+                }
             } else {
-                groups.append((leftover, [leftover.place]))
+                groups.append((leftover, [leftover.place], [leftover.place]))
             }
         }
         for group in groups { obstacles.append(obstacle(group.first, group.places, input.causes)) }
@@ -454,9 +458,11 @@ public struct ContentPresenter: Sendable {
 
     /// The same on the result of both views.
     func savedPart(_ input: RepairInput) -> RepairSavedPart {
-        let changes = input.questions.flatMap(\.changes)
+        let count = input.questions.reduce(0) { $0 + $1.changes.count }
+        let changes = Array(input.questions.lazy.flatMap(\.changes).prefix(RepairList.rowLimit))
         return RepairSavedPart(
-            list: list(changes, title: string(.repairDoneChanges, number(changes.count)), canSave: true),
+            list: list(
+                changes, count: count, title: string(.repairDoneChanges, number(count)), canSave: true),
             advice: SimpleDisclosure(
                 title: string(.repairDoneStillClosed),
                 items: [SimpleItem(id: 0, title: "", text: string(.repairDoneStillClosedText))]))
