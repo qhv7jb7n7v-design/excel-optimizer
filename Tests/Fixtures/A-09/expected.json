@@ -11,6 +11,10 @@
   "entries": [],
   "excel": "opens"
  },
+ "neg_arguments_new.xlsx": {
+  "entries": [],
+  "excel": "opens"
+ },
  "neg_calc_chain.xlsx": {
   "entries": [],
   "excel": "opens",
@@ -509,6 +513,21 @@
      "F1",
      "F2",
      "F3"
+    ],
+    "number": "A",
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "excel": "fails"
+ },
+ "pos_missing_argument_new.xlsx": {
+  "entries": [
+   {
+    "code": "A-09.missingArgument",
+    "count": 2,
+    "first": [
+     "F1",
+     "F2"
     ],
     "number": "A",
     "part": "xl/worksheets/sheet1.xml"

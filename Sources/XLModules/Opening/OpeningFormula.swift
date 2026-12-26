@@ -7,7 +7,7 @@ struct OpeningFormula: Equatable {
     private(set) var hasBadAddress = false
     /// FLOOR or CEILING with anything but two arguments.
     private(set) var hasWrongArguments = false
-    /// ROUND, IFERROR or INDEX with one argument: Google lets the second one be left out, Excel does not.
+    /// ROUND, IFERROR, INDEX and others with one argument: Google lets the second one be left out, Excel does not.
     private(set) var lacksArgument = false
     /// A reference that names a sheet: `Data!A1`, `'My data'!A:B`, `First:Last!$A$1`. A name (`Book!Rate`) is none, and
     /// neither is what is left of a lost reference.
@@ -98,7 +98,7 @@ struct OpeningFormula: Equatable {
         }
     }
 
-    /// `ROUND(`, `ROUNDUP(`, `ROUNDDOWN(`, `IFERROR(`, `INDEX(`, or a longer name that ends so.
+    /// `ROUND(`, `ROUNDUP(`, `ROUNDDOWN(`, `IFERROR(`, `INDEX(`, `.IFNA(`, `.DIST(`, or a longer name that ends so.
     @inline(__always)
     private static func mayLackArgument(before index: Int, _ bytes: UnsafeBufferPointer<UInt8>) -> Bool {
         guard index >= 5 else { return false }
@@ -109,9 +109,13 @@ struct OpeningFormula: Equatable {
         case UInt8(ascii: "X"): ending = "INDEX"
         case UInt8(ascii: "P"): ending = "UNDUP"
         case UInt8(ascii: "N"): ending = "DDOWN"
+        case UInt8(ascii: "A"): ending = ".IFNA"
+        case UInt8(ascii: "T"): ending = ".DIST"
         default: return false
         }
-        for offset in 0..<5 where bytes[index - 5 + offset] & 0xDF != ending.utf8Start[offset] { return false }
+        for offset in 0..<5 where (bytes[index - 5 + offset] ^ ending.utf8Start[offset]) & 0xDF != 0 {
+            return false
+        }
         return true
     }
 
@@ -384,11 +388,13 @@ struct OpeningFormula: Equatable {
         func matches(_ word: StaticString) -> Bool {
             name.count == word.utf8CodeUnitCount
                 && zip(name, UnsafeBufferPointer(start: word.utf8Start, count: word.utf8CodeUnitCount))
-                    .allSatisfy { $0 & 0xDF == $1 }
+                    .allSatisfy { ($0 ^ $1) & 0xDF == 0 }
         }
         if matches("FLOOR") || matches("CEILING") { return .exactlyTwo }
-        // not checked in Excel: ROUNDUP and ROUNDDOWN; the others are (card A-09)
-        let others: [StaticString] = ["ROUND", "IFERROR", "INDEX", "ROUNDUP", "ROUNDDOWN"]
+        // with the prefix only: what Excel does with these names without it was not checked (card A-09)
+        let others: [StaticString] = [
+            "ROUND", "IFERROR", "INDEX", "ROUNDUP", "ROUNDDOWN", "_xlfn.IFNA", "_xlfn.NORM.S.DIST",
+        ]
         return others.contains(where: matches) ? .second : .none
     }
 

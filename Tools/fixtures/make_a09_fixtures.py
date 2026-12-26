@@ -691,6 +691,11 @@ def build():
         book(data={"F1": formula("F1", "ROUND(C2)", 2), "F2": formula("F2", "SUM(B2,IFERROR(B3))", 3),
                    "F3": formula("F3", "INDEX(B2:B4)", 1)}), entry("A", S1, ["F1", "F2", "F3"], 3),
         variants={n.lower(): book(data={"F1": formula("F1", f"{n}(C2)", 2)}) for n in ("ROUNDUP", "ROUNDDOWN")})
+    pos("pos_missing_argument_new.xlsx",
+        book(data={"F1": formula("F1", "_xlfn.IFNA(B2)", 1), "F2": formula("F2", "_xlfn.NORM.S.DIST(0)", 0.5)}),
+        entry("A", S1, ["F1", "F2"], 2))
+    neg("neg_arguments_new.xlsx", book(data={"F1": formula("F1", '_xlfn.IFNA(B2,"")', 1),
+                                             "F2": formula("F2", "_xlfn.NORM.S.DIST(0,TRUE)", 0.5)}))
     pos("pos_part_name_space.xlsx", spaced_name(), entry("T2", "xl/worksheets/sheet 1.xml", code="F-01.spaceInSheetPartName"))
 
     pos("pos_heading_formula.xlsx", book(data={"B1": formula("B1", '"Other"', "Other"), "C1": '<c r="C1"><f>"Code"</f></c>'},
