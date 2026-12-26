@@ -323,7 +323,7 @@ result with the original workbook.
 
 ### The list of changes
 
-After saving, “What was changed” lists every fix: the place, before, after, what is lost. The button “Save the List…”
+After saving, “What was changed” lists every fix: the place, before, after, what is lost. The button “Save the Whole List…”
 writes it to a CSV file. If the list is long or holds the shortened text of a cell, you can save it before the repair too.
 You do not have to: the copy does not depend on the list.
 
@@ -723,7 +723,7 @@ Look a report through before you send it: the names of files and sheets may them
 | Analysis report | the file name and the SHA-256; the names of sheets, tables and PivotTables, VBA code names; up to 200 unused names; up to five style names; the addresses of cells with problems (up to five in a line), the names of errors and functions | the path of the file; cell values; the text of formulas; the addresses of external links and images, which are replaced by hashes |
 | Optimization report | the SHA-256; the sizes; what was done and what was not; the names of sheets | the file name and path; cell values; the removed names themselves, only their number |
 | List of names and links (“Save the list…”, `--removed-list`) | the names, their sheets and what they contain; link addresses and URLs are replaced by hashes | cell values. But what a name contains stays readable: it may be a number, a text, a server name or an e-mail address |
-| List of changes after a [repair](#repairing-a-workbook) (“Save the List…”) | the names of sheets and tables, addresses, formulas and texts before and after the fix, the full text of shortened cells | what was not changed |
+| List of changes after a [repair](#repairing-a-workbook) (“Save the Whole List…”) | the names of sheets and tables, addresses, formulas and texts before and after the fix, the full text of shortened cells | what was not changed |
 | `xlopt validate` report | the names of both files, the names of the sheets that differ, the removed names | cell values |
 
 The SHA-256 is a fingerprint of the file. The workbook cannot be restored from it, but it can show that two people have

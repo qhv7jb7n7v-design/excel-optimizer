@@ -67,6 +67,10 @@ import XLReport
         try RepairMoment(wrongName, language).draw("choice-expanded", expanded: true)
         try RepairMoment(try RepairSamples.input(many, wasCancelled: true, language: language), language).draw(
             "cancelled")
+        let revised = try RepairSamples.input(
+            many, accepted: [.record, .lost, .fontSize, .longText, .rounding, .address], revised: [.sheetName],
+            language: language)
+        try RepairMoment(revised, language).draw("revised")
         try RepairMoment(
             try RepairSamples.input(.choosing(RepairSamples.spread), causes: 1, language: language), language
         ).draw("spread", expanded: true)

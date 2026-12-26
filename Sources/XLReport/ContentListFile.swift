@@ -32,7 +32,7 @@ public struct ContentListRow: Sendable {
 /// The list of changes, the only file with texts of the workbook: "Save the List…" of the app and of `xlopt repair`.
 /// `ContentListCSV` writes it.
 public struct ContentListFile: Sendable, Equatable {
-    /// Without the extension.
+    /// Without the extension; with it, not hidden and not too long for the disk.
     public let name: String
     public let header: [String]
     public let records: [[String]]
@@ -45,9 +45,8 @@ public struct ContentListFile: Sendable, Equatable {
 
     public init(_ rows: some Sequence<ContentListRow>, of book: String, language: ReportLanguage) {
         let words = ContentWording(language: language)
-        let stem = (TextSafety.line(book) as NSString).deletingPathExtension
         self.init(
-            name: words.localizer.string("ui.repair.list.fileName", [.literal(stem)]),
+            name: Self.name(of: book, words.localizer),
             header: ["column.place", "was", "will", "column.loss"].map {
                 words.localizer.string("ui.repair.list.\($0)")
             },
@@ -59,6 +58,16 @@ public struct ContentListFile: Sendable, Equatable {
                     row.after ?? words.after(row.kind) ?? "", words.loss(row.loss),
                 ]
             })
+    }
+
+    /// The longest file name of APFS and HFS+, in bytes of UTF-8.
+    private static let nameLimit = 255
+
+    private static func name(of book: String, _ localizer: Localizer) -> String {
+        var stem = String((TextSafety.line(book) as NSString).deletingPathExtension.drop { $0 == "." || $0 == " " })
+        func name() -> String { localizer.string("ui.repair.list.fileName", [.literal(stem)]) }
+        while !stem.isEmpty, name().utf8.count + ".csv".utf8.count > nameLimit { stem.removeLast() }
+        return stem.isEmpty ? String(name().drop { !$0.isLetter }) : name()
     }
 }
 

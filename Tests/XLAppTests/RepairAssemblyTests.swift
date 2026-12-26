@@ -61,6 +61,7 @@ private func compactBook(in folder: Workfolder) async throws -> URL {
 
     var model: OptimizationModel? { session.optimization }
     var step: SimpleStep { root.shown.chrome.current }
+    var moment: RepairSpeech.Moment { RepairSpeech.moment(session, desk, mode) }
     var hasTemporary: Bool { FileManager.default.fileExists(atPath: temporary.path) }
 
     /// As the window: again until nothing changes.
@@ -289,19 +290,61 @@ private func compactBook(in folder: Workfolder) async throws -> URL {
         bench.tickAll()
         bench.press(.next)
         #expect(bench.session.repair?.isWorking == true)
-        #expect(bench.root.repairMoment == .working)
+        #expect(bench.moment == .working)
         bench.press(.cancelWrite)
         await gate.open()
         await bench.session.repair?.task?.value
-        #expect(bench.root.repairMoment == .cancelled)
+        #expect(bench.moment == .cancelled)
         #expect(bench.session.repair?.canRepair == true && bench.model == nil && !bench.hasTemporary)
         await bench.finish()
+    }
+
+    /// Esc stops the repair; once more, it is "Another Workbook", which asks before the ticks are gone.
+    @Test func escTwiceDoesNotLoseTheTicks() async throws {
+        let gate = Latch()
+        let bench = try await Bench(gate: gate)
+        let session = bench.session
+        bench.tickAll()
+        bench.press(.next)
+        bench.press(try #require(bench.root.shown.chrome.back).action)
+        await gate.open()
+        await session.repair?.task?.value
+        bench.press(try #require(bench.root.shown.chrome.back).action)
+        #expect(bench.desk.asksToLeave(session) && session.repair?.canRepair == true)
+        bench.desk.answerToLeave(false, session: session)
+        #expect(!bench.desk.asksToLeave(session) && session.repair?.canRepair == true)
+        bench.press(.anotherBook)
+        bench.desk.answerToLeave(true, session: session)
+        #expect(session.isEmpty && !bench.desk.asksToLeave(session))
+        await bench.finish()
+    }
+
+    /// Nothing is ticked, or the ticks have done their work: no question.
+    @Test func nothingToLoseIsNotAskedAbout() async throws {
+        let untouched = try await Bench()
+        untouched.press(.anotherBook)
+        #expect(untouched.session.isEmpty)
+        await untouched.finish()
+
+        let named = try await Bench()
+        named.session.repair?.perform(.rename(RepairSamples.sheet, "Sales"))
+        named.press(.anotherBook)
+        #expect(!named.session.isEmpty && named.desk.asksToLeave(named.session))
+        await named.finish()
+
+        let saved = try await Bench()
+        await saved.repair()
+        saved.press(.save)
+        _ = try await saved.write()
+        saved.press(.anotherBook)
+        #expect(saved.session.isEmpty)
+        await saved.finish()
     }
 
     @Test func cancellingTheListLeavesTheWorkbook() async throws {
         let gate = Latch()
         let bench = try await Bench(listGate: gate)
-        #expect(bench.root.repairMoment == .listing)
+        #expect(bench.moment == .listing)
         bench.press(.cancelWrite)
         #expect(bench.session.isEmpty && bench.session.repair == nil)
         await gate.open()
@@ -536,6 +579,29 @@ private func compactBook(in folder: Workfolder) async throws -> URL {
         model.backToPlan()
         #expect(bench.model == nil && desk.isRepairOpen(in: session))
         #expect(session.repair?.canRepair == true)
+        await bench.finish()
+    }
+
+    /// The view is switched while the repair runs: its progress stays in sight, and its end is said.
+    @Test func aRepairThatRunsIsShownInTheOtherView() async throws {
+        let gate = Latch()
+        let bench = try await Bench(gate: gate)
+        bench.tickAll()
+        bench.press(.next)
+        bench.mode = .advanced
+        bench.desk.follow(bench.session, mode: .advanced)
+        #expect(bench.desk.isRepairOpen(in: bench.session) && bench.moment == .working)
+        guard case .repair(.working) = bench.root.shown.screen else {
+            Issue.record("\(bench.root.shown.screen)")
+            return
+        }
+        await gate.open()
+        await bench.session.repair?.task?.value
+        await bench.model?.settle()
+        #expect(!bench.desk.isRepairOpen(in: bench.session) && bench.moment == .ready)
+        #expect(
+            RepairSpeech.words(from: .working, to: .ready, bench.session)
+                == "The fixes are ready, but the copy is not saved yet.")
         await bench.finish()
     }
 

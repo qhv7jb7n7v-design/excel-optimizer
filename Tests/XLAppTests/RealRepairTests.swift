@@ -364,6 +364,28 @@ private func correctedFiles() -> [URL] {
         await walk.finish()
     }
 
+    /// One change of the list, and every formula that gets the new name is counted, before the tick and on the result.
+    @Test func aNewSheetNameSaysHowManyPlacesChange() async throws {
+        let walk = try await Walk("REPAIR-001/pos_sheet_name_everywhere.xlsx")
+        guard case .choosing(let proposal)? = walk.repair?.state else {
+            Issue.record("\(String(describing: walk.repair?.state))")
+            return
+        }
+        let count = try #require(proposal.fixes.first { $0.kind == .longSheetName }).edits.count - 1
+        let words = Localizer(language: .en).t(.repairQAlsoReferences, [.integer(Int64(count))])
+        let input = try #require(walk.repair).input(fileName: "Book.xlsx", causes: [])
+        guard case .choice(let choice)? = ContentPresenter(language: .en).screen(input) else {
+            Issue.record("no choice")
+            return
+        }
+        let row = try #require(choice.rows.first { $0.id == .sheetName })
+        #expect(count > 5 && row.text.contains(words) && row.spoken.contains(words))
+        #expect(row.list.rows.allSatisfy { ($0.note == nil) == (row.list.rows.count == 1) })
+        let result = ContentPresenter(language: .en).savedPart(input).list.rows
+        #expect(result.filter { $0.note == words && $0.spoken.hasSuffix(words) }.count == 1)
+        await walk.finish()
+    }
+
     /// From a finding of the report to the step of the repair, unless a cause stays.
     @Test func aFindingLeadsToTheRepair() async throws {
         for (book, isOffered) in [("pos_two_causes", true), ("neg_one_cause_left", true), ("neg_floor_name", false)] {
@@ -428,6 +450,24 @@ private func correctedFiles() -> [URL] {
         let copy = try await walk.save()
         #expect(FileManager.default.fileExists(atPath: copy.path))
         await walk.finish()
+    }
+
+    /// At once after the cancel, wherever the first repair has come to: the second waits for its end and has its own file.
+    @Test(arguments: [0, 5, 20, 60]) func aCancelledRepairIsRepeatedAtOnce(milliseconds: Int) async throws {
+        let walk = try await Walk("REPAIR-001/pos_two_causes.xlsx")
+        try walk.start()
+        try await Task.sleep(for: .milliseconds(milliseconds))
+        walk.repair?.cancel()
+        // when the first one was quicker, this is only its answer again
+        walk.repair?.repair()
+        await walk.repair?.task?.value
+        guard case .repaired? = walk.repair?.state else {
+            Issue.record("\(String(describing: walk.repair?.state))")
+            return
+        }
+        #expect(correctedFiles().count == 1 && walk.repair?.book != nil)
+        await walk.finish()
+        #expect(correctedFiles().isEmpty)
     }
 
     // MARK: The window lives

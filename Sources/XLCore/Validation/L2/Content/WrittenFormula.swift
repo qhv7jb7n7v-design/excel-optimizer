@@ -303,6 +303,15 @@ struct SheetRenames {
 
 /// Texts as Excel counts and cuts them.
 enum WrittenText {
+    /// Without the blanks of XML around it.
+    static func trimmed(_ text: String) -> String {
+        let bytes = Array(text.utf8)
+        guard let first = bytes.firstIndex(where: { !XMLText.isBlank($0) }),
+            let last = bytes.lastIndex(where: { !XMLText.isBlank($0) })
+        else { return "" }
+        return String(decoding: bytes[first...last], as: UTF8.self)
+    }
+
     /// `_x000a_` is one character of a cell.
     static func decoded(_ text: String) -> String {
         guard text.contains("_x") else { return text }

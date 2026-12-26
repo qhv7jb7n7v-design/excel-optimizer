@@ -62,7 +62,8 @@ struct RepairListSaving: ViewModifier {
             let response = await book.present(HostedPanel(panel), patience: .seconds(1))
             saving = nil
             guard response == .OK, let target = panel.url else { return }
-            _ = QuitGuard.shared.guarded {
+            // the program may be told to quit right after the panel
+            _ = QuitGuard.shared.guarded(cleans: true) {
                 let outcome = await OffMain.run {
                     // the list may have half a million lines
                     let list = ContentPresenter(language: language).listFile(input)

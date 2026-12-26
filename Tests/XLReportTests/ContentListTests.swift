@@ -9,6 +9,13 @@ import XLCore
         String(decoding: ContentListCSV.data(file, separator: separator).dropFirst(3), as: UTF8.self)
     }
 
+    @Test(arguments: ReportLanguage.allCases) func theNameFitsTheDisk(language: ReportLanguage) {
+        func name(_ book: String) -> String { ContentListFile([], of: book, language: language).name }
+        let long = name(String(repeating: "Ж", count: 118) + ".xlsx")
+        #expect((250...251).contains(long.utf8.count) && long.hasPrefix("ЖЖ"))
+        #expect(name("..a.xlsx").hasPrefix("a \u{2013} ") && name("...").first?.isLetter == true)
+    }
+
     @Test(arguments: [
         "=1+1", "+1", "-1", "@SUM(A1)", "\t=1", "\r=1", "\n=1", "＝1", "＋1", "－1", "＠a", "=\u{301}1",
         "=HYPERLINK(\"http://x\";\"y\")",

@@ -58,6 +58,30 @@ final class SimpleDesk {
 
     func openRepair(of session: AnalysisSession) { openedRepair = session.repair?.id }
 
+    /// The view was switched. A repair that runs, or that has failed, goes on over the report: neither may be out of
+    /// sight.
+    func follow(_ session: AnalysisSession, mode: ViewMode) {
+        guard mode == .advanced, let repair = session.repair else { return }
+        switch repair.state {
+        case .working, .failed(.some, _): openRepair(of: session)
+        case .listing, .choosing, .blocked, .repaired, .failed(nil, _): break
+        }
+    }
+
+    /// The repair whose ticks the question on the screen is about.
+    private var leavingRepair: UUID?
+
+    /// "Go to another workbook?" is asked: also the answer to Esc, which is that button.
+    func asksToLeave(_ session: AnalysisSession) -> Bool {
+        leavingRepair != nil && leavingRepair == session.repair?.id
+    }
+
+    func answerToLeave(_ isLeaving: Bool, session: AnalysisSession) {
+        guard asksToLeave(session) else { return }
+        leavingRepair = nil
+        if isLeaving { session.close() }
+    }
+
     /// The buttons of the step over the report. True: the action was the way back to the report.
     func leavesRepair(_ action: SimpleAction, session: AnalysisSession) -> Bool {
         guard isRepairOpen(in: session), let repair = session.repair else { return false }
@@ -131,6 +155,10 @@ final class SimpleDesk {
     /// Every button of the frame, ⌘S and Esc.
     func perform(_ action: SimpleAction, session: AnalysisSession) {
         let model = session.optimization
+        if action == .anotherBook, let repair = session.repair, repair.hasAnswersToLose {
+            leavingRepair = repair.id
+            return
+        }
         switch action {
         case .openInExcel: openInExcel(model, language: session.language)
         case .showInFinder: if let copy = Self.copy(of: model) { reveal(copy) }
@@ -175,5 +203,6 @@ struct SimpleDeskRefresh: ViewModifier {
         content.onChange(of: desk.basis(of: session.optimization, mode: mode), initial: true) {
             desk.refresh(model: session.optimization, mode: mode, sourceSize: sourceSize)
         }
+        .onChange(of: mode) { desk.follow(session, mode: mode) }
     }
 }

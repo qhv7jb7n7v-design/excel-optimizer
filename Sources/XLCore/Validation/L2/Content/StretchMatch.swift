@@ -17,6 +17,31 @@ struct StretchChange: Sendable, Equatable {
     static func == (a: StretchChange, b: StretchChange) -> Bool { a.first == b.first && a.count == b.count }
 }
 
+/// Which children a list of fixes takes away or puts in. It only helps to find what belongs together where the two
+/// versions alone leave too many ways: the answer is checked like any other, stretch by stretch.
+struct MatchHint: Sendable {
+    /// The children of one element, by their places in the source.
+    struct List: Sendable {
+        var gone: Set<Int> = []
+        /// How many new ones come before this place.
+        var new: [Int: Int] = [:]
+
+        /// For every child of the copy its place in the source; nil: a new one. nil: the list does not fit.
+        func order(_ count: Int) -> [Int?]? {
+            guard gone.allSatisfy({ $0 < count }), new.keys.allSatisfy({ 0...count ~= $0 }) else { return nil }
+            var order: [Int?] = []
+            for index in 0...count {
+                order += Array(repeating: nil, count: new[index] ?? 0)
+                if index < count, !gone.contains(index) { order.append(index) }
+            }
+            return order
+        }
+    }
+
+    /// By the place of the element among those of the first level; nil: of the root.
+    var lists: [Int?: List] = [:]
+}
+
 /// Step 3: which stretch of the source is which of the copy. Whatever the way a pair was found, one rule holds:
 /// the stretches outside `changes` are the same bytes in the same order. So a poor correspondence can give a longer
 /// list, but cannot hide a difference.
@@ -46,10 +71,16 @@ struct StretchMatch {
     private var changes: [StretchChange] = []
 
     static func changes(
-        _ source: PartStretches, _ copy: PartStretches, limit: Int
+        _ source: PartStretches, _ copy: PartStretches, limit: Int, hint: MatchHint? = nil
     ) throws(PairWalkError.Reason) -> [StretchChange] {
         var match = StretchMatch(source, copy, limit: limit)
-        try match.run()
+        do throws(PairWalkError.Reason) {
+            try match.run()
+        } catch {
+            guard case .tooManyChanges = error, let hint else { throw error }
+            match.changes = []
+            try match.run(hint)
+        }
         return match.changes
     }
 
@@ -72,6 +103,77 @@ struct StretchMatch {
         while first > 0, !startsElement(source, first) || !startsElement(copy, first) { first -= 1 }
         while n < source.count, !startsElement(source, n) || !startsElement(copy, m) { (n, m) = (n + 1, m + 1) }
         try align(first..<n, first..<m, whole: true)
+    }
+
+    // MARK: with a hint
+
+    /// The same rule as without one: whatever is not in `changes` has the same bytes. A wrong hint makes them more.
+    private mutating func run(_ hint: MatchHint) throws(PairWalkError.Reason) {
+        let old = units(0..<source.count, isCopy: false, whole: true)
+        let new = units(0..<copy.count, isCopy: true, whole: true)
+        /// The number of an element of the first level among its siblings.
+        var numbers: [Int?] = []
+        var count = 0
+        for unit in old {
+            let isElement = [.section, .sectionStart].contains(source[unit.range.lowerBound].kind)
+            numbers.append(isElement ? count : nil)
+            if isElement { count += 1 }
+        }
+        // what stands before the first element and after the last one is no child
+        let first = numbers.firstIndex { $0 != nil } ?? old.count
+        let list = hint.lists[nil] ?? MatchHint.List()
+        guard count > 0, let inside = list.order(count) else { throw .tooManyChanges }
+        let order =
+            (0..<first).map(Optional.some) + inside.map { $0.map { $0 + first } }
+            + ((first + count)..<old.count).map(Optional.some)
+        guard order.count == new.count else { throw .tooManyChanges }
+
+        var next = 0
+        for (unit, index) in zip(new, order) {
+            guard let index else {
+                let place = next < old.count ? old[next].range.lowerBound : source.count
+                add(place..<place, unit.range)
+                continue
+            }
+            let place = unit.range.lowerBound
+            for gone in old[next..<index] { add(gone.range, place..<place) }
+            next = index + 1
+            let one = old[index]
+            if one.hasBytes(of: unit) { continue }
+            guard one.range.count > 1, unit.range.count > 1 else {
+                try addPair(one, unit)
+                continue
+            }
+            try addPair(one, unit, hint.lists[numbers[index]] ?? MatchHint.List())
+        }
+        for gone in old[next...] { add(gone.range, copy.count..<copy.count) }
+    }
+
+    /// Two versions of an element of the first level.
+    private mutating func addPair(
+        _ old: Unit, _ new: Unit, _ list: MatchHint.List
+    ) throws(PairWalkError.Reason) {
+        let inside = (old: old.range.dropFirst().dropLast(), new: new.range.dropFirst().dropLast())
+        guard !Self.isAscending(source[inside.old]) || !Self.isAscending(copy[inside.new]) else {
+            return try addPair(old, new)
+        }
+        guard let order = list.order(inside.old.count), order.count == inside.new.count else { throw .tooManyChanges }
+        addIfDifferent(old.range.lowerBound, new.range.lowerBound)
+        var next = inside.old.lowerBound
+        for (j, index) in zip(inside.new, order) {
+            guard let index else {
+                add(next..<next, j..<(j + 1))
+                continue
+            }
+            let i = inside.old.lowerBound + index
+            if next < i { add(next..<i, j..<j) }
+            next = i + 1
+            addIfDifferent(i, j)
+        }
+        if next < inside.old.upperBound {
+            add(next..<inside.old.upperBound, inside.new.upperBound..<inside.new.upperBound)
+        }
+        addIfDifferent(old.range.upperBound - 1, new.range.upperBound - 1)
     }
 
     /// True at the end as well.

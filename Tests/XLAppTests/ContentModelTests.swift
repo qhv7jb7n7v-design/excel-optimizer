@@ -4,6 +4,30 @@ import XLCore
 
 @testable import XLApp
 
+/// Does not look at a cancel once the corrected file is made.
+private struct LateRepair: ContentRepairing {
+    let stub: StubRepair
+    /// Opened when the file is made; the answer then waits for `gate`.
+    let isMade: Latch
+    let gate: Latch
+
+    func proposal(_ answers: ContentAnswers) async throws(ContentError) -> ContentProposal {
+        try await stub.proposal(answers)
+    }
+
+    func repair(
+        _ answers: ContentAnswers, accepted: Set<ConsentKind>, granted: Set<WriteConfirmation>,
+        progress: any RepairProgressReceiver
+    ) async throws(ContentError) -> RepairedBook {
+        let made = try await stub.repair(answers, accepted: accepted, granted: granted, progress: progress)
+        await isMade.open()
+        await gate.wait()
+        return made
+    }
+
+    func discard() async { await stub.discard() }
+}
+
 @MainActor @Suite struct ContentModelTests {
     private let everything: Set<ConsentKind> = [
         .record, .lost, .fontSize, .sheetName, .longText, .rounding, .address,
@@ -84,6 +108,29 @@ import XLCore
         await gate.open()
         await model.task?.value
         #expect(isRepaired(model) && stub.repairs.count == 2 && !stub.overlapped)
+    }
+
+    /// Cancelled when the corrected file lay ready: the answer is dropped, so the file goes at once, and the end of the
+    /// program waits for that. The next repair makes its own.
+    @Test func aFileThatComesAfterTheCancelIsRemoved() async throws {
+        let temporary = FileManager.default.temporaryDirectory.appending(path: "late-\(UUID().uuidString).xlsx")
+        let (stub, isMade, gate) = (StubRepair(temporary: temporary), Latch(), Latch())
+        let model = ContentModel(
+            repairing: LateRepair(stub: stub, isMade: isMade, gate: gate), hasMacros: false, isSigned: false)
+        await model.task?.value
+        tickAll(model)
+        model.repair()
+        // a file on the disk is not enough: a repair cancelled before its end removes it itself
+        await isMade.wait()
+        model.cancel()
+        #expect(QuitGuard.shared.mustWait)
+        await gate.open()
+        model.repair()
+        await model.task?.value
+        #expect(stub.discards == 1 && !stub.overlapped)
+        #expect(isRepaired(model) && FileManager.default.fileExists(atPath: temporary.path))
+        await model.shutDownAndWait()
+        #expect(!FileManager.default.fileExists(atPath: temporary.path))
     }
 
     @Test func anErrorKeepsTheTicks() async throws {
@@ -168,10 +215,22 @@ import XLCore
         await model.task?.value
         #expect(isChoosing(model) && stub.repairs.isEmpty)
         #expect(model.answers.accepted == everything.subtracting([.sheetName]))
+        // and the screen says which one and why
+        #expect(model.revised == [.sheetName] && model.attention == .question(.sheetName))
+        let presenter = ContentPresenter(language: .en)
+        let input = model.input(fileName: "Prices.xlsx", causes: [])
+        guard case .choice(let choice)? = presenter.screen(input) else {
+            Issue.record("no choice")
+            return
+        }
+        #expect(choice.rows.filter { $0.notice != nil }.map(\.id) == [.sheetName])
+        #expect(choice.attention == .question(.sheetName))
+        #expect(presenter.attentionWords(input)?.hasPrefix("Shorten sheet names to 31 characters. The new") == true)
         model.perform(.accept(.sheetName, true))
         model.repair()
         await model.task?.value
         #expect(isRepaired(model) && stub.repairs.count == 1)
+        #expect(model.revised.isEmpty && model.attention == nil)
     }
 
     /// A name the core does not take leads back to its field, and another one goes through.
@@ -182,6 +241,9 @@ import XLCore
         await model.task?.value
         #expect(isChoosing(model) && !model.canRepair)
         #expect(model.questions.flatMap(\.names).map(\.problem) == [.taken])
+        #expect(model.attention == .name(RepairSamples.sheet))
+        let said = ContentPresenter(language: .en).attentionWords(model.input(fileName: "x.xlsx", causes: []))
+        #expect(said?.hasSuffix("The workbook already has a sheet with this name.") == true)
         model.perform(.rename(RepairSamples.sheet, "Sales"))
         #expect(model.canRepair)
     }

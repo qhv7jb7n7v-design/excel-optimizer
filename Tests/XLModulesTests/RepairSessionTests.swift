@@ -33,6 +33,15 @@ private struct Diagnosis: ResultAudit {
     }
 }
 
+/// The diagnosis, and what it was given.
+private struct Watched: ResultAudit {
+    let seen: @Sendable (AnalysisMemo) -> Void
+    func audit(_ result: PreflightResult) async -> [AuditFailure] {
+        if let context = result.context { seen(context.memo) }
+        return await Diagnosis().audit(result)
+    }
+}
+
 /// Waits until its task is cancelled, for ten seconds at most.
 private func holdUntilCancelled() async {
     for _ in 0..<5000 where !Task.isCancelled { try? await Task.sleep(for: .milliseconds(2)) }
@@ -310,6 +319,34 @@ private func givingUpWork(byDiscard: Bool) async throws -> Duration {
         #expect(!log.isEmpty)
         _ = try await book.optimization.estimateAll()
         #expect(await book.optimization.compressionLog == log)
+    }
+
+    /// The optimization goes on with the workbook the diagnosis has read: the passes over the sheets are not repeated.
+    @Test func theDiagnosedWorkbookIsTheOneThatIsOptimized() async throws {
+        let desk = try Desk()
+        let memos = Mutex<[AnalysisMemo]>([])
+        let session = try RepairSession(
+            source: await preflight(desk.source, limits: ReadLimits(), log: SilentLog()), sourceURL: desk.source,
+            fixer: RepairFixer(), optimizers: ModuleCatalog.optimizers05,
+            audit: Watched { memo in memos.withLock { $0.append(memo) } }, workspace: desk.workspace)
+        let book = try await session.repairAll()
+        #expect(memos.withLock { $0.count } == 1)
+        let read = try #require(memos.withLock { $0.first })
+        #expect(book.preflight.context?.memo === read)
+        // the copy is a file of its own and is read as one
+        _ = try await desk.save(book)
+        #expect(memos.withLock { $0.count } == 2 && memos.withLock { $0.last } !== read)
+    }
+
+    @Test func aFileReplacedByAnotherAfterTheChecksIsRefused() async throws {
+        let writer = Writer { file in
+            let data = try? Data(contentsOf: file)
+            try? data?.write(to: file, options: .atomic)
+        }
+        let desk = try Desk(writer: writer)
+        let session = try await desk.session()
+        await #expect(throws: ContentError.execution(.sourceChanged)) { try await session.repairAll() }
+        #expect(desk.leftovers.isEmpty)
     }
 
     @Test func aFileThatIsNotTheCheckedOneIsRefused() async throws {
@@ -742,18 +779,18 @@ private func givingUpWork(byDiscard: Bool) async throws -> Duration {
 /// them it is the load of the machine that is measured.
 @Suite(.serialized) struct RepairClockTests {
     @Test(arguments: RepairPhase.allCases) func aPhaseStopsSoon(_ phase: RepairPhase) async throws {
-        #expect(try await cancelling(phase) < .seconds(5))
+        #expect(try await cancelling(phase) < timeLimit(5))
     }
 
     @Test func theListStopsAtOnce() async throws {
-        #expect(try await cancellingTheCaller() < .seconds(1))
+        #expect(try await cancellingTheCaller() < timeLimit(1))
     }
 
     @Test func aWriteIsDiscardedAtOnce() async throws {
-        #expect(try await discardingAWrite() < .seconds(1))
+        #expect(try await discardingAWrite() < timeLimit(1))
     }
 
     @Test(arguments: [false, true]) func workThatDoesNotListenHoldsNobody(byDiscard: Bool) async throws {
-        #expect(try await givingUpWork(byDiscard: byDiscard) < .seconds(1))
+        #expect(try await givingUpWork(byDiscard: byDiscard) < timeLimit(1))
     }
 }

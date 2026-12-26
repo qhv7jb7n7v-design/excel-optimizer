@@ -24,6 +24,7 @@ struct SimpleRootView: View {
 
     private var model: OptimizationModel? { context.session.optimization }
     private var desk: SimpleDesk { context.desk }
+    private var words: Localizer { Localizer(language: language) }
 
     var body: some View {
         let shown = shown
@@ -43,13 +44,21 @@ struct SimpleRootView: View {
             }
         }
         .navigationTitle(report.file.name)
+        .alert(
+            words.t(.repairLeaveTitle),
+            isPresented: Binding(
+                get: { desk.asksToLeave(context.session) },
+                set: { if !$0 { desk.answerToLeave(false, session: context.session) } })
+        ) {
+            Button(words.t(.simpleAnother), role: .destructive) {
+                desk.answerToLeave(true, session: context.session)
+            }
+            Button(words.t(.optimizeConfirmCancel), role: .cancel) {}
+        } message: {
+            Text(words.t(.repairLeaveText))
+        }
         .preference(key: SimpleSaveOffered.self, value: offersSave(shown.chrome))
         .focusedSceneValue(\.simpleQuestions, questionsAction(shown.screen))
-        .onChange(of: repairMoment) { before, now in
-            if let words = Self.words(from: before, to: now) {
-                Announcement.post(Localizer(language: language).t(words))
-            }
-        }
         // the figure turns exact after a tick or at the start: said, but not more often than every 2 s
         .onChange(of: model?.estimateStatus) { _, status in
             guard status == .exact, let model, case .plan = model.phase,
@@ -71,33 +80,6 @@ struct SimpleRootView: View {
             saveList(input)
         } else {
             context.session.repair?.perform(action)
-        }
-    }
-
-    // MARK: What the repair says by itself
-
-    /// The start of a repair and its error are said by the screen, the rest here.
-    enum RepairMoment { case none, listing, choice, cancelled, working, blocked, ready }
-
-    var repairMoment: RepairMoment {
-        guard let repair = context.session.repair else { return .none }
-        switch repair.state {
-        case .listing: return .listing
-        case .choosing: return repair.wasCancelled ? .cancelled : .choice
-        case .blocked: return .blocked
-        case .working: return .working
-        case .repaired: return desk.step(of: model) == .repair ? .working : model?.isPlanActive == true ? .ready : .none
-        case .failed: return .none
-        }
-    }
-
-    static func words(from before: RepairMoment, to now: RepairMoment) -> UIKey? {
-        switch now {
-        case .cancelled: .repairCancelled
-        case .choice where before == .listing: .repairTitle
-        case .blocked: .repairCantTitle
-        case .ready where before == .working: .repairNotSaved
-        case .none, .listing, .choice, .working, .ready: nil
         }
     }
 
