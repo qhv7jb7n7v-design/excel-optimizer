@@ -224,7 +224,8 @@ extension ByteSource {
 
 enum PairWalk {
     struct Limits: Sendable {
-        /// Insertions and removals of stretches in one list; rows with numbers have no limit.
+        /// Insertions and removals of stretches in one list that are found without a hint; rows with numbers have no
+        /// limit.
         var changes = 1_000
         /// Bytes of one stretch, and of both sides of one change.
         var bytes = 32 << 20
@@ -233,7 +234,7 @@ enum PairWalk {
 
     /// Both versions of one part. Reads each once, the two at the same time.
     static func compare(
-        _ part: PartName, in books: PairedBooks, _ limits: Limits = Limits()
+        _ part: PartName, in books: PairedBooks, _ limits: Limits = Limits(), hint: MatchHint? = nil
     ) async throws(PairWalkError) -> PartPair {
         @Sendable func read(_ side: PairSide) -> Result<PartStretches, PairWalkError> {
             do throws(PairWalkError.Reason) {
@@ -253,6 +254,6 @@ enum PairWalk {
         async let old = read(.source)
         async let new = read(.copy)
         let (source, copy) = await (old, new)
-        return try PartPair(part: part, source: try source.get(), copy: try copy.get(), limits: limits)
+        return try PartPair(part: part, source: try source.get(), copy: try copy.get(), limits: limits, hint: hint)
     }
 }

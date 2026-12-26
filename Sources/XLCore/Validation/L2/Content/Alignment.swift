@@ -400,7 +400,7 @@ private struct PartAlignment {
         }
         blanks.remove(parent)
         let (a, b) = (rest.old.map(\.element), rest.new.map(\.element))
-        let match = try ChildMatch(a, b) {
+        let match = ChildMatch(a, b) {
             a[$0].tree.outerBindings == b[$1].tree.outerBindings && a[$0].bytes.elementsEqual(b[$1].bytes)
         }
         for pair in match.pairs { partner[rest.new[pair.new].index] = Int32(rest.old[pair.old].index) }
@@ -433,13 +433,19 @@ private struct PartAlignment {
             let one = rest.old[index]
             comparison.add(path(parent) + [step(one.index, in: parent)], .removed(one.element))
         }
+        // between which children of the source each one of the copy stands
+        var (nexts, lasts) = ([Int](), [Int]())
+        if !match.inserted.isEmpty {
+            nexts = [Int](repeating: siblings.count, count: kept.count + 1)
+            lasts = [Int](repeating: 0, count: kept.count + 1)
+            for index in kept.indices { lasts[index + 1] = kept[index].map { $0 + 1 } ?? lasts[index] }
+            for index in kept.indices.reversed() { nexts[index] = kept[index] ?? nexts[index + 1] }
+        }
+        let places = Dictionary(uniqueKeysWithValues: copies.enumerated().map { ($1.lowerBound, $0) })
         for index in match.inserted {
             let one = rest.new[index]
-            guard let here = copies.firstIndex(where: { $0.lowerBound == one.index }) else {
-                throw .tooManyChanges
-            }
-            let before = kept[(here + 1)...].compactMap(\.self).first ?? siblings.count
-            let after = kept[..<here].compactMap(\.self).last.map { $0 + 1 } ?? 0
+            guard let here = places[one.index] else { throw .tooManyChanges }
+            let (before, after) = (nexts[here + 1], lasts[here])
             comparison.addNew(
                 one.element, path(parent), min(after, before)...before,
                 isInOrder: isRowInOrder(copies[here].lowerBound))

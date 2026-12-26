@@ -23,14 +23,21 @@ final class ContentRules {
     }
 
     let source: ContentBook
+    private let lines: ContentLines
     let renames: SheetRenames
     /// Of all sheets, as the copy calls them.
     let sheetNames: [String]
     private var sites: [Int: [Site]] = [:]
+    private var merged: [PartName: [String: Int]] = [:]
+    /// What an edit leaves behind for another one: by the part of the merges, and by the path of a part that is lost.
+    private var mergeCounts: [PartName: (fix: Int, isWritten: Bool, count: Int)] = [:]
+    private var lostPaths: [String: Int] = [:]
+    private var lostTypes: Set<String> = []
 
     /// `names`: the new name by the place in `sheets`.
-    init(_ source: ContentBook, names: [Int: String]) {
+    init(_ source: ContentBook, _ lines: ContentLines, names: [Int: String]) {
         self.source = source
+        self.lines = lines
         renames = SheetRenames(
             pairs: source.sheets.compactMap { sheet in
                 names[sheet.index].map { SheetRenames.Pair(old: sheet.name, new: $0) }
@@ -61,7 +68,9 @@ final class ContentRules {
         let isLost = old.map(isLostString) ?? false
         switch fix.kind {
         case .longSheetName:
-            guard let before = old?.formula, let after = new.formula, before.attributes == after.attributes else {
+            guard let before = old?.formula, let after = new.formula, before.attributes == after.attributes,
+                changesFormulaAlone(edits)
+            else {
                 return .wrong
             }
             return renamed(before.text, after.text)
@@ -72,22 +81,25 @@ final class ContentRules {
             let isEmpty = isLost || old.map(Self.isEmpty) ?? true
             return isEmpty == (fix.kind == .emptyHeading) ? .loses(.noticeable) : .wrong
         case .longText:
-            guard let before = old?.inline.map(Self.text), let after = new.inline.map(Self.text) else { return .wrong }
-            return cut(fix, before, after)
+            guard let before = old?.inline.map(Self.text), let after = new.inline.map(Self.text), isHeading(edits)
+            else { return .wrong }
+            return cut(before, after)
         case .notNumber:
-            guard let old, old.formula == nil, Self.isNotNumber(old), new.type == "e", new.value == "#NUM!" else {
+            guard let old, old.formula == nil, Self.isNotNumber(old), new.formula == nil, new.type == "e",
+                new.value == "#NUM!"
+            else {
                 return .wrong
             }
             return .loses(.data)
         case .badAddress:
             guard let old, let formula = old.formula, Self.isPlain(formula), new.formula == nil,
-                WrittenFormula(formula.text).hasBadAddress, Self.isNumber(old)
+                WrittenFormula(formula.text).hasBadAddress, Self.isNumber(old), changesFormulaAlone(edits)
             else { return .wrong }
-            guard isShown(fix.before, formula.text) else { return .wrong }
             return .loses(.formula)
         case .argumentCount:
             guard let before = old?.formula, let after = new.formula, Self.isPlain(before), Self.isPlain(after),
-                isRounding(before.text, after.text), isShown(fix.before, before.text)
+                isRounding(before.text, after.text),
+                changesFormulaAlone(edits) || old?.value != nil && new.value == nil && clearsValue(edits)
             else { return .wrong }
             return .loses(.formula)
         default: break
@@ -115,7 +127,23 @@ final class ContentRules {
     }
 
     private func isHeading(_ edits: [ContentEdit]) -> Bool {
-        edits.allSatisfy { if case .cell = $0.site { true } else { false } }
+        edits.allSatisfy { if case .cell(_, .content) = $0.site { true } else { false } }
+    }
+
+    /// What the cell shows stays.
+    private func changesFormulaAlone(_ edits: [ContentEdit]) -> Bool {
+        edits.allSatisfy { if case .cell(_, .formula) = $0.site { true } else { false } }
+    }
+
+    /// The value goes with the change of the formula, and no other comes for it.
+    private func clearsValue(_ edits: [ContentEdit]) -> Bool {
+        edits.allSatisfy { edit in
+            switch edit.site {
+            case .cell(_, .formula): true
+            case .cell(_, .value), .cell(_, .type): edit.operation == .remove
+            default: false
+            }
+        }
     }
 
     /// The names the tables of the sheet have for the heading in this cell.
@@ -139,21 +167,22 @@ final class ContentRules {
 
     /// Its text is a number of a list that is shorter.
     func isLostString(_ cell: ObservedCell) -> Bool {
-        guard cell.type == "s", let count = source.sharedStrings, let index = Int(trimmed(cell.value ?? "")) else {
+        guard cell.type == "s", let count = source.sharedStrings, let index = Int(WrittenText.trimmed(cell.value ?? ""))
+        else {
             return false
         }
-        return index >= count || index < 0
+        return index < 0 || index >= count && !source.mayHold(.sharedStrings)
     }
 
     private static func isNumber(_ cell: ObservedCell) -> Bool {
         guard cell.type == nil || cell.type == "n", let value = cell.value else { return false }
-        return Double(trimmed(value)) != nil && !isNotNumber(cell)
+        return Double(WrittenText.trimmed(value)) != nil && !isNotNumber(cell)
     }
 
     /// Words other programs write for what is no number.
     static func isNotNumber(_ cell: ObservedCell) -> Bool {
         guard cell.type == nil || cell.type == "n", let value = cell.value else { return false }
-        var word = trimmed(value).lowercased()
+        var word = WrittenText.trimmed(value).lowercased()
         if word.hasPrefix("-") || word.hasPrefix("+") { word.removeFirst() }
         return ["nan", "inf", "infinity"].contains(word)
     }
@@ -218,7 +247,7 @@ final class ContentRules {
             if let sheet = WrittenFormula.sheet(piece) {
                 let isDead = index + 1 < formula.pieces.count && formula.pieces[index + 1].kind == .error
                 if let book = sheet.book {
-                    if let number = Int(book.dropFirst().dropLast()), number > source.externalLinks { continue }
+                    if let number = Int(book.dropFirst().dropLast()), isLostLink(number) { continue }
                     if !isDead { return true }
                 } else if !isDead,
                     sheet.names.contains(where: { name in
@@ -229,9 +258,10 @@ final class ContentRules {
                 }
             } else if piece.kind == .word, index + 1 < formula.pieces.count,
                 formula.pieces[index + 1].kind == .bracket,
-                source.tables.contains(where: {
-                    SheetRenames.isSame($0.element.attribute("displayName") ?? "", piece.string)
-                })
+                source.mayHold(.table)
+                    || source.tables.contains(where: {
+                        SheetRenames.isSame($0.element.attribute("displayName") ?? "", piece.string)
+                    })
             {
                 return true
             }
@@ -242,8 +272,12 @@ final class ContentRules {
     private func leadsToLostLink(_ text: String) -> Bool {
         WrittenFormula(text).sheets.contains { sheet in
             guard let book = sheet.book, let number = Int(book.dropFirst().dropLast()) else { return false }
-            return number > source.externalLinks
+            return isLostLink(number)
         }
+    }
+
+    private func isLostLink(_ number: Int) -> Bool {
+        number > source.externalLinks && !source.mayHold(.externalLink)
     }
 
     // MARK: elements
@@ -256,9 +290,39 @@ final class ContentRules {
             return .loses(.none)
         default: break
         }
+        remember(number, site)
         let isProven = proof(fix, site)
         guard let isProven else { return .wrong }
         return isProven ? .loses(Self.mildest(fix.kind)) : Self.unproven(fix, Self.strictest(site))
+    }
+
+    private func remember(_ number: Int, _ site: Site) {
+        let element = site.element
+        switch (element.name, site.edit.operation) {
+        case ("mergeCell", .remove):
+            guard let list = site.parent else { return }
+            let known = mergeCounts[site.edit.part]
+            let count = known?.count ?? list.children.count
+            let old = list.attribute("count")
+            mergeCounts[site.edit.part] = (number, known?.isWritten ?? (old != nil), count - 1)
+        case ("Relationship", .remove):
+            guard let owner = ContentBook.owner(of: site.edit.part), let target = element.attribute("Target"),
+                let path = ContentBook.path(target, from: owner)
+            else { return }
+            lostPaths[ContentBook.key(path)] = number
+        case ("Override", .remove): lostTypes.insert(ContentBook.key(element.attribute("PartName") ?? ""))
+        default: break
+        }
+    }
+
+    /// Fixes that leave something of what they take away: the type of a part that is lost, the number of the merges.
+    /// `copy`: the numbers there.
+    func unfinished(mergeCounts copy: [PartName: String]) -> [Int] {
+        let types = lostPaths.filter { source.hasType($0.key) && !lostTypes.contains($0.key) }.map(\.value)
+        let counts = mergeCounts.filter { part, merges in
+            merges.isWritten && merges.count > 0 && copy[part] != String(merges.count)
+        }
+        return Set(types + counts.map(\.value.fix)).sorted()
     }
 
     /// What is left to lose when the rule of the kind holds.
@@ -310,10 +374,10 @@ final class ContentRules {
             guard element.name == "cfRule", name == XMLName(nil, "dxfId"),
                 let index = element.attribute("dxfId").flatMap({ Int($0) })
             else { return false }
-            return index >= source.styles("dxfs") ?? 0
+            return isBeyond(index, "dxfs")
         // 2, 15, 37: a name that leads nowhere
         case (.emptyName, .setText("#REF!")):
-            return element.name == "definedName" && trimmed(element.text).isEmpty
+            return element.name == "definedName" && WrittenText.trimmed(element.text).isEmpty
         case (.nameLostSheet, .setText("#REF!")):
             return element.name == "definedName" && WrittenFormula(element.text).hasBadAddress && !isAlive(element.text)
         case (.nameLostLink, .setText("#REF!")):
@@ -330,15 +394,17 @@ final class ContentRules {
                 && element.children.allSatisfy { ["from", "to", "ext", "pos", "clientData"].contains($0.name) }
         // 7, 26: nothing but wrappers
         case (.emptyList, .remove):
-            return Self.isHollow(
-                element,
-                [
-                    "controls", "sparklineGroups", "AlternateContent", "Choice", "Fallback", "ext", "extLst",
-                    "oleObjects",
-                ])
+            return Self.isExtension(site)
+                && Self.isHollow(
+                    element,
+                    [
+                        "controls", "sparklineGroups", "AlternateContent", "Choice", "Fallback", "ext", "extLst",
+                        "oleObjects",
+                    ])
         case (.emptyRules, .remove):
-            return Self.isHollow(
-                element, ["conditionalFormatting", "conditionalFormattings", "ext", "extLst"], besides: "sqref")
+            return element.name != "sqref" && Self.isExtension(site)
+                && Self.isHollow(
+                    element, ["conditionalFormatting", "conditionalFormattings", "ext", "extLst"], besides: "sqref")
         // 16
         case (.frozenPane, .setAttribute(let name, let value?)):
             return name == XMLName(nil, "topLeftCell") && isBelowPane(element, value)
@@ -349,23 +415,25 @@ final class ContentRules {
             return isSameText(text, "INDIRECT(\"\(quoted)\")") && isColumnOfTable(element.text)
         // 19, 23, 25, K3, 35: `ContentL2` saw the same children; those of one name keep their order
         case (.filterOrder, .reorder(let order)):
-            return element.name == "filters" && Self.keepsOrder(element, order)
+            return element.name == "filters" && Self.keepsOrder(element, order) && SchemaOrder.isRight(element, order)
         case (.elementOrder, .reorder(let order)):
             return ["worksheet", "sheetPr", "dxf", "workbook", "styleSheet", "table", "font", "chartsheet"]
-                .contains(element.name) && Self.keepsOrder(element, order)
+                .contains(element.name) && Self.keepsOrder(element, order) && SchemaOrder.isRight(element, order)
         // 21
         case (.pivotError, .setAttribute(let name, let value?)):
             guard element.name == "e", name == XMLName(nil, "v"), let old = element.attribute("v") else { return false }
             return Self.errors[old.uppercased()] == value
         // 22: an equal one stands before it
         case (.mergeOverlap, .remove):
-            guard element.name == "mergeCell", let area = element.attribute("ref"),
-                let index = Self.index(site)
+            guard element.name == "mergeCell", let area = element.attribute("ref"), let index = Self.index(site),
+                let list = site.parent
             else { return false }
-            return site.parent?.children.prefix(index).contains { $0.attribute("ref") == area } == true
+            return firstPlaces(of: list, in: site.edit.part)[area].map { $0 < index } == true
         case (.mergeOverlap, .setAttribute(let name, let value?)):
+            // a right number that is written as the source has it is not corrected
             let areas = Set(element.children.compactMap { $0.attribute("ref") })
-            return element.name == "mergeCells" && name == XMLName(nil, "count") && value == String(areas.count)
+            return element.name == "mergeCells" && areas.count < element.children.count && name == XMLName(nil, "count")
+                && value == String(areas.count)
         // 24
         case (.emptyRun, .remove):
             return element.name == "r" && Self.text(of: element, runs: ["t"]).isEmpty
@@ -383,7 +451,8 @@ final class ContentRules {
             let old = areas.map(WrittenFormula.text).joined(separator: ",")
             return areas.count > 1 && areas.allSatisfy(WrittenFormula.isArea) && isUntouched(old, text)
         // 32
-        case (.themeLost, .remove), (.customPartLost, .remove): return isDeadLink(fix.kind, site)
+        case (.themeLost, .remove), (.customPartLost, .remove), (.propertiesLost, .remove):
+            return isDeadLink(fix.kind, site)
         // 3, 9, 10, K4
         case (.numberFormat, .setAttribute(let name, let value?)):
             guard name == XMLName(nil, "formatCode"), let old = element.attribute("formatCode") else { return false }
@@ -392,7 +461,8 @@ final class ContentRules {
             guard ["name", "rFont"].contains(element.name), name == XMLName(nil, "val"),
                 let old = element.attribute("val"), WrittenText.length(old) > 31
             else { return false }
-            let first = trimmed(String(old.split(separator: ";", omittingEmptySubsequences: false).first ?? ""))
+            let first = WrittenText.trimmed(
+                String(old.split(separator: ";", omittingEmptySubsequences: false).first ?? ""))
             return !value.isEmpty && WrittenText.length(value) <= 31
                 && (isSameText(value, first) || isSameText(value, WrittenText.start(of: old, limit: 31)))
         case (.fontSize, .setAttribute(let name, let value?)):
@@ -405,14 +475,21 @@ final class ContentRules {
         case (.longHeader, .setText(let text)):
             let headers = ["oddHeader", "oddFooter", "evenHeader", "evenFooter", "firstHeader", "firstFooter"]
             guard headers.contains(element.name), WrittenText.length(element.text) > 255 else { return nil }
-            guard isSameText(text, WrittenText.startOfHeader(element.text, limit: 255)),
-                isShown(fix.before, element.text), isShown(fix.after, text)
-            else { return nil }
-            return true
+            return isSameText(text, WrittenText.startOfHeader(element.text, limit: 255)) ? true : nil
         // 8
         case (.longSheetName, let operation): return isRenamed(fix, site, operation)
         default: return false
         }
+    }
+
+    /// Where each area stands first. There may be as many fixes as merges, so the list is read once.
+    private func firstPlaces(of merges: ObservedElement, in part: PartName) -> [String: Int] {
+        if let known = merged[part] { return known }
+        let areas = merges.children.enumerated().compactMap { index, merge in merge.attribute("ref").map { ($0, index) }
+        }
+        let places = Dictionary(areas, uniquingKeysWith: { first, _ in first })
+        merged[part] = places
+        return places
     }
 
     private static func index(_ site: Site) -> Int? {
@@ -432,10 +509,16 @@ final class ContentRules {
         return true
     }
 
+    /// If it is called `ext`, one of a list of extensions: `a:ext` is the size of a shape.
+    private static func isExtension(_ site: Site) -> Bool {
+        site.element.name != "ext" || site.parent?.name == "extLst"
+    }
+
     /// Only these elements, no text, and none of them with something inside but them.
     private static func isHollow(_ element: ObservedElement, _ names: Set<String>, besides: String? = nil) -> Bool {
         if element.name == besides { return element.children.isEmpty }
-        return names.contains(element.name) && trimmed(element.text).isEmpty
+        if element.name == "ext", element.attribute("uri") == nil { return false }
+        return names.contains(element.name) && WrittenText.trimmed(element.text).isEmpty
             && element.children.allSatisfy { isHollow($0, names, besides: besides) }
     }
 
@@ -483,13 +566,37 @@ final class ContentRules {
         "#WERT!": "#VALUE!", "#ЗНАЧ!": "#VALUE!", "#VALEUR!": "#VALUE!", "#¡VALOR!": "#VALUE!", "#VALORE!": "#VALUE!",
     ]
 
+    /// Words about the file and its small picture: nothing in the workbook leads to them.
+    private static let properties: Set = [
+        "core-properties", "extended-properties", "custom-properties", "thumbnail",
+    ]
+
     private func isDeadLink(_ kind: FixKind, _ site: Site) -> Bool {
         let element = site.element
-        if element.name == "Override" { return source.part(element.attribute("PartName") ?? "/") == nil }
+        let kinds: Set<String>
+        let strays: ContentStrays.Kind
+        switch kind {
+        case .themeLost: (kinds, strays) = (["theme"], .theme)
+        case .customPartLost: (kinds, strays) = (["customXml"], .customXML)
+        // of the package alone, and never the workbook itself
+        case .propertiesLost: (kinds, strays) = (Self.properties, .properties)
+        default: return false
+        }
+        if element.name == "Override" {
+            // the type of a part goes with the relationship that led to it
+            let name = element.attribute("PartName") ?? "/"
+            let owner = kind == .propertiesLost ? nil : source.workbook
+            return source.part(name) == nil && !source.mayHold(strays, target: name)
+                && source.relationships(of: owner).contains {
+                    kinds.contains(String($0.kind)) && !$0.isExternal
+                        && ContentBook.isSamePath(ContentBook.path($0.target, from: owner), name)
+                }
+        }
         guard element.name == "Relationship", let owner = ContentBook.owner(of: site.edit.part) else { return false }
         let link = source.relationship(element, of: owner)
-        guard !link.isExternal, !link.target.hasPrefix("#"), link.part == nil else { return false }
-        return link.kind == (kind == .themeLost ? "theme" : "customXml")
+        return !link.isExternal && !link.target.hasPrefix("#") && link.part == nil
+            && kinds.contains(String(link.kind)) && (kind != .propertiesLost || owner == nil)
+            && !source.mayHold(strays, target: link.target)
     }
 
     private static func quotes(_ text: String) -> Int { text.utf8.count { $0 == UInt8(ascii: "\"") } }
@@ -508,6 +615,11 @@ final class ContentRules {
         return size >= 1 && size <= 409.55
     }
 
+    /// Neither in this list of the styles nor in another part that may be the styles.
+    private func isBeyond(_ index: Int, _ list: String) -> Bool {
+        index >= source.styles(list) ?? 0 && !source.mayHold(.styles)
+    }
+
     private func isFontRepaired(_ site: Site, _ operation: ContentOperation) -> Bool {
         let element = site.element
         let lists = ["fontId": "fonts", "fillId": "fills", "borderId": "borders"]
@@ -516,11 +628,11 @@ final class ContentRules {
             guard element.name == "xf", name.namespace == nil, let list = lists[name.localName],
                 let index = element.attribute(name.localName).flatMap({ Int($0) })
             else { return false }
-            return index >= source.styles(list) ?? 0
+            return isBeyond(index, list)
         case .insert(let new, _):
             // a list the workbook does not have, or its first element
             let list = element.name == "styleSheet" ? new.name.localName : element.name
-            return lists.values.contains(list) && source.styles(list) ?? 0 == 0
+            return lists.values.contains(list) && isBeyond(0, list)
         case .remove: return lists.values.contains(element.name) && element.children.isEmpty
         case .setAttribute(let name, _):
             return lists.values.contains(element.name) && element.children.isEmpty && name == XMLName(nil, "count")
@@ -536,7 +648,7 @@ final class ContentRules {
         case .setAttribute(let name, let value?):
             guard let old = element.attributes.first(where: { $0.name.isName(name) })?.value else { return nil }
             if site.parent?.name == "sheets", element.name == "sheet", name == XMLName(nil, "name") {
-                return isGoodName(old, value) && isShown(fix.after, value) ? true : nil
+                return isGoodName(old, value) ? true : nil
             }
             if ["worksheetSource", "dataRef", "rangeSet"].contains(element.name), name == XMLName(nil, "sheet") {
                 return ContentBook.relationship(of: element) == nil && renames.leads(old, to: value) ? true : nil
@@ -586,25 +698,34 @@ final class ContentRules {
         guard let sites = sites[number], !sites.isEmpty else { return .loses(.none) }
         let isProven: Bool
         switch fix.kind {
-        case .nameWithoutSheet: return isLocalized(sites) ? .loses(.noticeable) : .wrong
+        case .nameWithoutSheet: return isLocalized(sites, number) ? .loses(.noticeable) : .wrong
         case .longText:
             // one string at a time: its place in the tree that was read
             let strings = Dictionary(grouping: sites) { site in
                 let string = site.chain.first { $0.name == "si" || $0.name == "is" }
                 return "\(site.edit.part.rawValue) \(string.map { $0.node } ?? -1) \(Self.cell(of: site) ?? "")"
             }
-            return Self.worst(strings.values.map { cutElement(fix, $0) })
+            return Self.worst(strings.values.map { cutElement($0, number) })
         case .lostSheetLink: return isLinked(sites) ? .loses(.noticeable) : .wrong
         case .emptyFilterValue: isProven = isBlankFilter(sites)
         case .pivotTypes: isProven = areTypesRight(sites)
-        case .totalsRow: isProven = areTotalsRight(sites)
+        case .totalsRow: isProven = areTotalsRight(sites, number)
         default: return .wrong
         }
         return isProven ? .loses(.none) : Self.unproven(fix, sites.map(Self.strictest).max() ?? .data)
     }
 
+    /// The sheets that have a name of their own, by the name.
+    private lazy var localNames: [String: [String]] = {
+        let list = source.workbook.flatMap(source.root)?.children.first { $0.name == "definedNames" }?.children ?? []
+        let names = list.compactMap { name in
+            name.attribute("localSheetId").map { ((name.attribute("name") ?? "").lowercased(), [$0]) }
+        }
+        return Dictionary(names, uniquingKeysWith: +)
+    }()
+
     /// 13. One name for every sheet, each with the old address on that sheet.
-    private func isLocalized(_ sites: [Site]) -> Bool {
+    private func isLocalized(_ sites: [Site], _ number: Int) -> Bool {
         guard let first = sites.first(where: { $0.element.name == "definedName" }) else { return false }
         let name = first.element
         let local = XMLName(nil, "localSheetId")
@@ -614,9 +735,11 @@ final class ContentRules {
         }
         if let own = name.attribute("localSheetId") {
             guard sites.count == 1, case .setText(let text) = first.edit.operation else { return false }
+            lines.note(number, before: .shown(name.text), after: .shown(text))
             return isAddress(text, own)
         }
         var ids: [String] = []
+        var texts: [String: String] = [:]
         for site in sites {
             switch site.edit.operation {
             case .remove, .setText, .setAttribute:
@@ -633,6 +756,7 @@ final class ContentRules {
                     }), isAddress(new.text, id)
                 else { return false }
                 ids.append(id)
+                texts[id] = new.text
             default: return false
             }
         }
@@ -649,11 +773,11 @@ final class ContentRules {
             }
             guard let id, let text, isAddress(text, id) else { return false }
             ids.append(id)
+            texts[id] = text
         }
-        let existing =
-            (source.workbook.flatMap(source.root)?.children.first { $0.name == "definedNames" }?.children ?? [])
-            .filter { SheetRenames.isSame($0.attribute("name") ?? "", name.attribute("name") ?? "") }
-            .compactMap { $0.attribute("localSheetId") }
+        let all = texts.sorted { Int($0.key) ?? 0 < Int($1.key) ?? 0 }.map(\.value).joined(separator: "\n")
+        lines.note(number, before: .shown(name.text), after: .shown(all))
+        let existing = localNames[(name.attribute("name") ?? "").lowercased()] ?? []
         return (ids + existing).compactMap { Int($0) }.sorted() == Array(sheetNames.indices)
             && ids.count + existing.count == sheetNames.count
     }
@@ -687,7 +811,8 @@ final class ContentRules {
         let lost = source.sheets.filter { $0.part == nil }
         let owned = Set(source.sheets.compactMap(\.part))
         let orphans = source.worksheets.filter { !owned.contains($0) }
-        guard sites.count == 1, lost.count == 1, orphans.count == 1, let id = lost[0].relationship,
+        guard sites.count == 1, lost.count == 1, orphans.count == 1, !source.mayHold(.worksheet),
+            let id = lost[0].relationship,
             !ContentBook.decoded(orphans[0].rawValue).contains(" "), let workbook = source.workbook
         else { return false }
         let site = sites[0]
@@ -713,24 +838,27 @@ final class ContentRules {
 
     /// 18. `<filter val=""/>` is "blank", and the list has its own word for that.
     private func isBlankFilter(_ sites: [Site]) -> Bool {
-        var (isRemoved, isBlank) = (false, false)
+        /// Of every list on its own: a word in one says nothing about another.
+        var lists: [ContentSite: (isRemoved: Bool, isBlank: Bool)] = [:]
         for site in sites {
+            guard case .node(let path) = site.edit.site else { return false }
             switch site.edit.operation {
             case .remove:
                 guard site.element.name == "filter", let list = site.parent, list.name == "filters",
-                    trimmed(site.element.attribute("val") ?? "").isEmpty
+                    WrittenText.trimmed(site.element.attribute("val") ?? "").isEmpty
                 else { return false }
-                isRemoved = true
-                if ContentBook.isTrue(list.attribute("blank")) { isBlank = true }
+                let place = ContentSite.node(path.dropLast())
+                lists[place, default: (false, false)].isRemoved = true
+                if ContentBook.isTrue(list.attribute("blank")) { lists[place]?.isBlank = true }
             case .setAttribute(let name, let value):
                 guard site.element.name == "filters", name == XMLName(nil, "blank"), ContentBook.isTrue(value) else {
                     return false
                 }
-                isBlank = true
+                lists[site.edit.site, default: (false, false)].isBlank = true
             default: return false
             }
         }
-        return isRemoved && isBlank
+        return lists.values.allSatisfy { $0.isRemoved && $0.isBlank }
     }
 
     /// 6. The words about a list of values against the values.
@@ -742,6 +870,16 @@ final class ContentRules {
             else { return false }
             let own = Dictionary(
                 site.element.attributes.map { ($0.name.local, $0.value) }, uniquingKeysWith: { first, _ in first })
+            // no word but those about the values, and a boolean that Excel reads
+            if let value {
+                switch name.localName {
+                case "minValue", "maxValue": break
+                case let word where word.hasPrefix("contains"):
+                    guard ["0", "1", "true", "false"].contains(value) else { return false }
+                case "count": guard value == String(site.element.children.count) else { return false }
+                default: return false
+                }
+            }
             lists[site.edit.site, default: (site.element, own)].attributes[name.localName] = value
         }
         return lists.values.allSatisfy { Self.areTypesRight($0.element, $0.attributes) }
@@ -785,7 +923,7 @@ final class ContentRules {
     }
 
     /// 20. The table says of its last row what the cell there does.
-    private func areTotalsRight(_ sites: [Site]) -> Bool {
+    private func areTotalsRight(_ sites: [Site], _ number: Int) -> Bool {
         var (function, formula): (String?, String?) = (nil, nil)
         for site in sites {
             let column = site.chain.last { $0.name == "tableColumn" }
@@ -808,11 +946,12 @@ final class ContentRules {
             let address = CellAddress(row: table.area.last.row, column: table.area.first.column + path[1].index),
             let cell = source.cell(address, of: table.sheet)?.formula, Self.isPlain(cell), !cell.text.isEmpty
         else { return false }
+        lines.note(number, before: .nothing, after: .shown(cell.text) { self.isUntouched(cell.text, $0) })
         if function == "custom" { return formula.map { isUntouched(cell.text, $0) } ?? false }
-        guard formula == nil, let function, let number = Self.subtotals[function] else { return false }
+        guard formula == nil, let function, let code = Self.subtotals[function] else { return false }
         let pieces = WrittenFormula(cell.text).pieces.filter { !$0.isByte(" ") }
         guard pieces.count >= 6, pieces[0].string.uppercased() == "SUBTOTAL", pieces[1].isByte("("),
-            pieces[2].string == number, pieces[3].isByte(","), pieces[pieces.count - 1].isByte(")")
+            pieces[2].string == code, pieces[3].isByte(","), pieces[pieces.count - 1].isByte(")")
         else { return false }
         let argument = pieces[4..<(pieces.count - 1)]
         if argument.count == 2, isColumnOfTable(WrittenFormula.text(Array(argument))) {
@@ -843,7 +982,7 @@ final class ContentRules {
     }
 
     /// 12, in the list of strings or by pieces in a cell: some runs shorter, some gone.
-    private func cutElement(_ fix: ContentFix, _ sites: [Site]) -> Verdict {
+    private func cutElement(_ sites: [Site], _ number: Int) -> Verdict {
         guard let depth = sites[0].chain.firstIndex(where: { $0.name == "si" || $0.name == "is" }) else {
             return .wrong
         }
@@ -862,13 +1001,14 @@ final class ContentRules {
                     path: path.suffix(site.chain.count - 1 - depth), operation: site.edit.operation, id: index))
         }
         guard let shape = try? ElementShape.expected(element, edits) else { return .wrong }
-        return cut(fix, Self.text(element), shape.visibleText)
+        let (old, new) = (Self.text(element), shape.visibleText)
+        lines.note(number, before: .shown(old), after: .shown(new))
+        return cut(old, new)
     }
 
     /// The start of the old text, as long as a cell can hold.
-    private func cut(_ fix: ContentFix, _ old: String, _ new: String) -> Verdict {
-        guard WrittenText.length(old) > 32_767, isSameText(new, WrittenText.start(of: old, limit: 32_767)),
-            isShown(fix.before, old), isShown(fix.after, new)
+    private func cut(_ old: String, _ new: String) -> Verdict {
+        guard WrittenText.length(old) > 32_767, isSameText(new, WrittenText.start(of: old, limit: 32_767))
         else { return .wrong }
         return .loses(.data)
     }
@@ -880,17 +1020,4 @@ final class ContentRules {
         element.children.filter { runs.contains($0.name) }
             .map { $0.name == "t" ? $0.text : text(of: $0, runs: ["t"]) }.joined()
     }
-
-    /// The person agreed to a text; nothing shown is nothing promised.
-    private func isShown(_ shown: SensitiveText?, _ text: String) -> Bool {
-        shown.map { isSameText($0.value, text) } ?? true
-    }
-}
-
-private func trimmed(_ text: String) -> String {
-    let bytes = Array(text.utf8)
-    guard let first = bytes.firstIndex(where: { !XMLText.isBlank($0) }),
-        let last = bytes.lastIndex(where: { !XMLText.isBlank($0) })
-    else { return "" }
-    return String(decoding: bytes[first...last], as: UTF8.self)
 }

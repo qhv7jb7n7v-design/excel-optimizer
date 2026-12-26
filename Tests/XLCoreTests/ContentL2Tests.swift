@@ -10,8 +10,9 @@ private struct FixList {
     var fixes: [ContentFix] = []
 
     init(_ fixture: RepairFixture, _ books: PairedBooks) async throws {
-        var edits: [FixKind: [ContentEdit]] = [:]
-        var clearing: Set<FixKind> = []
+        var edits: [Line: [ContentEdit]] = [:]
+        var clearing: Set<Line> = []
+        var lines: [Line] = []
         for entry in try books.differences() where entry.content == .different {
             let part = try #require(entry.part)
             let expected = fixture.edits.filter { "/" + $0.part == part.rawValue }
@@ -20,21 +21,64 @@ private struct FixList {
             try Alignment.forEachChange(pair, in: books) { changes += $0 }
             for change in changes where !Self.isConsequence(change, changes) {
                 for (edit, isFormula, isClearing) in try Self.edits(change, part) {
-                    let kind = try Self.kind(change, isFormula, expected)
-                    edits[kind, default: []].append(edit)
-                    if isClearing { clearing.insert(kind) }
+                    let line = Line(try Self.kind(change, isFormula, expected), edit, change)
+                    if edits[line] == nil { lines.append(line) }
+                    edits[line, default: []].append(edit)
+                    if isClearing { clearing.insert(line) }
                 }
             }
         }
-        for (kind, own) in edits {
+        // the formulas with a new name go with the first sheet
+        let renamed = lines.first { $0.kind == .longSheetName && $0.place != "" }
+        if let renamed, let others = edits.removeValue(forKey: Line(.longSheetName, "")) {
+            edits[renamed, default: []] += others
+        }
+        var ordinals: [FixKind: Int] = [:]
+        for line in lines {
+            guard let own = edits[line] else { continue }
+            let kind = line.kind
+            ordinals[kind, default: 0] += 1
             let losses = fixture.edits.filter { Self.kind($0) == kind }.map(\.loss)
             fixes.append(
                 ContentFix(
-                    id: FixID(kind, 1), place: .workbook, loss: losses.map(Self.loss).max() ?? .none,
-                    recalculates: clearing.contains(kind),
+                    id: FixID(kind, ordinals[kind] ?? 1), place: .workbook, loss: losses.map(Self.loss).max() ?? .none,
+                    recalculates: clearing.contains(line),
                     mentions: kind == .longSheetName ? try Self.mentions(fixture) : [], edits: own))
         }
         fixes.sort { $0.id < $1.id }
+        // that a module writes the same lines, and that no other ones pass, is asked in `XLModulesTests`
+        fixes = try await ContentL2.trueLines(fixes, in: books)
+    }
+
+    /// The edits that one line of the list speaks of.
+    private struct Line: Hashable {
+        let kind: FixKind
+        let place: String
+
+        init(_ kind: FixKind, _ place: String) { (self.kind, self.place) = (kind, place) }
+
+        init(_ kind: FixKind, _ edit: ContentEdit, _ change: ObservedChange) {
+            self.kind = kind
+            func steps(_ path: some Sequence<NodeStep>) -> String { path.map { "\($0.index)" }.joined(separator: "/") }
+            if case .cell(let address, _) = change.what {
+                place = kind == .longSheetName ? "" : "\(edit.part) \(address)"
+                return
+            }
+            guard case .node(let path) = edit.site else {
+                place = "\(edit.site)"
+                return
+            }
+            place =
+                switch kind {
+                case .longSheetName: path.last?.name == "sheet" ? steps(path) : ""
+                case .nameWithoutSheet, .themeLost, .customPartLost, .propertiesLost, .cellFont, .shapeGroup: ""
+                case .emptyFilterValue: steps(path.prefix { $0.name != "filter" })
+                case .longText: steps(path.prefix(1))
+                case .totalsRow: steps(path.prefix(2))
+                case .pivotTypes, .mergeOverlap: steps(path)
+                default: edit.part.rawValue + steps(path)
+                }
+        }
     }
 
     /// Where a fixture may still say the old name: a text in a formula and the code of a macro in two of them, the list
@@ -85,7 +129,7 @@ private struct FixList {
         case "27": .shapeGroup
         case "29": .validationLostSheet
         case "30": .nameSeparator
-        case "32": edit.isTheme ? .themeLost : .customPartLost
+        case "32": edit.isTheme ? .themeLost : edit.isProperties ? .propertiesLost : .customPartLost
         case "33": .lostSheetLink
         case "35": .cellOrder
         case "37": .nameLostLink
@@ -103,7 +147,11 @@ private struct FixList {
         if case .cell(let address, _) = change.what {
             candidates = expected.filter { $0.at.hasSuffix("!\(address)") }
         }
-        if candidates.isEmpty { return .themeLost }  // the type of a part that a relationship led to
+        if candidates.isEmpty {
+            // the type of a part that a relationship led to
+            guard case .removed(let type) = change.what else { return .themeLost }
+            return type.attribute("ContentType")?.contains("properties") == true ? .propertiesLost : .themeLost
+        }
         let kinds = Set(candidates.compactMap(kind))
         if kinds.count == 2, kinds.contains(.argumentCount) {
             return isFormula ? .argumentCount : try #require(kinds.first { $0 != .argumentCount })
@@ -206,17 +254,17 @@ private struct FixList {
 
 extension RepairFixture.Edit {
     fileprivate var isTheme: Bool { before.contains("theme") }
+    fileprivate var isProperties: Bool { before.contains("docProps") }
     fileprivate var isEmptyBefore: Bool { before.isEmpty }
 }
 
 extension ContentFix {
     fileprivate func with(
-        loss: ContentLoss? = nil, before: String? = nil, after: String? = nil, recalculates: Bool? = nil,
+        loss: ContentLoss? = nil, recalculates: Bool? = nil,
         mentions: [ContentMention]? = nil, edits: [ContentEdit]? = nil
     ) -> ContentFix {
         ContentFix(
-            id: id, place: place, before: before.map { SensitiveText(value: $0, sensitivity: .content) },
-            after: after.map { SensitiveText(value: $0, sensitivity: .content) }, loss: loss ?? self.loss,
+            id: id, place: place, alsoAt: alsoAt, before: self.before, after: self.after, loss: loss ?? self.loss,
             recalculates: recalculates ?? self.recalculates, mentions: mentions ?? self.mentions,
             edits: edits ?? self.edits)
     }
@@ -289,7 +337,7 @@ extension ContentFix {
                     return fix.with(mentions: mentions)
                 }
                 let report = try await ContentL2.check(fixes, in: books)
-                #expect(report.failures.map(\.reason) == [.forgottenMention], "\(fixture.name) \(index)")
+                #expect(Set(report.failures.map(\.reason)) == [.forgottenMention], "\(fixture.name) \(index)")
             }
         }
     }

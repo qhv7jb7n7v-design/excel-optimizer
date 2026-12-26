@@ -140,7 +140,8 @@ struct ElementShape {
         var done: [ContentOperation] = []
         for edit in own {
             guard !done.contains(where: { isSameTarget($0, edit.operation) }) else { throw Misfit(id: edit.id) }
-            done.append(edit.operation)
+            // any number of new children may come to one place
+            if case .insert = edit.operation {} else { done.append(edit.operation) }
             switch edit.operation {
             case .insert(let small, let index):
                 guard 0...children.count ~= index else { throw Misfit(id: edit.id) }
