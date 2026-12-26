@@ -967,6 +967,140 @@ extension ContentEdit {
         }
     }
 
+    /// Every workbook that was printed has such a part. It is not markup, though its content type has `xml` in it, and
+    /// nobody can take it for the lost texts, styles or sheet.
+    @Test(
+        arguments: [
+            "pos_string_index.xlsx", "pos_font_index.xlsx", "pos_name_lost_link_used.xlsx", "pos_sheet_link_new.xlsx",
+            "pos_custom_xml_missing.xlsx", "pos_properties_missing.xlsx",
+        ])
+    func thePrinterSettingsStopNoRepair(name: String) async throws {
+        var parts = try await Repaired(name).source
+        let office = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+        let links = "xl/worksheets/_rels/sheet1.xml.rels"
+        try #require(!parts.contains { $0.name == links })
+        Self.change(&parts, "[Content_Types].xml") {
+            $0.replacing(
+                "<Default ",
+                with: "<Default Extension=\"bin\" ContentType=\"application/"
+                    + "vnd.openxmlformats-officedocument.spreadsheetml.printerSettings\"/><Default ", maxReplacements: 1
+            )
+        }
+        parts.append(PackagePart("xl/printerSettings/printerSettings1.bin", bytes: Array("P\0r\0i\0n\0t\0".utf8)))
+        parts.append(
+            PackagePart(
+                links,
+                "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship "
+                    + "Id=\"rId1\" Type=\"\(office)/printerSettings\" "
+                    + "Target=\"../printerSettings/printerSettings1.bin\"/></Relationships>"))
+        let desk = try Desk(Data(zip(parts)), "xlsx")
+        let opened = await preflight(desk.source, limits: ReadLimits(), log: SilentLog())
+        let proposal = try await RepairFixer().propose(
+            try #require(opened.package), context: try #require(opened.context), answers: ContentAnswers())
+        #expect(proposal.canStart)
+        let target = desk.new()
+        try await write(proposal, of: opened, desk.source, to: target, check: nil)
+        #expect(FileManager.default.fileExists(atPath: target.path))
+    }
+
+    /// The person is told that the sheet is back. Two relationships have an empty id, and the sheet gets it too: it
+    /// stays lost, by our own reading of the copy.
+    @Test func aSheetIsNotBackByAnEmptyLink() async throws {
+        let common = TamperCase(card: "GSHEET-002", name: "pos_unique_caveat.xlsx", mode: .repair)
+        let fixture = Fixtures.url("\(common.card)/\(common.name)")
+        var parts = try parts(await preflight(fixture, limits: ReadLimits(), log: SilentLog()))
+        Self.change(&parts, "xl/_rels/workbook.xml.rels") { $0.replacing(/Id="rId[23]"/, with: "Id=\"\"") }
+        let desk = try Desk(Data(zip(parts)), "xlsx")
+        let opened = await preflight(desk.source, limits: ReadLimits(), log: SilentLog())
+        #expect(opened.context?.sheets.entries.map { $0.part == nil } == [false, true])
+        let proposal = try await common.fixer.propose(
+            try #require(opened.package), context: try #require(opened.context), answers: ContentAnswers())
+        guard proposal.canStart else { return }
+        let target = desk.new()
+        _ = try? await write(proposal, of: opened, desk.source, to: target, check: nil)
+        guard FileManager.default.fileExists(atPath: target.path) else { return }
+        let copy = await preflight(target, limits: ReadLimits(), log: SilentLog())
+        withKnownIssue("the sheet gets the empty id of the relationship") {
+            #expect(copy.context?.sheets.entries.allSatisfy { $0.part != nil } == true)
+        }
+    }
+
+    /// Every part in its turn cannot be found by its relationship, its content type or its name, but it is there. A
+    /// copy may lead to it again and nothing else: the workbook was sound.
+    @Test(
+        arguments: [
+            "pos_two_causes.xlsx", "pos_theme_missing.xlsx", "pos_custom_xml_missing.xlsx",
+            "pos_sheet_name_everywhere.xlsx", "pos_name_lost_link_used.xlsx", "pos_pivot_blank_and_text.xlsx",
+            "pos_properties_missing.xlsx",
+        ])
+    func aPartThatIsHardToFindIsNotGone(name: String) async throws {
+        let sound = try await Repaired(name).copy
+        var count = 0
+        for part in sound where part.name != "[Content_Types].xml" {
+            for (how, parts) in Self.hidings(of: part, in: sound) {
+                count += 1
+                let desk = try Desk(Data(zip(parts)), "xlsx")
+                let opened = await preflight(desk.source, limits: ReadLimits(), log: SilentLog())
+                guard let package = opened.package, let context = opened.context,
+                    let proposal = try? await RepairFixer().propose(
+                        package, context: context, answers: ContentAnswers()), proposal.canStart
+                else { continue }
+                let target = desk.new()
+                _ = try? await write(proposal, of: opened, desk.source, to: target, check: nil)
+                guard FileManager.default.fileExists(atPath: target.path) else { continue }
+                let copy = try Self.contents(
+                    XLModulesTests.parts(await preflight(target, limits: ReadLimits(), log: SilentLog())))
+                #expect(copy == Self.contents(parts), "\(name): \(part.name), \(how)")
+            }
+        }
+        #expect(count > 50)
+    }
+
+    private static func hidings(of part: PackagePart, in parts: [PackagePart]) -> [(String, [PackagePart])] {
+        var hidings: [(String, [PackagePart])] = []
+        let file = String(part.name.split(separator: "/").last ?? "")
+        func add(_ how: String, _ pattern: String, _ replacement: String) {
+            guard let expression = try? NSRegularExpression(pattern: pattern) else { return }
+            for index in parts.indices where parts[index].name.hasSuffix(".rels") || parts[index].name.hasPrefix("[") {
+                let old = String(decoding: parts[index].data, as: UTF8.self)
+                let new = expression.stringByReplacingMatches(
+                    in: old, range: NSRange(old.startIndex..., in: old), withTemplate: replacement)
+                guard new != old else { continue }
+                var parts = parts
+                parts[index].data = Array(new.utf8)
+                hidings.append((how, parts))
+            }
+        }
+        func rename(_ how: String, _ name: String) {
+            hidings.append((how, parts.map { $0.name == part.name ? PackagePart(name, bytes: $0.data) : $0 }))
+        }
+        let escaped = NSRegularExpression.escapedPattern(for: file)
+        let link = "<Relationship (?=[^>]*?Target=\"(?:[^\"]*/)?\(escaped)\")"
+        add("no relationship", link + "[^>]*?/>", "")
+        add("another type of the relationship", link + "([^>]*?)Type=\"([^\"]*)\"", "<Relationship $1Type=\"$2x\"")
+        add("another target", link + "([^>]*?)Target=\"[^\"]*\"", "<Relationship $1Target=\"other/\(file)\"")
+        add("no target", link + "([^>]*?)Target=\"[^\"]*\"", "<Relationship $1Target=\"\"")
+        add("another id", link + "([^>]*?)Id=\"[^\"]*\"", "<Relationship $1Id=\"zz99\"")
+        let type = "<Override (?=[^>]*?PartName=\"/\(NSRegularExpression.escapedPattern(for: part.name))\")"
+        add("no content type", type + "[^>]*?/>", "")
+        add(
+            "another content type", type + "([^>]*?)ContentType=\"[^\"]*\"",
+            "<Override $1ContentType=\"application/xml\"")
+        rename("another name", String(part.name.dropLast(file.count)) + "moved_" + file)
+        rename("another case of the name", part.name.uppercased())
+        return hidings
+    }
+
+    /// What the parts say, without the way to other parts.
+    private static func contents(_ parts: [PackagePart]) -> [String: [UInt8]] {
+        Dictionary(
+            parts.filter { !$0.name.lowercased().hasSuffix(".rels") && !$0.name.hasPrefix("[") }.map { part in
+                guard part.name.lowercased() == "xl/workbook.xml" else { return (part.name, part.data) }
+                let text = String(decoding: part.data, as: UTF8.self).replacing(/\ r:id="[^"]*"/, with: "")
+                return (part.name, Array(text.utf8))
+            }, uniquingKeysWith: { first, _ in first })
+    }
+
     private static func change(_ parts: inout [PackagePart], _ name: String, _ body: (String) -> String) {
         for index in parts.indices where parts[index].name == name {
             parts[index].data = Array(body(String(decoding: parts[index].data, as: UTF8.self)).utf8)
