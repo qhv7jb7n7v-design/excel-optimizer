@@ -11,6 +11,10 @@
   "entries": [],
   "excel": "opens"
  },
+ "neg_arguments_new.xlsx": {
+  "entries": [],
+  "excel": "opens"
+ },
  "neg_calc_chain.xlsx": {
   "entries": [],
   "excel": "opens",
@@ -59,6 +63,11 @@
   "entries": [],
   "excel": "opens"
  },
+ "neg_heading_formula.xlsx": {
+  "entries": [],
+  "excel": "opens",
+  "note": "the saved value of the formula is the name of the column"
+ },
  "neg_heading_off.xlsx": {
   "entries": [],
   "excel": "opens",
@@ -94,6 +103,20 @@
   "entries": [],
   "excel": "opens",
   "note": "mixed types of numbers and dates"
+ },
+ "neg_pivot_dates_flag.xlsx": {
+  "entries": [],
+  "excel": "opens",
+  "note": "numbers next to dates, but without their bounds"
+ },
+ "neg_pivot_header.xlsx": {
+  "entries": [],
+  "excel": "opens"
+ },
+ "neg_pivot_header_no_columns.xlsx": {
+  "entries": [],
+  "excel": "opens",
+  "note": "without a field in the columns Excel does not mind"
  },
  "neg_pivot_no_list.xlsx": {
   "entries": [],
@@ -400,6 +423,43 @@
   ],
   "excel": "fails"
  },
+ "pos_heading_formula.xlsx": {
+  "entries": [
+   {
+    "code": "A-09.emptyHeading",
+    "count": 1,
+    "first": [
+     "C1"
+    ],
+    "number": "K2",
+    "part": "xl/worksheets/sheet1.xml"
+   },
+   {
+    "code": "A-09.otherHeading",
+    "count": 1,
+    "first": [
+     "B1"
+    ],
+    "number": "K2t",
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "excel": "fails"
+ },
+ "pos_heading_number.xlsx": {
+  "entries": [
+   {
+    "code": "A-09.otherHeading",
+    "count": 1,
+    "first": [
+     "B1"
+    ],
+    "number": "K2t",
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "excel": "fails"
+ },
  "pos_heading_other.xlsx": {
   "entries": [
    {
@@ -453,6 +513,21 @@
      "F1",
      "F2",
      "F3"
+    ],
+    "number": "A",
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "excel": "fails"
+ },
+ "pos_missing_argument_new.xlsx": {
+  "entries": [
+   {
+    "code": "A-09.missingArgument",
+    "count": 2,
+    "first": [
+     "F1",
+     "F2"
     ],
     "number": "A",
     "part": "xl/worksheets/sheet1.xml"
@@ -596,6 +671,18 @@
   ],
   "excel": "fails"
  },
+ "pos_pivot_dates_bounds.xlsx": {
+  "entries": [
+   {
+    "code": "A-09.pivotTypes",
+    "count": 1,
+    "first": [],
+    "number": 6,
+    "part": "xl/pivotCache/pivotCacheDefinition1.xml"
+   }
+  ],
+  "excel": "fails"
+ },
  "pos_pivot_dates_number.xlsx": {
   "entries": [
    {
@@ -616,6 +703,42 @@
     "first": [],
     "number": 21,
     "part": "xl/pivotCache/pivotCacheDefinition1.xml"
+   }
+  ],
+  "excel": "fails"
+ },
+ "pos_pivot_header.xlsx": {
+  "entries": [
+   {
+    "code": "A-09.pivotHeader",
+    "count": 1,
+    "first": [],
+    "number": "P1",
+    "part": "xl/pivotTables/pivotTable1.xml"
+   }
+  ],
+  "excel": "fails"
+ },
+ "pos_pivot_source_name.xlsx": {
+  "entries": [
+   {
+    "code": "A-09.longPivotSource",
+    "count": 1,
+    "first": [],
+    "number": "P2",
+    "part": "xl/pivotCache/pivotCacheDefinition1.xml"
+   }
+  ],
+  "excel": "fails"
+ },
+ "pos_pivot_source_sheet.xlsx": {
+  "entries": [
+   {
+    "code": "A-09.longSheetName",
+    "count": 1,
+    "first": [],
+    "number": 8,
+    "part": "xl/workbook.xml"
    }
   ],
   "excel": "fails"

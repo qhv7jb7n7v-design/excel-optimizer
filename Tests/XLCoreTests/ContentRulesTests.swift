@@ -1107,20 +1107,27 @@ private struct Case {
         let words = " containsNumber=\"1\" containsInteger=\"1\" minValue=\"1\" maxValue=\"2\""
         let dates = "containsDate=\"1\" containsMixedTypes=\"1\""
         let list = "<d v=\"2026-01-01T00:00:00\"/><n v=\"1\"/>"
-        #expect(try await result(dates + words, list, numbers, dates) == [])
         #expect(try await result(dates + words, "", numbers, dates) == [])
-        // other values among the dates, and the field does not say so
-        let unmixed = "containsDate=\"1\""
-        #expect(try await result(unmixed + words, list, numbers, unmixed) == [.heavierLoss])
-        #expect(try await result(unmixed + words, "<d v=\"2026-01-01T00:00:00\"/><m/>", numbers, unmixed) == [])
-        // no dates in the list, one word left, one more changed
-        #expect(try await result(dates + words, "<n v=\"1\"/>", numbers, dates) == [.heavierLoss])
+        // the bounds alone, or one of them
+        let bounds: [String: String?] = ["minValue": nil, "maxValue": nil]
+        #expect(try await result(dates + " minValue=\"1\" maxValue=\"2\"", "", bounds, dates) == [])
+        #expect(try await result(dates + " maxValue=\"2\"", "", ["maxValue": nil], dates) == [])
+        // no bounds, no dates
+        #expect(
+            try await result(dates + " containsNumber=\"1\"", "", ["containsNumber": nil], dates) == [.heavierLoss])
+        let mixed = "containsMixedTypes=\"1\""
+        #expect(try await result(mixed + words, "", numbers, mixed) == [.heavierLoss])
+        // with a list Excel does not open the copy either
+        for values in [list, "<d v=\"2026-01-01T00:00:00\"/><m/>", "<d v=\"2026-01-01T00:00:00\"/>", "<n v=\"1\"/>"] {
+            #expect(try await result(dates + words, values, numbers, dates) == [.heavierLoss])
+        }
+        // one word left, one more changed
         var some = numbers
         some["maxValue"] = .none
-        #expect(try await result(dates + words, list, some, dates + " maxValue=\"2\"") == [.heavierLoss])
+        #expect(try await result(dates + words, "", some, dates + " maxValue=\"2\"") == [.heavierLoss])
         var more = numbers
         more["containsBlank"] = "1"
-        #expect(try await result(dates + words, list, more, dates + " containsBlank=\"1\"") == [.heavierLoss])
+        #expect(try await result(dates + words, "", more, dates + " containsBlank=\"1\"") == [.heavierLoss])
         // numbers alone keep their words
         #expect(
             try await result(

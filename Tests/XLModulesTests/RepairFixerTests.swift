@@ -230,7 +230,10 @@ func repairMatchesReference(_ book: String) async throws {
     #expect(mentioned == Set(try #require(row["warnings"]?.array).compactMap { $0.string.flatMap { warnings[$0] } }))
     for item in try #require(row["left"]?.array) {
         let cause = try #require(item["cause"]?.string)
-        if isFound(cause) { try left.insert(#require(codes[cause])) }
+        guard isFound(cause) else { continue }
+        // the fixtures have no empty formula in a heading
+        let isFormula = cause == "K2" && item["why"]?.string == "formula"
+        try left.insert(isFormula ? "A-09.otherHeading" : #require(codes[cause]))
     }
     #expect(Set(proposal.leftovers.map(\.cause.rawValue)) == left)
     let isElsewhere = try #require(row["left"]?.array).contains { $0["why"]?.string == "elsewhere" }

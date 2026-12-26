@@ -90,7 +90,13 @@ struct RepairRun {
         try repairStrings()
         try await repairSheets()
         try renameSheets(answers)
-        for cause in causes { leaveAll(cause) }
+        for cause in causes {
+            guard ["pivotHeader", "longPivotSource"].contains(cause.rule) else {
+                leaveAll(cause)
+                continue
+            }
+            found.leave(.opening(cause.rule), .notSupported, [try pivotPlace(of: cause.part)])
+        }
         for cause in others.cells { found.leave(cause.code, .notSupported, places(cause.addresses, on: cause.part)) }
         repairLostProperties()
         try repairLinkIDs()

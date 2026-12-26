@@ -9,11 +9,7 @@ extension RepairRun {
     mutating func repairPivotCache(_ part: PartName, table: PartName?) throws {
         let taken = take(["pivotTypes", "pivotError"], of: part)
         guard !taken.isEmpty else { return }
-        var place = ContentPlace.part(part)
-        if let table {
-            let root = PivotNamePass()
-            if try read(table, root), !root.name.isEmpty { place = .pivotTable(.userName(root.name)) }
-        }
+        let place = try pivotPlace(of: table ?? part)
         let pass = PivotPass(part: part, place: place)
         guard try read(part, pass) else {
             for cause in taken.values { leaveAll(cause, .unreadable) }
@@ -22,6 +18,21 @@ extension RepairRun {
         found.add(pass.drafts)
         for rule in pass.leftovers { found.leave(.opening(rule), .ambiguous, [place]) }
         settle(taken, seen: pass.seen)
+    }
+
+    /// The pivot table by its name, or the one that shows the cache; the part itself where no table has a name.
+    func pivotPlace(of part: PartName) throws -> ContentPlace {
+        let graph = context.graph
+        let table = graph.relationships.first { $0.source != nil && $0.target == .part(part) }.flatMap { link in
+            link.source.flatMap { source in
+                graph.parts(of: source, "pivotCacheDefinition").contains(part) ? source : nil
+            }
+        }
+        for candidate in [part, table].compactMap({ $0 }) {
+            let root = PivotNamePass()
+            if try read(candidate, root), !root.name.isEmpty { return .pivotTable(.userName(root.name)) }
+        }
+        return place(of: part)
     }
 }
 
@@ -53,9 +64,6 @@ private final class PivotPass: RepairPass {
         var written: [String: String]
         var hasText = false
         var hasBlank = false
-        var hasDate = false
-        /// Logical values and errors.
-        var hasRest = false
         /// What the list has besides texts, numbers and blanks.
         var hasOther = false
         var numbers = 0
@@ -92,11 +100,8 @@ private final class PivotPass: RepairPass {
         case "n": add(number: element.text(names.id("@v")) ?? "")
         case "e":
             items?.hasOther = true
-            items?.hasRest = true
             check(error: element.text(names.id("@v")) ?? "")
-        default:
-            items?.hasOther = true
-            if key == "d" { items?.hasDate = true } else { items?.hasRest = true }
+        default: items?.hasOther = true
         }
         return .proceed
     }
@@ -139,16 +144,11 @@ private final class PivotPass: RepairPass {
         guard mixesDates || hasValues && isWrong(items) else { return }
         seen["pivotTypes", default: 0] += 1
         let right: [String: String]
-        if mixesDates, items.hasDate || !hasValues {
+        if !hasValues {
             // Excel names only the dates of a field with dates and numbers
             right = items.written.filter { !Self.numberSigns.contains($0.key) }
-            var rest = items
-            rest.written = right
-            let isMixed = items.hasText || items.hasRest || items.numbers > 0
-            guard !hasValues || !isWrong(rest) && (!isMixed || Self.flag("containsMixedTypes", right)) else {
-                return leftovers.append("pivotTypes")
-            }
         } else {
+            // with the dates in a list the same change does not help (experiment 135-a), and what does is not known
             guard !items.hasOther else { return leftovers.append("pivotTypes") }
             right = signs(of: items)
         }
@@ -172,9 +172,10 @@ private final class PivotPass: RepairPass {
         return flag("containsNumber") && !flag("containsInteger") && items.numbers > 0 && items.allWhole
     }
 
-    /// The other part of rule 6: dates next to numbers with bounds, with a list of values and without.
+    /// The other part of rule 6: dates next to the bounds of numbers, with a list of values and without. The sign
+    /// `containsNumber` alone is no cause (experiment 133-a).
     private static func mixesDates(_ written: [String: String]) -> Bool {
-        flag("containsDate", written) && flag("containsNumber", written)
+        flag("containsDate", written)
             && ["minValue", "maxValue"].contains { written[$0]?.isEmpty == false }
     }
 

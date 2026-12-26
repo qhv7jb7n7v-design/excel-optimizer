@@ -12,6 +12,8 @@ public enum OpeningRule: String, Codable, Sendable, CaseIterable {
     case lostString, emptyHeading, otherHeading, sectionOrder, lostFormatPart, lostCellFormat, calcChain, tableName
     case sharedFormula, missingArgument
     case noSheets
+    // the place of a pivot table, and the sheet its data come from
+    case pivotHeader, longPivotSource
 }
 
 /// Report of A-09. The other causes are findings of A-01, A-02, A-08 and GSHEET-001: see the topic `opening` of

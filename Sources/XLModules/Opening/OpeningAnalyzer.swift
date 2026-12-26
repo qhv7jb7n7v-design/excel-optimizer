@@ -72,7 +72,8 @@ private struct OpeningRun {
     private mutating func names() async throws {
         guard let main = context.format.mainPart else { return }
         let long = context.sheets.entries.compactMap { entry -> String? in
-            guard case .value(let name) = entry.name, OpeningText.length(of: name.value) > 31 else { return nil }
+            guard case .value(let name) = entry.name, OpeningText.length(of: name.value) > OpeningText.maxSheetName
+            else { return nil }
             return name.value
         }
         if !long.isEmpty { add(.longSheetName, main, count: long.count, listed: long) }

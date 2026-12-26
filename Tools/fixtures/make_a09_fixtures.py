@@ -40,6 +40,7 @@ SML = CT + "spreadsheetml."
 S1, S2 = "xl/worksheets/sheet1.xml", "xl/worksheets/sheet2.xml"
 WORKBOOK, STYLES = "xl/workbook.xml", "xl/styles.xml"
 DRAWING, CACHE = "xl/drawings/drawing1.xml", "xl/pivotCache/pivotCacheDefinition1.xml"
+PIVOT = "xl/pivotTables/pivotTable1.xml"
 LONG_NAME = "A sheet name of thirty two chars"          # 32
 ESCAPED_NAME = "A sheet name_x000a_ with one break"             # 34 in the file, 28 as Excel reads it
 EMOJI_NAME = "Thirty one units with emoji \U0001F600" + "!"  # 30 characters, 31 UTF-16 units
@@ -403,7 +404,7 @@ CODES = {1: "missingRuleFormat", 2: "emptyName", 3: "numberFormat", 4: "notNumbe
          25: "elementOrder", 26: "emptyRules", 27: "shapeGroup", 29: "validationLostSheet", 30: "nameSeparator",
          "K1": "lostString", "K2": "emptyHeading", "K2t": "otherHeading", "K3": "sectionOrder", "K4": "lostFormatPart",
          "K5": "lostCellFormat", "K8": "calcChain", "K9": "tableName", "K10": "sharedFormula", "A": "missingArgument",
-         "S1": "noSheets"}
+         "S1": "noSheets", "P1": "pivotHeader", "P2": "longPivotSource"}
 FIX, EXP, VARIANTS = {}, {}, {}
 PROBES = {}  # name: (parts, rule, what Excel answered on 25.12.2026); for the mode "excel" only
 CLEANED = b"\xff" * 4 + bytes(211)  # a trash item Excel does not mind
@@ -523,11 +524,35 @@ def swapped(parts, pattern):
     return {**parts, S1: xml}
 
 
-def rewritten(parts, pattern, text):
-    """The workbook part with `pattern` replaced."""
-    xml, count = re.subn(pattern, lambda _: text, parts[WORKBOOK])
+def rewritten(parts, pattern, text, part=WORKBOOK):
+    """The part with `pattern` replaced."""
+    xml, count = re.subn(pattern, lambda _: text, parts[part])
     assert count == 1
-    return {**parts, WORKBOOK: xml}
+    return {**parts, part: xml}
+
+
+def headed(row, first, *columns):
+    """A pivot table with these column fields, -2 being the values; `row` and `first`: firstHeaderRow, firstDataRow."""
+    parts = rewritten(book(pivots={}), 'ref="A3:B7" firstHeaderRow="1" firstDataRow="1"',
+                      f'ref="A3:G{6 + first}" firstHeaderRow="{row}" firstDataRow="{first}"', PIVOT)
+    if not columns:
+        return parts
+    fields = "".join(f'<field x="{c}"/>' for c in columns)
+    parts = rewritten(parts, '<colItems count="1"><i/></colItems>', f'<colFields count="{len(columns)}">{fields}</colFields>', PIVOT)
+    if 3 in columns:
+        parts = rewritten(parts, '<pivotField showAll="0"/></pivotFields>',
+                          '<pivotField axis="axisCol" showAll="0"><items count="3"><item x="0"/><item x="1"/>'
+                          '<item t="default"/></items></pivotField></pivotFields>', PIVOT)
+    if -2 in columns:
+        parts = rewritten(parts, '<dataFields count="1">(.*?)</dataFields>',
+                          '<dataFields count="2"><dataField name="Sum of Qty" fld="1" baseField="0" baseItem="0"/>'
+                          '<dataField name="Count of Qty" fld="1" subtotal="count" baseField="0" baseItem="0"/></dataFields>', PIVOT)
+    return parts
+
+
+def sourced(parts, sheet):
+    """The pivot table takes its data from a sheet of this name."""
+    return rewritten(parts, 'sheet="Data"', f'sheet="{sheet}"', CACHE)
 
 
 def build():
@@ -606,6 +631,16 @@ def build():
     dates = dates_in_code()
     dates["pivots"] = {"Code": DATES.replace(' minDate', ' containsNumber="1" minValue="5" maxValue="5" minDate')}
     pos("pos_pivot_dates_number.xlsx", book(**dates), entry(6, CACHE))
+    bounds = {**dates_in_code(), "pivots": {"Code": DATES.replace(' minDate', ' minValue="5" maxValue="5" minDate')}}
+    pos("pos_pivot_dates_bounds.xlsx", book(**bounds), entry(6, CACHE))
+    flagged = {**dates_in_code(), "pivots": {"Code": DATES.replace(' minDate', ' containsNumber="1" minDate')}}
+    neg("neg_pivot_dates_flag.xlsx", book(**flagged), note="numbers next to dates, but without their bounds")
+    pos("pos_pivot_header.xlsx", headed(2, 3, 3, -2), entry("P1", PIVOT),
+        variants={"field": headed(2, 3, 3), "values": headed(2, 3, -2), "third": headed(3, 4, 3, -2)})
+    neg("neg_pivot_header.xlsx", headed(1, 3, 3, -2))
+    neg("neg_pivot_header_no_columns.xlsx", headed(2, 2), note="without a field in the columns Excel does not mind")
+    pos("pos_pivot_source_name.xlsx", sourced(book(pivots={}), LONG_NAME), entry("P2", CACHE))
+    pos("pos_pivot_source_sheet.xlsx", sourced(book(name=LONG_NAME, pivots={}), LONG_NAME), entry(8, WORKBOOK))
     pos("pos_pivot_error.xlsx", book(pivots={"State": CACHE_FIELDS["State"].replace("#N/A", "#NV")}),
         entry(21, CACHE))
 
@@ -656,8 +691,20 @@ def build():
         book(data={"F1": formula("F1", "ROUND(C2)", 2), "F2": formula("F2", "SUM(B2,IFERROR(B3))", 3),
                    "F3": formula("F3", "INDEX(B2:B4)", 1)}), entry("A", S1, ["F1", "F2", "F3"], 3),
         variants={n.lower(): book(data={"F1": formula("F1", f"{n}(C2)", 2)}) for n in ("ROUNDUP", "ROUNDDOWN")})
+    pos("pos_missing_argument_new.xlsx",
+        book(data={"F1": formula("F1", "_xlfn.IFNA(B2)", 1), "F2": formula("F2", "_xlfn.NORM.S.DIST(0)", 0.5)}),
+        entry("A", S1, ["F1", "F2"], 2))
+    neg("neg_arguments_new.xlsx", book(data={"F1": formula("F1", '_xlfn.IFNA(B2,"")', 1),
+                                             "F2": formula("F2", "_xlfn.NORM.S.DIST(0,TRUE)", 0.5)}))
     pos("pos_part_name_space.xlsx", spaced_name(), entry("T2", "xl/worksheets/sheet 1.xml", code="F-01.spaceInSheetPartName"))
 
+    pos("pos_heading_formula.xlsx", book(data={"B1": formula("B1", '"Other"', "Other"), "C1": '<c r="C1"><f>"Code"</f></c>'},
+                                         tables=table(COLUMNS)),
+        entry("K2", S1, ["C1"]), entry("K2t", S1, ["B1"]))
+    neg("neg_heading_formula.xlsx", book(data={"B1": formula("B1", '"Qty"', "Qty")}, tables=table(COLUMNS)),
+        note="the saved value of the formula is the name of the column")
+    pos("pos_heading_number.xlsx", book(data={"B1": 2026}, tables=table(["Name", "2026", "Code", "State"])),
+        entry("K2t", S1, ["B1"]))
     neg("neg_headings.xlsx", book(
         data={"A1": "NAME", "B1": "Qty\nsold", "C1": inline("C1", "<r><t>Co</t></r><r><t>de</t></r>")},
         tables=table(["Name", "Qty_x000a_sold", "Code", "State"])), note="case, a line break and a text in the cell itself")

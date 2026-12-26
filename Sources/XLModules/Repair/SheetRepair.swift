@@ -232,10 +232,21 @@ extension RepairRun {
         // a new cell needs a list of rows, and a part that is a sheet by its type too
         let type = context.graph.contentTypes.contentType(of: part)?.lowercased()
         let mayWrite = pass.hasData && type == Self.worksheetType
-        // a formula there is no cause: what Excel does with it is not known, and it stays as it is
-        for (heading, cell) in zip(headings, cells) where !cell.hasFormula {
+        for (heading, cell) in zip(headings, cells) {
+            // a formula that shows the name of its column is right, and whether another one may go is not for us to say
+            if cell.hasFormula {
+                let isRight =
+                    cell.type == "str" && RepairTexts.columnKey(cell.value) == RepairTexts.columnKey(heading.name)
+                guard !isRight else { continue }
+                let rule = RepairTexts.columnKey(cell.value).isEmpty ? "emptyHeading" : "otherHeading"
+                counts.add(rule)
+                found.leave(.opening(rule), .notSupported, [place(heading.at.area, on: part)])
+                continue
+            }
             guard let text = Self.shownText(of: cell, texts) else { continue }
-            let isWrong = RepairTexts.columnKey(text) != RepairTexts.columnKey(heading.name)
+            // a number is no heading, not even that of the column "2026"
+            let isNumber = cell.type == "n" && cell.hasValue
+            let isWrong = isNumber || RepairTexts.columnKey(text) != RepairTexts.columnKey(heading.name)
             guard isWrong || cell.isNoNumber, isTaken.insert(heading.at).inserted else { continue }
             let isEmpty = RepairTexts.columnKey(text).isEmpty
             let rule = isEmpty ? "emptyHeading" : "otherHeading"
