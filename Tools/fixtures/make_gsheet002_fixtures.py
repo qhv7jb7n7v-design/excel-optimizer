@@ -218,6 +218,9 @@ def build():
           "unique", v="6", array=True),
         f("UNIQUE(ABS(UNIQUE(Data!B1:B6)))", f"{X}UNIQUE(ABS({X}UNIQUE(Data!B1:B6)))", "noticeable", "unique", v="1", array=True, wide=True),
         f("TRANSPOSE(UNIQUE(Data!B1:B6))", f"TRANSPOSE({X}UNIQUE(Data!B1:B6))", "noticeable", "unique", v="1", array=True, wide=True),
+        f("SUM(IFNA(UNIQUE(Data!B1:B6),0))", f"SUM({X}IFNA({X}UNIQUE(Data!B1:B6),0))", "noticeable", "prefix", "unique", v="3", array=True),
+        f("SUM(XLOOKUP(UNIQUE(Data!B1:B6),Data!B1:B6,Data!A1:A6))",
+          f"SUM({X}XLOOKUP({X}UNIQUE(Data!B1:B6),Data!B1:B6,Data!A1:A6))", "noticeable", "prefix", "unique", v="6", array=True),
     ], "an ordinary formula would take the first item where one value is wanted; A7 to A9 lose nothing by it")
     fx("neg_array_unclear", [
         left("SUM(UNIQUE(Data!B1:B6)*Data!A1:A6)", "unreadable", v="21"),
@@ -227,7 +230,8 @@ def build():
         left("SUMPRODUCT(ROUND(Data!A1:A6,0))", v="21"), left("SUMPRODUCT(LEN(Data!A1:A6)*(Data!B1:B6>0))", v="4"),
         left(f"ROWS({X}_xlws.FILTER(Data!A1:A6,Data!B1:B6>0))", v="4"), left("SUM(TRANSPOSE(Data!A1:C1))", "unreadable", v="11"),
         left("SUMPRODUCT(IFERROR(Data!A1:A6*2,0))", "unreadable", v="42"),
-        left("SUM(ABS(UNIQUE(A1:A4)))", "unreadable", v="30", kind="shared", ref="A10"),
+        left("INDEX(Data!A1:A6,MATCH(1,(Data!B1:B6=2)*(Data!C1:C6=5),0))", "unreadable", v="5"),
+        left("SUM(ABS(UNIQUE(A1:A4)))", "unreadable", v="30", kind="shared", ref="A11"),
     ], "a range beside the array, a formula that needs no change, and a shared one, which cannot be an array formula")
     whole = f("FILTER(Data!A1:A6,Data!B1:B6)", "value", "formula", "noEquivalent", kind="array", ref="A1:C1", v="1")
     whole["more"] = [B.cell("B1", v="2"), B.cell("C1", t="str", v="x")]

@@ -358,6 +358,24 @@
      "cell": "A10",
      "closes": false,
      "consequences": [],
+     "f": "INDEX(Data!A1:A6,MATCH(1,(Data!B1:B6=2)*(Data!C1:C6=5),0))",
+     "kind": "normal",
+     "loss": null,
+     "notices": [
+      "unreadable"
+     ],
+     "reasons": [],
+     "result": "unchanged",
+     "t": "n",
+     "v": "5",
+     "wide": false
+    },
+    {
+     "after": null,
+     "array": false,
+     "cell": "A11",
+     "closes": false,
+     "consequences": [],
      "f": "SUM(ABS(UNIQUE(A1:A4)))",
      "kind": "shared",
      "loss": null,
@@ -365,7 +383,7 @@
       "unreadable"
      ],
      "reasons": [],
-     "ref": "A10",
+     "ref": "A11",
      "result": "unchanged",
      "t": "n",
      "v": "30",
@@ -1477,6 +1495,50 @@
      "t": "n",
      "v": "1",
      "wide": true
+    },
+    {
+     "after": "SUM(_xlfn.IFNA(_xlfn.UNIQUE(Data!B1:B6),0))",
+     "array": true,
+     "cell": "A14",
+     "closes": false,
+     "consequences": [
+      "blankIsZero",
+      "letterCase"
+     ],
+     "f": "SUM(IFNA(UNIQUE(Data!B1:B6),0))",
+     "kind": "normal",
+     "loss": "noticeable",
+     "notices": [],
+     "reasons": [
+      "prefix",
+      "unique"
+     ],
+     "result": "formula",
+     "t": "n",
+     "v": "3",
+     "wide": false
+    },
+    {
+     "after": "SUM(_xlfn.XLOOKUP(_xlfn.UNIQUE(Data!B1:B6),Data!B1:B6,Data!A1:A6))",
+     "array": true,
+     "cell": "A15",
+     "closes": false,
+     "consequences": [
+      "blankIsZero",
+      "letterCase"
+     ],
+     "f": "SUM(XLOOKUP(UNIQUE(Data!B1:B6),Data!B1:B6,Data!A1:A6))",
+     "kind": "normal",
+     "loss": "noticeable",
+     "notices": [],
+     "reasons": [
+      "prefix",
+      "unique"
+     ],
+     "result": "formula",
+     "t": "n",
+     "v": "6",
+     "wide": false
     }
    ],
    "note": "an ordinary formula would take the first item where one value is wanted; A7 to A9 lose nothing by it"
