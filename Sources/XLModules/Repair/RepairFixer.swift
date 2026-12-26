@@ -18,12 +18,28 @@ public struct RepairFixer: ContentFixer {
     }
 }
 
+/// What another module changes in the same copy.
+struct RepairCompany {
+    /// There will be a copy, whatever the repair finds.
+    var hasFixes = false
+    /// Some cell will have no formula any more.
+    var losesFormula = false
+
+    init() {}
+
+    init(_ proposal: ContentProposal) {
+        hasFixes = !proposal.fixes.isEmpty
+        losesFormula = proposal.fixes.contains { $0.edits.contains(where: \.removesFormula) }
+    }
+}
+
 /// One workbook. The order of the list: the package, names, styles, strings, then sheet by sheet.
 struct RepairRun {
     let package: any ReadOnlyPackage
     /// With a sheet that was found again it is not the context of the caller.
     var context: AnalysisContext
     var found = RepairFound()
+    var company = RepairCompany()
     /// Of everything the repair says is gone.
     let search: PackageSearch
     /// What the rules of A-09 found, by rule and part, as long as nobody took it.
@@ -60,7 +76,7 @@ struct RepairRun {
         for cause in others.cells { found.leave(cause.code, .notSupported, places(cause.addresses, on: cause.part)) }
         repairLostProperties()
         // the diagnosis says of the copy that it cannot tell, and there would be none
-        if report.isPartial, !found.drafts.isEmpty { try await leaveUnread() }
+        if report.isPartial, !found.drafts.isEmpty || company.hasFixes { try await leaveUnread() }
         try leaveUncertainChain()
         return found.proposal()
     }
@@ -84,7 +100,7 @@ struct RepairRun {
         let isChainUnread = try await CalcChainOpening.load(from: package, context: context).isUnread
         // the core takes the chain away together with a formula
         let chain = context.format.mainPart.flatMap { context.graph.parts(of: $0, "calcChain").first }
-        if isChainUnread, let chain, !found.losesFormula { found.leave(code, .unreadable, [.part(chain)]) }
+        if isChainUnread, let chain, !losesFormula { found.leave(code, .unreadable, [.part(chain)]) }
         guard !isChainUnread, found.leftovers.count == before, let main = context.format.mainPart else { return }
         found.leave(code, .unreadable, [.part(main)])
     }
@@ -92,7 +108,7 @@ struct RepairRun {
     /// The core takes the chain away together with a formula, but only a part that is a chain by every sign. Else it
     /// refuses the whole list, and a person would read of a bug.
     private mutating func leaveUncertainChain() throws {
-        guard found.losesFormula else { return }
+        guard losesFormula else { return }
         let types = context.graph.contentTypes
         let chains = Set(
             context.graph.relationships.filter { $0.kind == .calcChain }.compactMap(\.target.partName)
@@ -108,6 +124,8 @@ struct RepairRun {
             found.leave(.opening("calcChain"), .ambiguous, [.part(part)])
         }
     }
+
+    private var losesFormula: Bool { found.losesFormula || company.losesFormula }
 
     // MARK: causes
 

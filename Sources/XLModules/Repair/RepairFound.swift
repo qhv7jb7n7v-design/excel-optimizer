@@ -35,11 +35,7 @@ struct RepairFound {
 
     /// Some cell has no formula any more.
     var losesFormula: Bool {
-        drafts.contains { draft in
-            draft.edits.contains { edit in
-                if case .cell(_, .formula) = edit.site, edit.operation == .remove { true } else { false }
-            }
-        }
+        drafts.contains { $0.edits.contains(where: \.removesFormula) }
     }
 
     mutating func addToFront(_ draft: RepairDraft) {
@@ -93,6 +89,10 @@ struct RepairFound {
 }
 
 extension ContentEdit {
+    var removesFormula: Bool {
+        if case .cell(_, .formula) = site, operation == .remove { true } else { false }
+    }
+
     private static let formulas = Set(FormulaPlaces.texts.map(\.localName))
 
     /// nil: it writes no formula, or one that stays.

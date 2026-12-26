@@ -29,7 +29,10 @@ public struct GoogleContentFixer: ContentFixer {
             { (name: NameTable.Definition) in places.add(name, isExport: isExport) },
             do: { try NameTable.read(package.stream(workbook), limits: context.limits, each: $0) })
         // a function of the workbook may answer to the name of the stand-in: then its result is not the constant
-        if places.namesStandIn || MacroPresence.isLikely(in: context) { policy.frozen = .keep }
+        let search = PackageSearch(package, context)
+        if try places.namesStandIn || MacroPresence.isLikely(in: context) || search.mayHoldMacros() {
+            policy.frozen = .keep
+        }
 
         var seen: Set<PartName> = []
         let entries = context.sheets.entries.filter { entry in
@@ -49,6 +52,12 @@ public struct GoogleContentFixer: ContentFixer {
 
         var asked = places.asked
         for (entry, sheet) in zip(entries, sheets) { asked.add(sheet?.asked, on: entry) }
+        if !asked.isAnywhere, sheets.contains(where: { $0?.hasFrozen == true }) {
+            // a table, a chart, a sheet nothing leads to
+            for part in try search.markup() where !seen.contains(part) {
+                if try GoogleAsked.mayAsk(package.stream(part)) { asked.isAnywhere = true }
+            }
+        }
         var list = GoogleFixList(asked: asked)
         for (entry, sheet) in zip(entries, sheets) { list.add(sheet, of: entry) }
         guard isExport else {
@@ -70,7 +79,7 @@ public struct GoogleContentFixer: ContentFixer {
 /// The cells some formula asks about with `ISFORMULA` or `FORMULATEXT`: a stand-in there must stay a formula.
 struct GoogleAsked: Sendable {
     /// Some reference is not a plain one: any cell may be asked about.
-    private(set) var isAnywhere = false
+    fileprivate(set) var isAnywhere = false
     /// By the title of the sheet in lower case; nil: the sheet of the formula.
     private(set) var areas: [String?: [CellArea]] = [:]
 
@@ -119,6 +128,27 @@ struct GoogleAsked: Sendable {
     private static func title(of entry: SheetEntry) -> String? {
         guard case .value(let name) = entry.name else { return nil }
         return WorkbookNames.folded(name.value)
+    }
+
+    /// The name of either function anywhere in the part, also in a text: this only keeps a stand-in as it is.
+    static func mayAsk(_ part: any ByteSource) throws -> Bool {
+        let stream = XMLUTF8View(part)
+        let names = ["isformula", "formulatext"].map { Array($0.utf8) }
+        var matched = [0, 0]
+        var buffer = [UInt8](repeating: 0, count: 64 << 10)
+        while true {
+            let count = try buffer.withUnsafeMutableBytes { try stream.read(into: $0) }
+            if count == 0 { return false }
+            for byte in buffer[..<count] {
+                let letter = byte | 0x20
+                for index in names.indices {
+                    let name = names[index]
+                    // no name begins again inside of itself
+                    matched[index] = letter == name[matched[index]] ? matched[index] + 1 : letter == name[0] ? 1 : 0
+                    if matched[index] == name.count { return true }
+                }
+            }
+        }
     }
 
     /// `FORMULA` in any case; the lexer is asked only then.
@@ -259,6 +289,11 @@ struct GoogleSheet: Sendable {
     fileprivate(set) var isUnclear = false
     /// A rule or a data validation with a formula Excel does not accept.
     fileprivate(set) var hasClosedPlace = false
+
+    fileprivate var hasFrozen: Bool {
+        !rest.isEmpty
+            || found.contains { $0.change.reasons.contains(.frozen) || $0.change.reasons.contains(.frozenError) }
+    }
 }
 
 /// The rows of the list, sheet by sheet.

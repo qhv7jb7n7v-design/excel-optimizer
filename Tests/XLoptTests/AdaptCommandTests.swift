@@ -140,15 +140,44 @@ private func names(in folder: URL) -> [String] {
     @Test func otherWorkbooks() async throws {
         let sound = await run([fixture("PKG-003/pos_calcchain.xlsx")])
         #expect(sound.exitCode == 0 && text(sound).hasPrefix("The workbook has no formulas of Google Sheets"))
-        // what is wrong here is the matter of the other command
-        let broken = await run([fixture("REPAIR-001/pos_two_causes.xlsx"), "--accept", "all"])
-        #expect(broken.exitCode == 4 && text(broken).contains("A-09.") && text(broken).contains("xlopt repair"))
         let strict = await run([fixture("F-01/pos_xlsx_strict.xlsx")])
         #expect(strict.exitCode == 4 && strict.errors.count == 1)
-        // and the other way round
-        let repair = await CommandLineInterface.run(
-            arguments: ["repair", google("pos_braces")], environment: ["LANG": "en_US.UTF-8"])
-        #expect(repair.exitCode == 4 && text(repair).contains("Correct it with xlopt adapt."))
+    }
+
+    /// Whichever command a person takes, neither sends to the other one.
+    @Test func bothCommandsShowOneList() async throws {
+        func both(_ arguments: [String]) async -> [Outcome] {
+            var outcomes: [Outcome] = []
+            for command in ["repair", "adapt"] {
+                outcomes.append(
+                    await CommandLineInterface.run(
+                        arguments: [command] + arguments, environment: ["LANG": "en_US.UTF-8"]))
+            }
+            return outcomes
+        }
+        try await withFolder { folder in
+            let book = fixture("MIXED-001/pos_two_modules.xlsx")
+            let shown = await both([book])
+            #expect(shown.allSatisfy { $0.exitCode == 0 && $0.output == shown[0].output })
+            #expect(text(shown[0]).hasPrefix("Excel may not open this workbook\n"))
+            #expect(text(shown[0]).contains("[address] ") && text(shown[0]).contains("[formula-rewritten] "))
+            #expect(!text(shown[0]).contains("ui."))
+            #expect(await both([book, "--accept", "all"]).map(\.exitCode) == [5, 5])
+            let kinds = "record,lost,address,google-difference,formula-rewritten"
+            for (index, command) in ["repair", "adapt"].enumerated() {
+                let out = folder.appending(path: "\(command).xlsx").path
+                let written = await both([book, "--accept", kinds, "--out", out, "--overwrite"])[index]
+                #expect(written.exitCode == 0 && text(written).hasPrefix("# SheetSlim repair report"))
+                #expect(!text(written).contains("md\\."))
+            }
+        }
+        // a book of one kind is told in its own words by both
+        for shown in await both([google("pos_braces")]) {
+            #expect(shown.exitCode == 0 && text(shown).hasPrefix("This workbook is from Google Sheets\n"))
+        }
+        for shown in await both([fixture("REPAIR-001/pos_two_causes.xlsx")]) {
+            #expect(shown.exitCode == 0 && text(shown).hasPrefix("Excel may not open this workbook\n"))
+        }
     }
 
     @Test func aFormulaWithoutAnAnswerStandsInTheWay() async {
@@ -176,9 +205,10 @@ private func names(in folder: URL) -> [String] {
 
     @Test func wrongArguments() async {
         let source = google("pos_braces")
-        let unknown = await run([source, "--accept", "lost"])
-        #expect(unknown.exitCode == 64 && unknown.errors.first?.contains("(record, google-difference, ") == true)
-        #expect(await run([source, "--sheet-name", "a=b"]).exitCode == 64)
+        let unknown = await run([source, "--accept", "losts"])
+        #expect(
+            unknown.exitCode == 64 && unknown.errors.first?.contains("google-difference, formula-rewritten, ") == true)
+        #expect(await run([source, "--sheet-name", "a=b"]).exitCode == 64)  // no such sheet
         #expect(await run([source, "--out", source, "--accept", "all", "--overwrite"]).exitCode == 73)
         #expect(await run([]).exitCode == 64)
     }

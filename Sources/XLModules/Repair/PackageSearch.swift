@@ -165,6 +165,20 @@ final class PackageSearch {
         return (found, hasUnreadable)
     }
 
+    /// Whether there may be macros, linked or not: they can ask a cell for its formula.
+    func mayHoldMacros() throws -> Bool {
+        try all().contains {
+            $0.root == .element("macrosheet") || $0.root == .unreadable || $0.stem == "vbaproject"
+                || $0.type.hasSuffix("vbaproject") || $0.type.hasSuffix("macrosheet+xml")
+        }
+    }
+
+    /// The parts that begin with a tag, without the lists of relationships.
+    func markup() throws -> [PartName] {
+        try all().filter { if case .element = $0.root { $0.part.relationshipsSource == nil } else { false } }.map(
+            \.part)
+    }
+
     /// The parts that relationships of its kind lead to.
     func linked(as lost: LostPart) -> Set<PartName> {
         Set(

@@ -73,13 +73,18 @@ public struct ContentPlanner: Sendable {
     /// Needs no checkbox yet: a list that cannot be written is known before the person ticks anything. Reads the
     /// source, writes nothing.
     public func plan(_ proposal: ContentProposal, mode: ContentMode) throws(ContentError) -> ContentPlan {
+        try plan(proposal, modes: [mode])
+    }
+
+    /// - Parameter modes: of the fixes that the module may propose.
+    public func plan(_ proposal: ContentProposal, modes: Set<ContentMode>) throws(ContentError) -> ContentPlan {
         guard proposal.leftovers.isEmpty else { throw .notRepairable(proposal.leftovers) }
         guard !proposal.fixes.isEmpty else { throw .nothingToFix }
         guard !proposal.hasTooManyEdits else { throw .tooManyEdits(proposal.editCount) }
         let consents = try proposal.consents()
         var byPart: [PartName: [PlannedContentEdit]] = [:]
         for fix in proposal.fixes {
-            guard fix.kind.mode == mode else { throw .invalidFix(fix.id, .wrongMode) }
+            guard modes.contains(fix.kind.mode) else { throw .invalidFix(fix.id, .wrongMode) }
             guard !fix.edits.isEmpty else { throw .invalidFix(fix.id, .unfitOperation) }
             for edit in fix.edits {
                 guard edit.isFit else { throw .invalidFix(fix.id, .unfitOperation) }

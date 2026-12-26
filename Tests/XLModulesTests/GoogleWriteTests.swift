@@ -264,6 +264,12 @@ private final class CellLines: XMLEventHandler {
     @Test func somebodyAsksFromAnotherPlace() async throws {
         let frozen = row("A1", Self.frozen, "2")
         let honest = try await Book(made(frozen))
+        // a sheet nothing leads to
+        let main = "xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\""
+        let stray =
+            "<worksheet \(main)><sheetData><row r=\"1\"><c r=\"A1\"><f>ISFORMULA(INDIRECT(\"One!A1\"))</f></c></row>"
+            + "</sheetData></worksheet>"
+        try await isRefused(made(frozen, more: [("xl/worksheets/sheet7.xml", stray)]), like: honest)
         let rule =
             "<conditionalFormatting sqref=\"C1\"><cfRule type=\"expression\" priority=\"1\">"
             + "<formula>ISFORMULA(D1)</formula></cfRule></conditionalFormatting>"
@@ -285,14 +291,15 @@ private final class CellLines: XMLEventHandler {
         let frozen = row("A1", Self.frozen, "2")
         let honest = try await Book(made(frozen))
         try await isRefused(made(frozen, more: [("odd/VBAProject.bin", "\u{1}\u{2}")]), like: honest)
-        // nothing but the check opens this one
-        let odd = try await Book(made(frozen, more: [("xl/other.xml", "<macrosheet><sheetData/></macrosheet>")]))
-        #expect(odd.proposal.fixes == honest.proposal.fixes)
-        #expect(try await odd.write().failures.map(\.reason) == [.heavierLoss])
-        // a picture is none
-        let (book, own) = (try await Book(made(frozen, more: [("xl/media/a.bin", "\u{1}")])), honest.proposal)
-        #expect(book.proposal.fixes == own.fixes)
-        #expect(try await book.write().passed)
+        try await isRefused(
+            made(frozen, more: [("xl/other.xml", "<macrosheet><sheetData/></macrosheet>")]), like: honest)
+        // a picture is none, nor are the settings of a printer, whose type has "openxmlformats" in it
+        let printer = "application/vnd.openxmlformats-officedocument.spreadsheetml.printerSettings"
+        for bin in ["application/octet-stream", printer] {
+            let book = try await Book(made(frozen, more: [("xl/media/a.bin", "\u{1}")], bin: bin))
+            #expect(book.proposal.fixes == honest.proposal.fixes)
+            #expect(try await book.write().passed)
+        }
     }
 
     private static let frozen = "IFERROR(__xludf.DUMMYFUNCTION(&quot;FLATTEN(C1:D2)&quot;),2.0)"
@@ -312,7 +319,8 @@ private final class CellLines: XMLEventHandler {
 
     /// An export with one sheet, "One".
     private func made(
-        _ rows: String, behind: String = "", names: String = "", more: [(String, String)] = []
+        _ rows: String, behind: String = "", names: String = "", more: [(String, String)] = [],
+        bin: String = "application/octet-stream"
     ) throws -> URL {
         let main = "xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\""
         let link = "xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\""
@@ -326,7 +334,7 @@ private final class CellLines: XMLEventHandler {
         let types = PackagePart(
             "[Content_Types].xml",
             String(decoding: entries[0].data, as: UTF8.self).replacingOccurrences(
-                of: "</Types>", with: "<Default Extension=\"bin\" ContentType=\"application/octet-stream\"/></Types>"))
+                of: "</Types>", with: "<Default Extension=\"bin\" ContentType=\"\(bin)\"/></Types>"))
         let url = FileManager.default.temporaryDirectory.appending(path: "xlopt-google-\(UUID().uuidString).xlsx")
         try Data(zip([types] + entries.dropFirst() + more.map { PackagePart($0.0, $0.1) })).write(to: url)
         return url

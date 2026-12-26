@@ -69,6 +69,12 @@ public struct ContentProposal: Sendable {
         self.notes = notes
     }
 
+    /// In whose words it is told: a cause to repair weighs more than what Google Sheets left.
+    public var mode: ContentMode {
+        fixes.contains { $0.kind.mode == .repair }
+            || leftovers.contains { !$0.cause.rawValue.hasPrefix("GSHEET-") } ? .repair : .adapt
+    }
+
     public var editCount: Int { fixes.reduce(0) { $0 + $1.edits.count } }
     public var hasTooManyEdits: Bool { editCount > ContentEdit.maximumCount }
     /// There is something to do, and nothing stands in the way before the checkboxes.
@@ -90,11 +96,17 @@ public struct ContentAnswers: Sendable, Hashable {
 public protocol ContentFixer: Sendable {
     var id: ModuleID { get }
     var mode: ContentMode { get }
+    /// Of the fixes it may propose.
+    var modes: Set<ContentMode> { get }
     /// The same package and answers give the same proposal. A site is named once: the module joins two causes of one
     /// place. Throws `CancellationError`, `PartReadError`, or `ContentError.invalidSheetName` for an answer.
     func propose(
         _ package: any ReadOnlyPackage, context: AnalysisContext, answers: ContentAnswers
     ) async throws -> ContentProposal
+}
+
+extension ContentFixer {
+    public var modes: Set<ContentMode> { [mode] }
 }
 
 public enum ContentError: Error, Sendable, Equatable {

@@ -301,7 +301,8 @@ private func codes(_ url: URL) async -> [AuditFailure] {
         let unknown = await run([twoCauses, "--accept", "record,everything"])
         #expect(unknown.exitCode == 64 && unknown.errors.first?.contains("everything (record, lost, ") == true)
         // the kinds of another release
-        #expect(await run([twoCauses, "--accept", "formula-to-value"]).exitCode == 64)
+        // a word of the other command: such a kind may be on the list, but here it is not
+        #expect(await run([twoCauses, "--accept", "formula-to-value"]).exitCode == 5)
         #expect(await run([twoCauses, "--accept", "record,"]).exitCode == 64)
         #expect(await run([twoCauses, "--accept"]).exitCode == 64)
         #expect(await run([twoCauses, "--confirm", "no"]).exitCode == 64)

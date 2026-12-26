@@ -2,10 +2,11 @@ import Foundation
 import XLCore
 import XLReport
 
-/// What `xlopt repair` and `xlopt adapt` print when they write nothing: plain lines for a terminal, in the words of the app's screen. A
-/// test holds the keys against those of the app.
+/// What `xlopt repair` and `xlopt adapt` print when they write nothing: plain lines for a terminal, in the words of the
+/// app's screen. A test holds the keys against those of the app.
 struct RepairWords {
     let messages: Messages
+    /// Of the list (`ContentProposal.mode`): one with causes of both kinds is told as a repair.
     var mode = ContentMode.repair
 
     /// Places of one checkbox, as many as the app shows.
@@ -28,9 +29,19 @@ struct RepairWords {
         return "ui.repair.q." + (words.first ?? "") + words.dropFirst().map(\.capitalized).joined()
     }
 
-    /// A checkbox of the other command has no words here, and `--accept` does not know it.
+    /// Whether the checkbox is of this kind of list. `--accept` knows those of both.
     static func hasText(for kind: ConsentKind, _ mode: ContentMode = .repair) -> Bool {
         Localizer(language: .en).hasText(for: key(kind, mode) + ".title")
+    }
+
+    static func hasAnyText(for kind: ConsentKind) -> Bool {
+        ContentMode.allCases.contains { hasText(for: kind, $0) }
+    }
+
+    /// Whose words a checkbox has. Only `record` may stand for fixes of both kinds.
+    private func mode(of kind: ConsentKind, _ fixes: [ContentFix]? = nil) -> ContentMode {
+        if let fixes, !fixes.isEmpty { return fixes.allSatisfy { $0.kind.mode == .adapt } ? .adapt : .repair }
+        return Self.hasText(for: kind, mode) ? mode : mode == .adapt ? .repair : .adapt
     }
 
     /// Of the command line itself; `adapt` has words of its own for all that name the repair.
@@ -39,8 +50,8 @@ struct RepairWords {
     private func screen(_ name: String) -> String { "ui.\(mode == .adapt ? "google" : "repair").\(name)" }
 
     /// The title and the advice for a cause that stays; a nil title: the words of its finding.
-    static func keys(_ leftover: ContentLeftover, _ mode: ContentMode = .repair) -> (title: String?, advice: String) {
-        if mode == .adapt {
+    static func keys(_ leftover: ContentLeftover) -> (title: String?, advice: String) {
+        if leftover.cause.rawValue.hasPrefix("GSHEET-") {
             let name =
                 switch leftover.reason {
                 case .noSavedValue: "noValue"
@@ -87,7 +98,7 @@ struct RepairWords {
     }
 
     /// The app shows a long text in full below its checkbox; the terminal shows the length and sends to `--list`.
-    private func textKey(_ kind: ConsentKind) -> String {
+    private func textKey(_ kind: ConsentKind, _ mode: ContentMode) -> String {
         switch kind {
         case .longText: "cli.repair.q.longText.text"
         case .header: "cli.repair.q.header.text"
@@ -95,8 +106,10 @@ struct RepairWords {
         }
     }
 
-    private func title(_ kind: ConsentKind, _ count: Int) -> String {
-        Self.hasText(for: kind, mode) ? text(Self.key(kind, mode) + ".title", [.integer(Int64(count))]) : kind.rawValue
+    private func title(_ kind: ConsentKind, _ count: Int, _ fixes: [ContentFix]? = nil) -> String {
+        let mode = mode(of: kind, fixes)
+        return Self.hasText(for: kind, mode)
+            ? text(Self.key(kind, mode) + ".title", [.integer(Int64(count))]) : kind.rawValue
     }
 
     /// The title without its number, to name the checkbox in a sentence.
@@ -113,8 +126,9 @@ struct RepairWords {
         var lines = [text(screen("title")), "", text(screen("section")) + ":"]
         for consent in consents {
             let own = consent.fixes.compactMap { fixes[$0] }
-            lines += ["", "[\(consent.kind.rawValue)] " + title(consent.kind, own.count)]
-            if Self.hasText(for: consent.kind, mode) { lines.append("  " + text(textKey(consent.kind))) }
+            lines += ["", "[\(consent.kind.rawValue)] " + title(consent.kind, own.count, own)]
+            let mode = mode(of: consent.kind, own)
+            if Self.hasText(for: consent.kind, mode) { lines.append("  " + text(textKey(consent.kind, mode))) }
             lines += additions(consent, own, hasMacros).map { "  " + $0 }
             lines += own.prefix(Self.placeLimit).map { "  - " + row($0) }
             if own.count > Self.placeLimit {
@@ -142,7 +156,7 @@ struct RepairWords {
     }
 
     private func additions(_ consent: ContentConsent, _ fixes: [ContentFix], _ hasMacros: Bool) -> [String] {
-        var lines = mode == .adapt ? ContentWording.googleAdditions(fixes).map { text($0) } : []
+        var lines = ContentWording.googleAdditions(fixes.filter { $0.kind.mode == .adapt }).map { text($0) }
         if consent.recalculates, consent.kind != .recalculate { lines.append(text("ui.repair.q.also.recalculates")) }
         let references = fixes.reduce(0) { $0 + $1.renamedReferences }
         if references > 0 { lines.append(text("ui.repair.q.also.references", [.integer(Int64(references))])) }
@@ -221,10 +235,10 @@ struct RepairWords {
         var lines = [text(screen("cant.title")), text(screen("cant.lead")), ""]
         var told: Set<String> = []
         for leftover in proposal.leftovers {
-            let keys = Self.keys(leftover, mode)
+            let keys = Self.keys(leftover)
             guard told.insert(leftover.cause.rawValue + keys.advice).inserted else { continue }
             let places = proposal.leftovers.filter {
-                $0.cause == leftover.cause && Self.keys($0, mode).advice == keys.advice
+                $0.cause == leftover.cause && Self.keys($0).advice == keys.advice
             }
             lines += obstacle(leftover.cause, title: keys.title, advice: keys.advice, places.map(\.place), causes)
         }
@@ -253,8 +267,6 @@ struct RepairWords {
     private func obstacle(
         _ cause: FindingCode, title: String?, advice: String, _ places: [ContentPlace], _ causes: [Finding]
     ) -> [String] {
-        // another command knows what to do about it
-        let advice = cause == RepairCommand.google && mode == .repair ? "cli.repair.useAdapt" : advice
         let own = "  " + text(advice)
         guard let title else {
             // the words of a finding have their places already

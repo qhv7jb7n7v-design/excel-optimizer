@@ -67,17 +67,17 @@ extension ArgumentParser {
         let scanned = try scan(
             arguments, valued: ["--out", "--list", "--lang"],
             flags: ["--no-optimize", "--overwrite", "--json", "--verbose", "--help", "-h"],
-            repeatable: mode == .repair ? ["--accept", "--confirm", "--sheet-name"] : ["--accept", "--confirm"])
+            repeatable: ["--accept", "--confirm", "--sheet-name"])
         _ = try reportFormat(scanned)
         var accept: [ConsentKind] = []
         var acceptsAll = false
         for name in try list("--accept", in: scanned) {
             if name == "all" {
                 acceptsAll = true
-            } else if let kind = ConsentKind(rawValue: name), RepairWords.hasText(for: kind, mode) {
+            } else if let kind = ConsentKind(rawValue: name), RepairWords.hasAnyText(for: kind) {
                 accept.append(kind)
             } else {
-                let names = ConsentKind.allCases.filter { RepairWords.hasText(for: $0, mode) }.map(\.rawValue) + ["all"]
+                let names = ConsentKind.allCases.filter(RepairWords.hasAnyText).map(\.rawValue) + ["all"]
                 throw UsageError("cli.repair.error.unknownAccept", name, names.joined(separator: ", "))
             }
         }
@@ -108,7 +108,8 @@ extension ArgumentParser {
 /// With it: the corrected file, checked, in a temporary folder; the copy made of it, smaller, in its place. The exit
 /// codes are those of `optimize`; 4 also when a cause stays, because then there is no copy at all.
 ///
-/// `xlopt adapt` is the same for a workbook of Google Sheets, with another module and other words.
+/// `xlopt adapt` is the same for a workbook of Google Sheets. Where a workbook has causes of both kinds, either command
+/// shows one list of both and writes one copy (`WorkbookFixer`); the words go by the list, not by the command.
 struct RepairCommand {
     let options: RepairOptions
     let messages: Messages
@@ -132,12 +133,6 @@ struct RepairCommand {
 
     /// The causes of the topic "the workbook may not open in Excel".
     static let audit = OpeningAudit { ProblemCatalog.topic(of: $0) == .opening }
-    static let google = FindingCode(rawValue: "GSHEET-001.mayNotOpen")
-    /// Those that `xlopt adapt` takes away, as far as the formulas stand in cells: others write `ROUND(A1)` and
-    /// `CEILING(A1)` too. What is left of them the diagnosis of the copy finds.
-    private static let ofGoogle: Set = [
-        google, FindingCode(rawValue: "A-09.missingArgument"), FindingCode(rawValue: "A-09.argumentCount"),
-    ]
 
     /// The corrected file while it exists; for the handler of a second SIGINT, which removes the copy being made too
     /// (`OutputFile.pending`).
@@ -158,7 +153,14 @@ struct RepairCommand {
         }
     }
 
-    private var words: RepairWords { RepairWords(messages: messages, mode: options.mode) }
+    /// An empty list has no kind of its own.
+    private func mode(_ proposal: ContentProposal) -> ContentMode {
+        proposal.fixes.isEmpty && proposal.leftovers.isEmpty ? options.mode : proposal.mode
+    }
+
+    private func words(_ proposal: ContentProposal) -> RepairWords {
+        RepairWords(messages: messages, mode: mode(proposal))
+    }
 
     /// Where the copy goes: `--out`, or next to the workbook as "Book (fixed).xlsx", the name the app offers.
     private var target: String {
@@ -171,7 +173,9 @@ struct RepairCommand {
     }
 
     /// The words of `xlopt adapt` where it says something else.
-    private func key(_ name: String) -> String { RepairWords.commandKey(name, options.mode) }
+    private func key(_ name: String, _ mode: ContentMode? = nil) -> String {
+        RepairWords.commandKey(name, mode ?? options.mode)
+    }
 
     // MARK: The run
 
@@ -208,8 +212,7 @@ struct RepairCommand {
         let session: any ContentRepairing
         do throws(ContentError) {
             session = try makeSession(
-                gate, URL(filePath: options.file), options.mode == .adapt ? GoogleContentFixer() : RepairFixer(),
-                Self.audit)
+                gate, URL(filePath: options.file), WorkbookFixer(mode: options.mode), Self.audit)
         } catch {
             return failed(error, gate)
         }
@@ -231,14 +234,17 @@ struct RepairCommand {
                 (answers, proposal) = (ContentAnswers(), suggested)
             } else {
                 do throws(UsageError) { answers = try self.answers(for: suggested) } catch {
-                    return messages.usageError(error, help: "cli.usage.repair")
+                    return messages.usageError(error, help: key("usage"))
                 }
                 do throws(ContentError) { proposal = try await session.proposal(answers) } catch {
                     guard case .invalidSheetName(let sheet, let problem) = error else { throw error }
                     let old = Self.renamed(in: suggested).first { $0.sheet == sheet }?.old ?? ""
                     return Outcome(
                         exitCode: ExitCode.usage,
-                        errors: [messages.error("cli.repair.error.sheetName", [old, words.problem(problem)])])
+                        errors: [
+                            messages.error(
+                                "cli.repair.error.sheetName", [old, RepairWords(messages: messages).problem(problem)])
+                        ])
                 }
             }
             consents = try proposal.consents()
@@ -246,21 +252,7 @@ struct RepairCommand {
             return failed(error, gate)
         }
         if Task.isCancelled { return interrupted }
-
-        if options.mode == .adapt {
-            // a cause that is none of Google stays in the copy, and then there is none
-            let isNothing = proposal.fixes.isEmpty && proposal.leftovers.isEmpty
-            let causes = await Self.audit.examine(gate).causes.map(\.code)
-                .filter { isNothing || !Self.ofGoogle.contains($0) }
-            if Task.isCancelled { return interrupted }
-            if !causes.isEmpty {
-                let codes = Set(causes.map(\.rawValue)).sorted().joined(separator: ", ")
-                return show(
-                    RepairListing(.notRepairable, gate, proposal, otherCauses: causes),
-                    [messages.text("cli.adapt.otherCauses", [codes])],
-                    Outcome(exitCode: ExitCode.blocked, errors: [messages.error(key("error.notRepairable"))]))
-            }
-        }
+        let words = words(proposal)
 
         // 1. Nothing can be written
         let isBlocked = !proposal.leftovers.isEmpty || proposal.hasTooManyEdits
@@ -283,7 +275,7 @@ struct RepairCommand {
         if !options.writes {
             var lines = words.list(proposal, consents, of: gate) + [""]
             let accept = consents.map(\.kind.rawValue).joined(separator: ",")
-            lines.append(messages.text(key("next"), [accept]))
+            lines.append(messages.text(key("next", words.mode), [accept]))
             lines += required.map {
                 messages.text("cli.repair.nextConfirm", [$0.rawValue, messages.text("md.confirmation.\($0.rawValue)")])
             }
@@ -441,7 +433,7 @@ struct RepairCommand {
         let language = messages.localizer.language
         let name = URL(filePath: options.file).lastPathComponent
         let table =
-            options.mode == .adapt
+            !proposal.notes.isEmpty || proposal.fixes.contains { $0.kind.mode == .adapt }
             ? ContentListFile(adapting: proposal, of: name, language: language)
             : ContentListFile(proposal.fixes.map(ContentListRow.init), of: name, language: language)
         do {
@@ -515,8 +507,8 @@ struct RepairCommand {
     ) -> Outcome {
         show(
             RepairListing(.notRepairable, gate, proposal, failures: proposal.fixes.isEmpty ? failures : []),
-            words.obstacles(proposal, consents, causes, failures),
-            Outcome(exitCode: ExitCode.blocked, errors: [messages.error(key("error.notRepairable"))]))
+            words(proposal).obstacles(proposal, consents, causes, failures),
+            Outcome(exitCode: ExitCode.blocked, errors: [messages.error(key("error.notRepairable", mode(proposal)))]))
     }
 
     private func failed(_ error: ContentError, _ gate: PreflightResult) -> Outcome {
@@ -623,13 +615,13 @@ struct RepairListing: Codable, Sendable {
     let hasTooManyFixes: Bool
     /// Consequences not accepted yet.
     let missing: [ConsentKind]
-    /// Of `xlopt adapt`: what stays as it is and has to be looked at.
+    /// Of a workbook of Google Sheets: what stays as it is and has to be looked at.
     let notes: [ContentNoteEntry]?
     let confirmationsRequired: [WriteConfirmation]
 
     init(
         _ outcome: Outcome, _ gate: PreflightResult, _ proposal: ContentProposal, missing: [ConsentKind] = [],
-        failures: [AuditFailure] = [], otherCauses: [FindingCode] = []
+        failures: [AuditFailure] = []
     ) {
         repairListingVersion = 1
         xloptVersion = XLReport.xloptVersion
@@ -639,8 +631,7 @@ struct RepairListing: Codable, Sendable {
         leftovers = proposal.leftovers.map {
             Leftover(cause: $0.cause, reason: $0.reason, place: ContentPlaceEntry($0.place))
         }
-        self.otherCauses =
-            otherCauses + failures.compactMap { if case .causeRemains(let code, _) = $0 { code } else { nil } }
+        otherCauses = failures.compactMap { if case .causeRemains(let code, _) = $0 { code } else { nil } }
         notes = proposal.notes.isEmpty ? nil : proposal.notes.map(ContentNoteEntry.init)
         hasTooManyFixes = proposal.hasTooManyEdits
         self.missing = missing

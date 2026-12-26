@@ -183,7 +183,7 @@ public actor RepairSession: ContentRepairing {
             throw Task.isCancelled ? .cancelled : reason(error)
         }
         if Task.isCancelled { throw .cancelled }
-        let plan = proposal.canStart ? try planner.plan(proposal, mode: fixer.mode) : nil
+        let plan = proposal.canStart ? try planner.plan(proposal, modes: fixer.modes) : nil
         if Task.isCancelled { throw .cancelled }
         return Listed(answers: answers, proposal: proposal, plan: plan)
     }
@@ -216,7 +216,7 @@ public actor RepairSession: ContentRepairing {
         if let known = listed.plan {
             plan = known
         } else {
-            plan = try planner.plan(listed.proposal, mode: fixer.mode)
+            plan = try planner.plan(listed.proposal, modes: fixer.modes)
         }
         try ContentPlanner.authorize(plan, accepted: accepted, granted: granted)
         guard let package = source.package as? ZipPackage, let identity = FileIdentity(package.file),
@@ -237,7 +237,7 @@ public actor RepairSession: ContentRepairing {
         let made: Made
         do throws(ContentError) {
             let request = ContentWriteRequest(
-                plan: plan, proposal: listed.proposal, mode: fixer.mode, accepted: accepted, granted: granted,
+                plan: plan, proposal: listed.proposal, mode: listed.proposal.mode, accepted: accepted, granted: granted,
                 source: sourceURL,
                 // the extension says the format; the name says nothing about the workbook
                 file: folder.url.appending(path: "corrected").appendingPathExtension(sourceURL.pathExtension),

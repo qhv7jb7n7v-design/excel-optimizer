@@ -85,7 +85,9 @@ final class ContentStrays {
             let type = type(part)?.lowercased() ?? ""
             let stem = file.split(separator: ".", omittingEmptySubsequences: false).first ?? ""
             let name = stem.reversed().drop { $0.isNumber }.reversed()
-            let isMarkup = type.contains("xml") || file.hasSuffix(".xml") || file.hasSuffix(".rels")
+            // a type of a binary part may say "openxmlformats"
+            let isMarkup =
+                type.contains("+xml") || type.contains("/xml") || file.hasSuffix(".xml") || file.hasSuffix(".rels")
             return Entry(
                 part: part, file: file, name: String(name), type: type,
                 root: Self.root(of: part, in: package, isMarkup: isMarkup))
