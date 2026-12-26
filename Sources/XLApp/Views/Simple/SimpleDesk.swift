@@ -8,7 +8,7 @@ import XLReport
 /// with its questions, and why Excel did not open the copy.
 @MainActor @Observable
 final class SimpleDesk {
-    /// What the plan and the steps depend on. The window calls `refresh` when it changes.
+    /// What the plan and the steps depend on: `refresh` runs when it changes.
     struct Basis: Equatable {
         let model: ObjectIdentifier?
         let mode: ViewMode
@@ -124,6 +124,49 @@ final class SimpleDesk {
         return Set(report.suspects)
     }
 
+    // MARK: In step with the model
+
+    @ObservationIgnored private weak var session: AnalysisSession?
+    @ObservationIgnored private var mode = ViewMode.initial
+    /// Changes with every wait for the models: what an older one brings is dropped.
+    @ObservationIgnored private var watch = 0
+
+    /// The window has this workbook and this view. From here on the desk follows the models itself, whether the window
+    /// draws or not. It must not be left to `onChange`: SwiftUI drops the action when the value changes for the fourth
+    /// time in one frame, and the whole way of a repaired workbook, from no model to exact figures, may be one frame.
+    /// The step "Repair" then never ended.
+    func attend(_ session: AnalysisSession, mode: ViewMode) {
+        self.session = session
+        self.mode = mode
+        keepUp()
+    }
+
+    private func keepUp() {
+        guard let session else { return }
+        // a refresh changes the plan and the steps, which the next one may depend on; it settles in two
+        for _ in 1...4 {
+            let before = basis(of: session.optimization, mode: mode)
+            refresh(model: session.optimization, mode: mode, sourceSize: Self.sourceSize(session))
+            if basis(of: session.optimization, mode: mode) == before { break }
+        }
+        watch += 1
+        let run = watch
+        withObservationTracking {
+            _ = basis(of: session.optimization, mode: mode)
+            _ = Self.sourceSize(session)
+        } onChange: { [weak self] in
+            // called before the change, so the models are read a turn later
+            Task { @MainActor in
+                guard let self, self.watch == run else { return }
+                self.keepUp()
+            }
+        }
+    }
+
+    private static func sourceSize(_ session: AnalysisSession) -> Int64? {
+        if case .report(let result) = session.state { result.file.size } else { nil }
+    }
+
     // MARK: The plan
 
     func basis(of model: OptimizationModel?, mode: ViewMode) -> Basis {
@@ -200,20 +243,15 @@ final class SimpleDesk {
     }
 }
 
-/// Keeps the desk in step with the model in both views.
+/// Tells the desk what the window shows, in both views.
 struct SimpleDeskRefresh: ViewModifier {
     let desk: SimpleDesk
     let session: AnalysisSession
     let mode: ViewMode
 
-    private var sourceSize: Int64? {
-        if case .report(let result) = session.state { result.file.size } else { nil }
-    }
-
     func body(content: Content) -> some View {
-        content.onChange(of: desk.basis(of: session.optimization, mode: mode), initial: true) {
-            desk.refresh(model: session.optimization, mode: mode, sourceSize: sourceSize)
-        }
-        .onChange(of: mode) { desk.follow(session, mode: mode) }
+        content
+            .onChange(of: mode, initial: true) { desk.attend(session, mode: mode) }
+            .onChange(of: mode) { desk.follow(session, mode: mode) }
     }
 }

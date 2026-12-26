@@ -219,7 +219,11 @@ public final class OptimizationModel {
 
     /// The source is checked, and the figures of the selection have come or will not.
     var isFigured: Bool {
-        guard integrity != .checking else { return false }
+        switch integrity {
+        case .checking: return false
+        case .damaged: return true  // nothing asks for them
+        case .sound, .unknown: break
+        }
         return estimateStatus == .exact || estimateStatus == .unavailable
     }
 

@@ -213,8 +213,8 @@ public final class SimpleFlow {
         }
     }
 
-    /// The window calls it when the phase of the model changes and when the need for the step 3 does. Without it the
-    /// steps are still right, but a refusal that the user left in the advanced view is not counted, and the tick of
+    /// The desk calls it when the phase of the model changes and when the need for the step 3 does. Without it the
+    /// step "Repair" does not end, a refusal that the user left in the advanced view is not counted, and the tick of
     /// the signature outlives the saved copy.
     public func phaseChanged(plan: SimplePlan?, model: OptimizationModel?) {
         guard let model else { return }
