@@ -115,6 +115,9 @@ struct NumberCheck: Sendable, Equatable {
 }
 
 enum OpeningText {
+    /// The longest name of a sheet, in `length`.
+    static let maxSheetName = 31
+
     /// The length of a text as Excel counts it: UTF-16 units. A character cut between two pieces is counted once.
     static func units(_ bytes: UnsafeBufferPointer<UInt8>) -> Int {
         bytes.reduce(0) { $0 + ($1 & 0xC0 == 0x80 ? 0 : $1 >= 0xF0 ? 2 : 1) }

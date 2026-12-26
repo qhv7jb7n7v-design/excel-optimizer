@@ -1,12 +1,12 @@
-// The rules of card A-09 for drawings (5, 27) and for the definitions of pivot caches (6, 21). `PlaceScanner` reads
-// these parts anyway and hands its events over.
+// The rules of card A-09 for drawings (5, 27), for the definitions of pivot caches (6, 21, P2) and for pivot tables
+// (P1). `PlaceScanner` reads these parts anyway and hands its events over.
 
 import XLCore
 import XLPackage
 
 /// Which rules a part is for, by the relationship that leads to it.
 enum PartOpeningKind: Sendable {
-    case drawing, pivotCache
+    case drawing, pivotCache, pivotTable
 
     static func all(in context: AnalysisContext) -> [PartName: PartOpeningKind] {
         var kinds: [PartName: PartOpeningKind] = [:]
@@ -15,10 +15,21 @@ enum PartOpeningKind: Sendable {
             switch relationship.kind.rawValue {
             case "drawing": kinds[part] = .drawing
             case "pivotCacheDefinition": kinds[part] = .pivotCache
+            case "pivotTable": kinds[part] = .pivotTable
             default: break
             }
         }
         return kinds
+    }
+
+    /// The names of sheets that are too long, by `NameKey`.
+    static func longSheets(in context: AnalysisContext) -> Set<[UInt8]> {
+        Set(
+            context.sheets.entries.compactMap { entry in
+                guard case .value(let name) = entry.name, OpeningText.length(of: name.value) > OpeningText.maxSheetName
+                else { return nil }
+                return NameKey.of(name.value)
+            })
     }
 }
 
@@ -35,13 +46,16 @@ final class PartOpeningCheck {
     static let names: [XMLName] =
         (anchors + fillers + ["grpSp", "nvGrpSpPr"]).map { XMLName(.spreadsheetDrawing, $0) }
         + groupParts.map { XMLName(.drawingML, $0) }
-        + (["sharedItems"] + values).map { XMLName(.spreadsheetML, $0) }
-        + (flags + bounds + ["v"]).map { XMLName(nil, $0) }
+        + (["sharedItems", "worksheetSource", "location", "colFields", "field"] + values)
+        .map { XMLName(.spreadsheetML, $0) }
+        + (flags + bounds + ["v", "sheet", "firstHeaderRow"]).map { XMLName(nil, $0) }
+        + [XMLName(.officeRelationships, "id")]
 
     /// Looked up once for all parts.
     struct IDs: Sendable {
         fileprivate let anchors, fillers, groupParts, values: Set<XMLNameID>
         fileprivate let group, groupHead, foreignHead, items, number, error, value: XMLNameID?
+        fileprivate let source, sheet, relationship, location, headerRow, columnFields, field: XMLNameID?
         fileprivate let flags: [String: XMLNameID]
 
         init(_ vocabulary: XMLVocabulary) {
@@ -59,6 +73,13 @@ final class PartOpeningCheck {
             number = vocabulary.id(of: XMLName(.spreadsheetML, "n"))
             error = vocabulary.id(of: XMLName(.spreadsheetML, "e"))
             value = vocabulary.id(of: XMLName(nil, "v"))
+            source = vocabulary.id(of: XMLName(.spreadsheetML, "worksheetSource"))
+            sheet = vocabulary.id(of: XMLName(nil, "sheet"))
+            relationship = vocabulary.id(of: XMLName(.officeRelationships, "id"))
+            location = vocabulary.id(of: XMLName(.spreadsheetML, "location"))
+            headerRow = vocabulary.id(of: XMLName(nil, "firstHeaderRow"))
+            columnFields = vocabulary.id(of: XMLName(.spreadsheetML, "colFields"))
+            field = vocabulary.id(of: XMLName(.spreadsheetML, "field"))
             var flags: [String: XMLNameID] = [:]
             for name in PartOpeningCheck.flags + PartOpeningCheck.bounds {
                 flags[name] = vocabulary.id(of: XMLName(nil, name))
@@ -77,7 +98,8 @@ final class PartOpeningCheck {
         let depth: Int
         /// What is said of the types contradicts itself.
         let isWrong: Bool
-        /// Numbers with bounds next to dates: Excel writes only the dates, and refuses this without a list, too.
+        /// The bounds of numbers next to dates: Excel writes only the dates, and refuses this without a list, too,
+        /// even when it is not said that there are numbers.
         let mixesDates: Bool
         /// There are numbers, and it is not said that all of them are whole.
         let deniesWhole: Bool
@@ -94,20 +116,32 @@ final class PartOpeningCheck {
     private var anchorIsEmpty = true
     private var groups: [Group] = []
     private var items: Items?
+    /// Names of sheets of the workbook that are too long, by `NameKey`: the one cause covers the pivot tables of them.
+    private let longSheets: Set<[UInt8]>
+    private var isHeaderLow = false
+    private var isInColumnFields = false
+    private var hasColumnField = false
 
-    init(_ kind: PartOpeningKind, _ ids: IDs) {
+    init(_ kind: PartOpeningKind, _ ids: IDs, longSheets: Set<[UInt8]>) {
         self.kind = kind
         self.ids = ids
+        self.longSheets = longSheets
     }
 
     func start(_ element: borrowing XMLStartElement) {
         switch kind {
         case .drawing: startDrawing(element)
         case .pivotCache: startCache(element)
+        case .pivotTable: startTable(element)
         }
     }
 
     func end(depth: Int) {
+        if kind == .pivotTable {
+            if depth == 1 { isInColumnFields = false }
+            if depth == 0, isHeaderLow, hasColumnField { facts.add(.pivotHeader) }
+            return
+        }
         if depth == anchorDepth {
             anchorDepth = nil
             if anchorIsEmpty { facts.add(.emptyAnchor) }
@@ -154,7 +188,13 @@ final class PartOpeningCheck {
 
     private func startCache(_ element: borrowing XMLStartElement) {
         guard let name = element.name else { return }
-        if name == ids.items {
+        if name == ids.source, element.depth == 2 {
+            // the sheet of another workbook was not checked in Excel
+            guard element.text(ids.relationship)?.isEmpty ?? true, let sheet = element.text(ids.sheet),
+                OpeningText.length(of: sheet) > OpeningText.maxSheetName, !longSheets.contains(NameKey.of(sheet))
+            else { return }
+            facts.add(.longPivotSource)
+        } else if name == ids.items {
             items = Items(
                 depth: element.depth, isWrong: isContradictory(element), mixesDates: mixesDates(element),
                 deniesWhole: deniesWhole(element))
@@ -183,11 +223,27 @@ final class PartOpeningCheck {
     }
 
     private func mixesDates(_ items: borrowing XMLStartElement) -> Bool {
-        flag("containsDate", items) && flag("containsNumber", items)
+        flag("containsDate", items)
             && Self.bounds.contains { !(items.text(ids.flags[$0]) ?? "").isEmpty }
     }
 
     private func deniesWhole(_ items: borrowing XMLStartElement) -> Bool {
         flag("containsNumber", items) && !flag("containsInteger", items)
+    }
+
+    // MARK: pivot tables
+
+    /// The headings of the columns start in the first two rows of the table. Excel refuses a later one as soon as the
+    /// table has a column field, be it only the one of the values.
+    private func startTable(_ element: borrowing XMLStartElement) {
+        guard let name = element.name else { return }
+        if element.depth == 1 {
+            if name == ids.location {
+                isHeaderLow = OpeningText.number(element.text(ids.headerRow)).map { $0 >= 2 } ?? false
+            }
+            isInColumnFields = name == ids.columnFields
+        } else if element.depth == 2, isInColumnFields, name == ids.field {
+            hasColumnField = true
+        }
     }
 }

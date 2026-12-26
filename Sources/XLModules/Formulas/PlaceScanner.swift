@@ -9,7 +9,7 @@ struct PartFormulas: Sendable {
     let part: PartName
     /// nil: the part could not be read.
     let facts: PlaceFacts?
-    /// What may keep Excel from opening the workbook (A-09), of drawings and pivot caches.
+    /// What may keep Excel from opening the workbook (A-09), of drawings, pivot caches and pivot tables.
     var opening = OpeningFacts()
 }
 
@@ -26,6 +26,7 @@ enum PlaceScanner {
             }
             let limits = context.limits
             let opened = PartOpeningKind.all(in: context)
+            let longSheets = PartOpeningKind.longSheets(in: context)
             return try await forEachPart(parts, width: limits.maxConcurrentPartReads) { part -> PartFormulas? in
                 let sheet: Int? =
                     if case .sheet(let owner) = context.ownership.owner(of: part) {
@@ -33,7 +34,9 @@ enum PlaceScanner {
                     } else {
                         nil
                     }
-                let opening = opened[part].map { PartOpeningCheck($0, PlacePass.openingIDs) }
+                let opening = opened[part].map {
+                    PartOpeningCheck($0, PlacePass.openingIDs, longSheets: longSheets)
+                }
                 let facts = try UseScanner.read(part, package) {
                     let pass = PlacePass(FormulaJudge(search, sheet: sheet), opening)
                     _ = try readXML(package.stream(part), vocabulary: pass.vocabulary, limits: limits, handler: pass)
@@ -51,7 +54,7 @@ enum PlaceScanner {
 private final class PlacePass: XMLEventHandler {
     private static let names = FormulaPlaces.names + UseScanner.silentRoots
     private static let vocabulary = XMLVocabulary(names)
-    /// For drawings and pivot caches only. The names in front have the same numbers in both.
+    /// For drawings, pivot caches and pivot tables only. The names in front have the same numbers in both.
     private static let openingVocabulary = XMLVocabulary(names + PartOpeningCheck.names)
     static let openingIDs = PartOpeningCheck.IDs(openingVocabulary)
     private static let lookup = FormulaPlaces.Lookup(vocabulary)

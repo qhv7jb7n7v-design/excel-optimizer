@@ -1085,7 +1085,6 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
         if let cell, element.depth == 4, opening?.setup.totals[cell.row]?.contains(cell.column) == true {
             opening?.add(.totalsRow, cell.text)
         }
-        if hot.pointee.isHeading { opening?.headings.addFormula() }
         if hot.pointee.hasChain, let cell { opening?.chain.formula(row: cell.row, column: cell.column) }
         guard target == nil else { return .proceed }
         if words != nil { formulaDepth = element.depth }

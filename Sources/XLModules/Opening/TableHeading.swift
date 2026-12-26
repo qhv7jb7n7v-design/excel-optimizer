@@ -1,5 +1,6 @@
 // The heading cells of tables (card A-09, K2) and their names (K9). Excel opens a workbook only if every heading cell
-// holds the name of its column as a text; the case does not matter. Only a table the sheet names in `tableParts` counts.
+// holds the name of its column as a text, typed or the saved value of a formula; the case does not matter. Only a table
+// the sheet names in `tableParts` counts.
 
 import XLCore
 import XLPackage
@@ -142,8 +143,6 @@ struct HeadingCheck {
     private enum Content {
         case empty, other, unknown
         case text([UInt8])
-        /// A number, or the number of a shared string.
-        case number([UInt8])
         case string(Int)
     }
 
@@ -156,7 +155,6 @@ struct HeadingCheck {
     private var named: Set<String> = []
 
     private var kind = Kind.other
-    private var hasFormula = false
     private var text: [UInt8] = []
     private var isLong = false
 
@@ -179,12 +177,9 @@ struct HeadingCheck {
 
     mutating func open(_ kind: Kind) {
         self.kind = kind
-        hasFormula = false
         isLong = false
         text.removeAll(keepingCapacity: true)
     }
-
-    mutating func addFormula() { hasFormula = true }
 
     mutating func read(_ bytes: UnsafeBufferPointer<UInt8>) {
         if text.count + bytes.count > HeadingText.maxBytes { isLong = true } else { text.append(contentsOf: bytes) }
@@ -192,9 +187,7 @@ struct HeadingCheck {
 
     mutating func close(row: Int, column: Int) {
         let content: Content
-        if hasFormula {
-            content = .unknown  // what Excel does with a formula there is not known
-        } else if isLong {
+        if isLong {
             content = kind == .string ? .unknown : .other
         } else if text.isEmpty {
             content = .empty
@@ -202,7 +195,7 @@ struct HeadingCheck {
             switch kind {
             case .string: content = Int(String(decoding: text, as: UTF8.self)).map { .string($0) } ?? .unknown
             case .text: content = .text(text.withUnsafeBufferPointer { HeadingText.key($0) })
-            case .number: content = .number(text)
+            case .number: content = .other
             case .other: content = .unknown
             }
         }
@@ -230,8 +223,6 @@ struct HeadingCheck {
         case .other: return .otherHeading
         case .unknown: return nil
         case .text(let text): return text == name ? nil : text.isEmpty ? .emptyHeading : .otherHeading
-        // the number 2026 above a column "2026" was not checked in Excel
-        case .number(let text): return text == name ? nil : .otherHeading
         case .string(let number):
             // a number out of the list is a fault of its own
             guard let strings, let headings = strings.headings, 0..<strings.count ~= number else { return nil }

@@ -86,7 +86,6 @@ RULES = {
     "K1": "cell with a shared string that is not in the list",
     "K2": "empty heading of a table column",
     "K2t": "heading cell with another text or a number",
-    "K2n": "  wider: heading cell with the name of the column as a number",
     "K3": "order of the sections of a sheet",
     "K4": "format with a font, fill or border that is not in the list",
     "K5": "cell with a format that is not in the list",
@@ -95,6 +94,8 @@ RULES = {
     "K10": "shared formula with a reference to a sheet",
     "S1": "no sheet in the workbook",
     "S2": "all sheets are hidden",
+    "P1": "pivot table with column fields whose headings start in the third row or later",
+    "P2": "pivot table with a source sheet above 31 characters that no sheet of the workbook is named by",
     "T2": "space in the name of a sheet part",
     "A": "ROUND, ROUNDUP, ROUNDDOWN, IFERROR or INDEX with one argument",
 }
@@ -106,7 +107,8 @@ OBJECTS = {
     "19": "dates in filter lists", "20": "totals rows", "21": "errors in pivot caches", "22": "merged cells",
     "23": "tab color and page setup", "24": "formatted text", "25": "dxf with two children", "27": "groups of shapes",
     "K1": "cells with shared strings", "K2": "tables", "K9": "tables", "K10": "shared formulas",
-    "K8": "calculation chains", "A": "such functions",
+    "K8": "calculation chains", "P1": "pivot tables with column fields", "P2": "pivot tables with a source sheet",
+    "A": "such functions",
 }
 
 NUMBER = re.compile(r"\s*[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?\s*")
@@ -288,6 +290,7 @@ class Book:
         self.dxfs = None
         self.strings = 0
         self.texts = []
+        self.sheet_names = set()
         self.formats = None
         self.chain = {}  # sheetId: cells
         self.numbers = {}  # part: sheetId
@@ -369,8 +372,9 @@ class Book:
             self.stream(self.scan_sheet, key, tables, self.chain.get(self.numbers.get(key), set()))
         every = {pair for d in self.relationships.values() for pair in d.values() if pair[1]}
         for kind, key in sorted(every):
-            if kind in ("drawing", "pivotCacheDefinition") and (root := self.part(key, watched=False)) is not None:
-                (self.scan_drawing if kind == "drawing" else self.scan_cache)(root)
+            scan = {"drawing": self.scan_drawing, "pivotCacheDefinition": self.scan_cache, "pivotTable": self.scan_pivot}.get(kind)
+            if scan and (root := self.part(key, watched=False)) is not None:
+                scan(root)
 
     def stream(self, scan, key, *more):
         try:
@@ -432,6 +436,7 @@ class Book:
         for sheet in (e for e in root.iter() if local(e.tag) == "sheet" and space(e.tag) in MAIN):
             name = sheet.get("name") or ""
             self.hits["8"] += units(ESCAPE.sub(".", name)) > 31
+            self.sheet_names.add(name.lower())
             self.hits["34"] += name.lower() in seen
             seen.add(name.lower())
             identifier = next((v for k, v in sheet.attrib.items() if space(k) in RELS and local(k) == "id"), "")
@@ -518,9 +523,19 @@ class Book:
                     space(e.tag) in DRAWING and local(e.tag) in ("grpSpPr", "nvGrpSpPr", "cNvGrpSpPr", "cNvPr")
                     for e in inner)
 
+    def scan_pivot(self, root):
+        if any(children(e, "field") for e in children(root, "colFields")):
+            self.has.add("P1")
+            self.hits["P1"] += any(number_of(e.get("firstHeaderRow"), 0) >= 2 for e in children(root, "location"))
+
     def scan_cache(self, root):
+        for source in (e for s in children(root, "cacheSource") for e in children(s, "worksheetSource")):
+            name = source.get("sheet") or ""
+            if name and not any(space(k) in RELS and local(k) == "id" and v for k, v in source.attrib.items()):
+                self.has.add("P2")
+                self.hits["P2"] += units(ESCAPE.sub(".", name)) > 31 and name.lower() not in self.sheet_names
         for items in (e for e in root.iter() if local(e.tag) == "sharedItems"):
-            if (flag(items, "containsDate", "0") and flag(items, "containsNumber", "0")
+            if (flag(items, "containsDate", "0")
                     and (items.get("minValue") or items.get("maxValue"))):
                 self.has.add("6")
                 self.hits["6"] += 1  # dates and numbers: Excel itself writes only the dates, list or no list
@@ -662,8 +677,6 @@ class Book:
     def judge_heading(self, element, name):
         """What a heading cell has against the name of its column; "": nothing."""
         kind, value = element.get("t") or "n", "".join(c.text or "" for c in children(element, "v"))
-        if children(element, "f"):
-            return ""  # not checked in Excel
         if kind == "inlineStr":
             value = "".join(t.text or "" for i in children(element, "is") for t in inline_texts(i))
         elif kind == "s" and value:
@@ -674,7 +687,7 @@ class Book:
         if not heading(value):
             return "K2"
         if heading(value) == name:
-            return "K2n" if kind == "n" else ""
+            return "K2t" if kind == "n" else ""
         return "K2t" if kind in ("n", "s", "str", "inlineStr") else ""
 
     def scan_section(self, element, name):

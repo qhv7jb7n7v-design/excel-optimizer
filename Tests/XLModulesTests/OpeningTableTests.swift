@@ -84,7 +84,7 @@ private struct Book {
         let second = "<c r=\"B1\" t=\"inlineStr\"><is><t> qty_x000A_</t><rPh sb=\"0\" eb=\"1\"><t>x</t></rPh></is></c>"
         for first in [
             "<c r=\"A1\" t=\"str\"><v>name</v></c>",
-            "<c r=\"A1\" t=\"str\"><f>\"x\"</f><v>x</v></c>", "<c r=\"A1\" t=\"b\"><v>1</v></c>",
+            "<c r=\"A1\" t=\"str\"><f>\"x\"</f><v>name</v></c>", "<c r=\"A1\" t=\"b\"><v>1</v></c>",
             "<c r=\"A1\" t=\"e\"><v>#N/A</v></c>",
         ] {
             let book = Book(
@@ -95,7 +95,7 @@ private struct Book {
         let year = Book(
             rows: "<row r=\"1\"><c r=\"A1\"><v>2026</v></c><c r=\"B1\"><v>2027</v></c></row>",
             columns: "<tableColumn id=\"1\" name=\"2026\"/><tableColumn id=\"2\" name=\"2027\"/>")
-        #expect(try await year.lines().isEmpty)
+        #expect(try await year.lines() == ["otherHeading 2 A1,B1"])  // a number is no text, though it looks the same
         // it is not certain what the cells of the row are
         for rows in [
             "<row r=\"1\"><x xmlns=\"urn:x\"><c xmlns=\"\(main)\" r=\"A1\"/></x></row>", "<row r=\"x\"/>",
@@ -115,12 +115,14 @@ private struct Book {
         }
         for empty in [
             "<c/>", "<c r=\"A1\" t=\"s\"><v>2</v></c>", "<c r=\"A1\" t=\"str\"><v> </v></c>", "<c r=\"A1\"><v/></c>",
+            "<c r=\"A1\"><f>\"Name\"</f></c>",
         ] {
             #expect(try await row(empty).lines() == ["emptyHeading 1 A1"], "\(empty)")
         }
         let long = String(repeating: "x", count: 5_000)
         for other in [
-            "<c><v>1</v></c>", "<c r=\"A1\" t=\"s\"><v>3</v></c>", "<c r=\"A1\" t=\"str\"><v>\(long)</v></c>",
+            "<c><v>1</v></c>", "<c r=\"A1\" t=\"str\"><f>\"Name\"</f><v>x</v></c>",
+            "<c r=\"A1\" t=\"s\"><v>3</v></c>", "<c r=\"A1\" t=\"str\"><v>\(long)</v></c>",
             "<c r=\"A1\" t=\"inlineStr\"><is><r><t>Na</t></r><r><t>mes</t></r></is></c>",
         ] {
             #expect(try await row(other).lines() == ["otherHeading 1 A1"], "\(other.prefix(60))")
