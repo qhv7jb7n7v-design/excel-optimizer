@@ -248,6 +248,13 @@ private struct Unheard: RepairProgressReceiver {
         await session.discard()
     }
 
+    /// `workbook.xml` is no XML: the list says so, it does not fail.
+    @Test(arguments: ContentMode.allCases) func aWorkbookNobodyCanRead(mode: ContentMode) async throws {
+        let url = try made(Self.sort, names: "<definedName name=\"x\">1</definedNam>")
+        let list = try await proposal(url, WorkbookFixer(mode: mode))
+        #expect(list.fixes.isEmpty && list.leftovers.contains { $0.reason == .unreadable })
+    }
+
     @Test func aLongListCanBeStopped() async throws {
         let lists = manyArrays(5_000)
         let task = Task {

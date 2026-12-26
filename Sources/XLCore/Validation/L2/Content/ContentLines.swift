@@ -164,15 +164,13 @@ final class ContentLines {
         let formula = old?.formula
         let isShared = formula?.attributes["t"] == "shared"
         let group = isShared ? source.sharedFormula(at: address, of: part) : nil
-        let array = formula?.attributes["t"] == "array" ? formula?.attributes["ref"].flatMap(ContentBook.area) : nil
+        let array =
+            formula?.attributes["t"] == "array" ? ContentBook.arrayArea(formula?.attributes["ref"], at: address) : nil
         var cells = Cells(
             CellArea(
                 firstRow: address.row, firstColumn: address.column, lastRow: address.row, lastColumn: address.column))
         if let array {
-            cells = Cells(
-                CellArea(
-                    firstRow: array.first.row, firstColumn: array.first.column, lastRow: array.last.row,
-                    lastColumn: array.last.column))
+            cells = Cells(array)
         } else if let group, new.formula != nil {
             cells = Cells(group.area, count: group.count)
         }

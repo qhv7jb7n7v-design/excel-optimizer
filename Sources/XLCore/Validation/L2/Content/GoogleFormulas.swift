@@ -125,14 +125,10 @@ struct ArrayFormulas {
         func start(_ element: borrowing XMLStartElement) -> XMLDirective {
             if place.start(element) {
                 guard FormulaCells.attribute(FormulaCells.type, element) == "array", let address = place.address,
-                    let area = FormulaCells.attribute(FormulaCells.area, element).flatMap(ContentBook.area)
+                    let area = ContentBook.arrayArea(FormulaCells.attribute(FormulaCells.area, element), at: address)
                 else { return .proceed }
-                results[address] = Result(
-                    area: CellArea(
-                        firstRow: area.first.row, firstColumn: area.first.column, lastRow: area.last.row,
-                        lastColumn: area.last.column))
-                guard area.first.column <= area.last.column else { return .proceed }
-                for column in area.first.column...area.last.column { open[column] = address }
+                results[address] = Result(area: area)
+                for column in area.firstColumn...area.lastColumn { open[column] = address }
             } else if FormulaCells.isCell(element.name) {
                 (type, value) = (FormulaCells.attribute(FormulaCells.type, element), nil)
             } else if FormulaCells.isValue(element.name), !open.isEmpty {

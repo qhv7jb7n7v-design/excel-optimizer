@@ -381,6 +381,16 @@ final class ContentBook {
         return (first, last)
     }
 
+    /// The cells of an array formula, in whatever order the corners are written; nil: the cell with the formula is not
+    /// the first of them, so the text says nothing of whose result it is.
+    static func arrayArea(_ text: String?, at address: CellAddress) -> CellArea? {
+        guard let (a, b) = text.flatMap(area) else { return nil }
+        let area = CellArea(
+            firstRow: min(a.row, b.row), firstColumn: min(a.column, b.column), lastRow: max(a.row, b.row),
+            lastColumn: max(a.column, b.column))
+        return area.firstRow == address.row && area.firstColumn == address.column ? area : nil
+    }
+
     private var groups: [PartName: SharedFormulas?] = [:]
 
     /// The shared formula of this cell; nil: it has none, or the sheet cannot be read.
