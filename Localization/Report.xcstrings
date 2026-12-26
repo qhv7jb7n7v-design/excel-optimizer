@@ -1514,13 +1514,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sheet %1$@: errors that Google Sheets saved as text: %2$lld. First addresses: %3$@."
+            "value": "Sheet “%1$@”: errors that Google Sheets saved as text: %2$lld. First addresses: %3$@."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Лист %1$@: ошибок, которые Google Sheets сохранила текстом, – %2$lld. Первые адреса: %3$@."
+            "value": "Лист «%1$@»: ошибок, которые Google Sheets сохранила текстом, – %2$lld. Первые адреса: %3$@."
           }
         }
       }
@@ -1530,13 +1530,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sheet %1$@: frozen formulas from Google Sheets: %2$lld, other cells of their results: %3$lld (functions: %4$@). Excel shows the values as they were when the file was downloaded and will not update them. First addresses: %5$@."
+            "value": "Sheet “%1$@”: frozen formulas from Google Sheets: %2$lld, other cells of their results: %3$lld (functions: %4$@). Excel shows the values as they were when the file was downloaded and will not update them. First addresses: %5$@."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Лист %1$@: застывших формул Google Sheets – %2$lld, ещё ячеек их результата – %3$lld (функции: %4$@). Excel показывает значения на момент выгрузки и не обновит их. Первые адреса: %5$@."
+            "value": "Лист «%1$@»: застывших формул Google Sheets – %2$lld, ещё ячеек их результата – %3$lld (функции: %4$@). Excel показывает значения на момент выгрузки и не обновит их. Первые адреса: %5$@."
           }
         }
       }
@@ -1546,13 +1546,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sheet %1$@: formulas with a function only Google Sheets has: %2$lld (%3$@). First addresses: %4$@."
+            "value": "Sheet “%1$@”: formulas with a function only Google Sheets has: %2$lld (%3$@). First addresses: %4$@."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Лист %1$@: формул с функцией, которая есть только в Google Sheets, – %2$lld (%3$@). Первые адреса: %4$@."
+            "value": "Лист «%1$@»: формул с функцией, которая есть только в Google Sheets, – %2$lld (%3$@). Первые адреса: %4$@."
           }
         }
       }
@@ -1562,13 +1562,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sheet %1$@: formulas from Google Sheets that Excel does not accept: %2$lld (%3$@). First addresses: %4$@."
+            "value": "Sheet “%1$@”: formulas from Google Sheets that Excel does not accept: %2$lld (%3$@). First addresses: %4$@."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Лист %1$@: формул Google Sheets, которые Excel не принимает, – %2$lld (%3$@). Первые адреса: %4$@."
+            "value": "Лист «%1$@»: формул Google Sheets, которые Excel не принимает, – %2$lld (%3$@). Первые адреса: %4$@."
           }
         }
       }
@@ -1578,13 +1578,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@, %2$@: formulas from Google Sheets that Excel does not accept: %3$lld (%4$@)."
+            "value": "“%1$@”, %2$@: formulas from Google Sheets that Excel does not accept: %3$lld (%4$@)."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@, %2$@: формул Google Sheets, которые Excel не принимает, – %3$lld (%4$@)."
+            "value": "«%1$@», %2$@: формул Google Sheets, которые Excel не принимает, – %3$lld (%4$@)."
           }
         }
       }
@@ -1626,13 +1626,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sheet %1$@: TEXT formulas with a format code that Excel with Russian settings reads differently: %2$lld (another number without an error: %3$lld, the code itself instead of a date: %4$lld, #VALUE!: %5$lld). First addresses: %6$@."
+            "value": "Sheet “%1$@”: TEXT formulas with a format code that Excel with Russian settings reads differently: %2$lld (another number without an error: %3$lld, the code itself instead of a date: %4$lld, #VALUE!: %5$lld). First addresses: %6$@."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Лист %1$@: формул ТЕКСТ с кодом формата, который русский Excel читает иначе, – %2$lld: молча другое число – %3$lld, сам код вместо даты – %4$lld, #ЗНАЧ! – %5$lld. Первые адреса: %6$@."
+            "value": "Лист «%1$@»: формул ТЕКСТ с кодом формата, который русский Excel читает иначе, – %2$lld: молча другое число – %3$lld, сам код вместо даты – %4$lld, #ЗНАЧ! – %5$lld. Первые адреса: %6$@."
           }
         }
       }
@@ -1642,13 +1642,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sheet %1$@: formulas with a newer Excel function spelled the way Excel does not: %2$lld (%3$@). The cells will show #NAME?. First addresses: %4$@."
+            "value": "Sheet “%1$@”: formulas with a newer Excel function spelled the way Excel does not: %2$lld (%3$@). The cells will show #NAME?. First addresses: %4$@."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Лист %1$@: формул, в которых новая функция Excel записана не так, как он её пишет, – %2$lld (%3$@). В ячейке будет #ИМЯ?. Первые адреса: %4$@."
+            "value": "Лист «%1$@»: формул, в которых новая функция Excel записана не так, как он её пишет, – %2$lld (%3$@). В ячейке будет #ИМЯ?. Первые адреса: %4$@."
           }
         }
       }
@@ -1658,13 +1658,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@, %2$@: formulas with a function Excel does not recognize: %3$lld (%4$@)."
+            "value": "“%1$@”, %2$@: formulas with a function Excel does not recognize: %3$lld (%4$@)."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@, %2$@: формул с функцией, которую Excel не узнает, – %3$lld (%4$@)."
+            "value": "«%1$@», %2$@: формул с функцией, которую Excel не узнает, – %3$lld (%4$@)."
           }
         }
       }
@@ -1674,13 +1674,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sheet %1$@: formulas with a function Excel did not recognize when it saved the workbook: %2$lld (%3$@). The cells show #NAME?. First addresses: %4$@."
+            "value": "Sheet “%1$@”: formulas with a function Excel did not recognize when it saved the workbook: %2$lld (%3$@). The cells show #NAME?. First addresses: %4$@."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Лист %1$@: формул с функцией, которую Excel не узнал при сохранении, – %2$lld (%3$@). В ячейке #ИМЯ?. Первые адреса: %4$@."
+            "value": "Лист «%1$@»: формул с функцией, которую Excel не узнал при сохранении, – %2$lld (%3$@). В ячейке #ИМЯ?. Первые адреса: %4$@."
           }
         }
       }

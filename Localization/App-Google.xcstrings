@@ -97,6 +97,118 @@
         }
       }
     },
+    "ui.google.at.blankIsZero": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blank cells become zeros."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пустые ячейки станут нулями."
+          }
+        }
+      }
+    },
+    "ui.google.at.emptyText": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An empty text comes in place of a blank cell: a number added to it gives an error."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вместо пустой ячейки будет пустой текст: если прибавить к нему число, получится ошибка."
+          }
+        }
+      }
+    },
+    "ui.google.at.fixedArea": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The result stays in these cells: it will not grow with the data."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Результат останется в этих ячейках и не вырастет вместе с данными."
+          }
+        }
+      }
+    },
+    "ui.google.at.formulaLanguage": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The text of the formula will be in the language of your Excel."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Текст формулы будет на языке вашего Excel."
+          }
+        }
+      }
+    },
+    "ui.google.at.letterCase": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel may take “Anna” and “anna” for one and the same."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Анна» и «анна» Excel может посчитать одним и тем же."
+          }
+        }
+      }
+    },
+    "ui.google.at.numbersInText": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Decimal numbers inside the text may look different: 25,5 instead of 25.5."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Дробные числа внутри текста могут выглядеть иначе: 25,5 вместо 25.5."
+          }
+        }
+      }
+    },
+    "ui.google.at.textOrder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Texts and blank cells may come in another order."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Текст и пустые ячейки могут встать в другом порядке."
+          }
+        }
+      }
+    },
     "ui.google.cancelled": {
       "localizations": {
         "en": {
@@ -1350,13 +1462,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Older versions of Excel lack some of these functions and show #NAME? instead of a result. Open the copy in Excel 2024 or Microsoft 365."
+            "value": "Older versions of Excel lack some of the new functions and show #NAME? instead. Open the copy in Excel 2024 or Microsoft 365."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "В старых версиях Excel части этих функций нет: там вместо результата будет #ИМЯ?. Открывайте копию в Excel 2024 или Microsoft 365."
+            "value": "В старых версиях Excel части новых функций нет: там вместо результата будет #ИМЯ?. Открывайте копию в Excel 2024 или Microsoft 365."
           }
         }
       }
@@ -1462,13 +1574,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Now the cell holds a mere text such as #N/A, and other formulas do not notice it. It will become a real error, as in Google, and the cell will have no formula. A sum with such a cell will show an error too. Leave this off if you need those sums without errors: correct the cells in Google first."
+            "value": "Now the cell holds a mere text such as #N/A. It will become a real error without a formula, and sums with such a cell will show an error too. Leave this off if you need those sums without errors: correct the cells in Google first."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Сейчас в ячейке просто надпись, например #Н/Д, и другие формулы её не замечают. Она станет настоящей ошибкой, как в Google, а формулы в ячейке не будет. Сумма с такой ячейкой тоже покажет ошибку. Не отмечайте, если эти суммы нужны вам без ошибок: сначала исправьте ячейки в Google."
+            "value": "Сейчас в ячейке просто надпись, например #Н/Д. Она станет настоящей ошибкой, без формулы, и суммы с такой ячейкой тоже покажут ошибку. Не отмечайте, если суммы нужны без ошибок: сначала исправьте ячейки в Google."
           }
         }
       }
@@ -1485,6 +1597,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Вернуть ошибки, которые стали обычным текстом: %1$lld"
+          }
+        }
+      }
+    },
+    "ui.google.q.places": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Where the result may differ, the list below says how."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "У мест, где результат может отличаться, в списке ниже сказано, чем именно."
           }
         }
       }
@@ -1526,13 +1654,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Excel writes the same thing in another way. We do not calculate the results and cannot compare them. Leave this off if you cannot compare these cells with the Google spreadsheet."
+            "value": "Excel writes the same thing in another way, and we cannot compare the results. Leave this off if you cannot compare these cells with the Google spreadsheet."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "То же самое Excel записывает иначе. Результат мы не считаем и сравнить не можем. Не отмечайте, если не сможете сверить эти ячейки с таблицей Google."
+            "value": "То же самое Excel записывает иначе, а сверить результат мы не можем. Не отмечайте, если не сможете сверить эти ячейки с таблицей Google."
           }
         }
       }
@@ -1558,13 +1686,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "We have no formula for Excel that fits. The numbers and texts stay the same but will not follow the data. Leave this off if you need the formulas in the copy itself: they stay only in the original workbook and on the list below."
+            "value": "We have no formula for Excel that fits. The numbers and texts stay the same but will not follow the data. Leave this off if you need the formulas in the copy: they stay only in the original workbook."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Подходящей формулы для Excel у нас нет. Числа и текст останутся те же, но меняться вслед за данными не будут. Не отмечайте, если формулы нужны в самой копии: они останутся только в исходной книге и в списке ниже."
+            "value": "Подходящей формулы для Excel у нас нет. Числа и текст останутся те же, но меняться вслед за данными не будут. Не отмечайте, если формулы нужны в копии: они останутся только в исходной книге."
           }
         }
       }

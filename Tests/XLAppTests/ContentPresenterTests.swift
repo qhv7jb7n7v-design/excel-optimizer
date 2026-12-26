@@ -62,14 +62,17 @@ import XLCore
     }
 
     @Test func aRowSaysTheConsequenceAndWhatElseIsTrue() throws {
-        let rows = try choice(RepairSamples.input(.choosing(RepairSamples.many), accepted: [.record])).rows
+        let screen = try choice(RepairSamples.input(.choosing(RepairSamples.many), accepted: [.record]))
+        let rows = screen.rows
         let record = try #require(rows.first { $0.id == .record })
         #expect(record.isOn && record.title.hasSuffix(": 3") && !rows[1].isOn)
         #expect(record.spoken.hasPrefix("Исправить ошибки в записи файла. ") && record.spoken.hasSuffix(": 3."))
         #expect(record.list.rows.count == 3 && !record.list.isInSight && record.list.save == nil)
         let rounding = try #require(rows.first { $0.id == .rounding })
-        #expect(rounding.text.contains(words(.repairQAlsoRecalculates, .ru)))
-        #expect(rounding.text.contains(words(.repairQAlsoFormulaMacros, .ru)))
+        // of the whole copy: once, in sight, and not under the checkbox it comes with
+        #expect(screen.also?.title == words(.repairAlso, .ru))
+        #expect(screen.also?.lines == [words(.repairQAlsoRecalculates, .ru), words(.repairQAlsoFormulaMacros, .ru)])
+        #expect(rounding.text == words(.repairQRoundingText, .ru))
         #expect(rounding.list.isInSight && rounding.list.rows[0].before == "=FLOOR(B2)")
         let sheet = try #require(rows.first { $0.id == .sheetName })
         #expect(sheet.text.contains("«\(RepairSamples.longName)»"))
@@ -110,12 +113,40 @@ import XLCore
     @Test func formulasOfTheFileAreExplainedInRussian() throws {
         func hint(_ kind: FixKind, _ before: String, _ language: ReportLanguage) throws -> String? {
             let list = ContentProposal(fixes: [RepairSamples.fix(kind, before: before, after: "x")])
-            return try choice(RepairSamples.input(.choosing(list), accepted: []), language).formulas
+            return try choice(RepairSamples.input(.choosing(list), accepted: []), language).formulas?.items.compactMap(
+                \.text
+            ).joined(separator: " ")
         }
         #expect(try hint(.argumentCount, "FLOOR(A1)", .ru) == words(.repairListAsInFile, .ru))
         #expect(try hint(.nameWithoutSheet, "SUM($A$1,$C$1)", .ru) != nil)
         #expect(try hint(.nameWithoutSheet, "$B$2", .ru) == nil && hint(.longText, "=SUM(1)", .ru) == nil)
         #expect(try hint(.argumentCount, "FLOOR(A1)", .en) == nil)
+    }
+
+    /// What L2 holds a fix to is on the screen before the tick: at the place; for a place behind a disclosure or past the
+    /// limit of the list, the checkbox says that it is there.
+    @Test(arguments: ContentConsequence.allCases, ReportLanguage.allCases)
+    func everyConsequenceIsOnTheScreen(_ consequence: ContentConsequence, _ language: ReportLanguage) throws {
+        let said = Localizer(language: language).string("ui.google.at.\(consequence.rawValue)")
+        #expect(!said.hasPrefix("ui."))
+        func row(_ count: Int, at place: Int) throws -> RepairRow {
+            let fixes = (0..<count).map {
+                RepairSamples.fix(.arrayLiteral, $0, consequences: $0 == place ? [consequence] : [])
+            }
+            let input = try RepairSamples.input(.choosing(ContentProposal(fixes: fixes)), accepted: [])
+            return try #require(try choice(input, language).rows.first)
+        }
+        let places = words(.googleQPlaces, language)
+        let single = try row(1, at: 0)
+        #expect(single.list.isInSight && single.list.rows[0].consequences == [said] && !single.text.contains(places))
+        #expect(single.list.rows[0].spoken.hasSuffix(said))
+        let several = try row(2, at: 1)
+        #expect(several.list.rows.map(\.consequences) == [[], [said]] && several.text.hasSuffix(places))
+        #expect(several.spoken.contains(places) && several.list.moreConsequences.isEmpty)
+        let many = try row(RepairList.rowLimit + 2, at: RepairList.rowLimit + 1)
+        #expect(many.list.rows.allSatisfy(\.consequences.isEmpty) && many.list.moreConsequences == [said])
+        #expect(many.text.hasSuffix(places))
+        #expect(try !row(2, at: 9).text.contains(places))
     }
 
     /// "Will be" is what the cell shows. What a number is, only the format of the cell knows, and the screen says so.
@@ -129,7 +160,7 @@ import XLCore
                 kind, at: RepairSamples.cell(2, 3, to: last), before: "QUERY", after: after, values: values)
             let screen = try choice(
                 RepairSamples.input(.choosing(ContentProposal(fixes: [fix])), accepted: []), language)
-            return (screen.rows.first?.list.rows.first?.after, screen.formulas)
+            return (screen.rows.first?.list.rows.first?.after, screen.rows.first?.list.hint)
         }
         let number = try shown([.number("25.300000000000001")])
         #expect(number.after == "25,3" && number.hint == words(.googleListNumbers, .ru))

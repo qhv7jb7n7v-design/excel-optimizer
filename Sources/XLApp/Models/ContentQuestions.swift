@@ -47,7 +47,7 @@ public enum ContentQuestions {
         guard let before, let after else { throw .proposalFailed(nil) }
         return RepairChange(
             id: fix.id, place: fix.place, alsoAt: fix.alsoAt, before: before, after: after, loss: fix.loss,
-            references: fix.renamedReferences, values: fix.values)
+            references: fix.renamedReferences, values: fix.values, consequences: fix.consequences)
     }
 
     // MARK: Names of sheets
@@ -79,8 +79,9 @@ public enum ContentQuestions {
     private static func additions(
         _ consent: ContentConsent, _ fixes: [ContentFix], hasMacros: Bool
     ) -> [RepairAddition] {
-        var additions = ContentWording.googleAdditions(fixes).compactMap(UIKey.init(rawValue:))
-            .map(RepairAddition.google)
+        var additions: [RepairAddition] = []
+        if fixes.contains(where: { !$0.consequences.isEmpty }) { additions.append(.places) }
+        if ContentWording.needsNewExcel(fixes) { additions.append(.newExcel) }
         if consent.recalculates, consent.kind != .recalculate { additions.append(.recalculates) }
         let references = fixes.reduce(0) { $0 + $1.renamedReferences }
         if references > 0 { additions.append(.references(references)) }

@@ -61,7 +61,7 @@ struct RepairView: View {
             .font(.title3.weight(.semibold))
             .accessibilityAddTraits(.isHeader)
         words(choice.hint).foregroundStyle(.secondary)
-        if let formulas = choice.formulas { words(formulas).foregroundStyle(.secondary) }
+        if let also = choice.also { RepairAlsoView(also: also) }
         VStack(alignment: .leading, spacing: 9) {
             if let signature = choice.signature {
                 RepairCheckbox(
@@ -76,6 +76,7 @@ struct RepairView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(choice.section)
+        if let formulas = choice.formulas { SimpleDisclosureView(disclosure: formulas) }
         if let about = choice.about { SimpleDisclosureView(disclosure: about) }
         words(choice.footer).foregroundStyle(.secondary)
         if let notes = choice.notes {
@@ -123,6 +124,26 @@ private struct RepairItemView: View {
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// Not a checkbox: true of the copy whatever is ticked, so it stands in sight before them.
+private struct RepairAlsoView: View {
+    let also: RepairAlso
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(also.title)
+                .fontWeight(.medium)
+                .accessibilityAddTraits(.isHeader)
+            ForEach(also.lines, id: \.self) { line in
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(verbatim: "\u{2022}").accessibilityHidden(true)
+                    Text(line).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

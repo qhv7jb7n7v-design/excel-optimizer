@@ -69,7 +69,7 @@ extension RealRepairTests {
                 Issue.record("no choice")
                 return
             }
-            #expect(choice.formulas?.contains(Localizer(language: .ru).t(.repairListAsInFile)) == true)
+            #expect(choice.formulas?.items.first?.text == Localizer(language: .ru).t(.repairListAsInFile))
             #expect(repair.questions.map(\.kind) == [.record, .address, .googleDifference, .formulaRewritten])
             #expect(repair.questions.map(\.mode) == [.adapt, .repair, .adapt, .adapt])
             try await walk.makeCorrected()
@@ -142,16 +142,15 @@ extension RealRepairTests {
             func russian(_ key: UIKey) -> String { Localizer(language: .ru).t(key) }
             // `IFERROR(SORT(…,FALSE))` and `IFERROR({…})`: not of the kind of a missing argument
             let empty = try #require(try await choice("pos_without_argument").rows.first { $0.id == .formulaRewritten })
-            for key in [UIKey.googleQAlsoEmptyText, .googleQAlsoBlanks, .googleQAlsoSort] {
-                #expect(empty.text.contains(russian(key)))
-            }
-            #expect(empty.text.components(separatedBy: russian(.googleQAlsoEmptyText)).count == 2)
-            let sorted = try await choice("pos_sort_forms").rows.map(\.text).joined()
-            #expect(sorted.contains(russian(.googleQAlsoFixedArea)))
+            let said = Set(empty.list.rows.flatMap(\.consequences))
+            #expect(said == Set([.googleAtEmptyText, .googleAtBlankIsZero, .googleAtTextOrder].map(russian)))
+            #expect(empty.text.hasSuffix(russian(.googleQPlaces)))
+            let sorted = try await choice("pos_sort_forms").rows.flatMap(\.list.rows).flatMap(\.consequences)
+            #expect(sorted.contains(russian(.googleAtFixedArea)))
             let frozen = try await choice("pos_frozen_values")
-            let values = try #require(frozen.rows.first { $0.id == .formulaToValue }?.list.rows.map(\.after))
+            let list = try #require(frozen.rows.first { $0.id == .formulaToValue }?.list)
             // a number and a text
-            #expect(values == ["25,5", "1;2"] && frozen.formulas?.contains(russian(.googleListNumbers)) == true)
+            #expect(list.rows.map(\.after) == ["25,5", "1;2"] && list.hint == russian(.googleListNumbers))
         }
 
         /// Nobody waits in silence, and nobody is promised what we cannot do.

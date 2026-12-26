@@ -48,6 +48,7 @@ struct RepairListView: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            ForEach(list.moreConsequences, id: \.self) { Text($0).fixedSize(horizontal: false, vertical: true) }
             if let button = list.save { RepairSaveListButton(button: button, save: save) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -84,6 +85,7 @@ private struct RepairChangeView: View {
                     pair(row.afterTitle, row.after)
                 }
                 if let note = row.note { Text(note).foregroundStyle(.secondary) }
+                ForEach(row.consequences, id: \.self) { Text($0) }
             }
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityElement(children: .ignore)

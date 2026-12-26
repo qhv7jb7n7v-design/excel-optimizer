@@ -35,13 +35,17 @@ extension ContentWording {
             ("rest", has(.frozenResult)),
             ("frozen", has(.frozenFormula)),
         ]
-        let isNew = fixes.contains {
-            $0.edits.contains(where: Self.isFormula) && $0.after?.value.contains("_xlfn.") == true
-        }
         return
             (conditions.filter(\.isNeeded).map(\.name)
             + ContentConsequence.allCases.filter(consequences.contains).map(name)
-            + (isNew ? ["newExcel"] : [])).map { "ui.google.q.also.\($0)" }
+            + (needsNewExcel(fixes) ? ["newExcel"] : [])).map { "ui.google.q.also.\($0)" }
+    }
+
+    /// Whether a new formula calls a function that older versions of Excel do not have.
+    public static func needsNewExcel(_ fixes: [ContentFix]) -> Bool {
+        fixes.contains {
+            $0.kind.mode == .adapt && $0.edits.contains(where: isFormula) && $0.after?.value.contains("_xlfn.") == true
+        }
     }
 
     private static func name(_ consequence: ContentConsequence) -> String {

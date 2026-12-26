@@ -22,8 +22,8 @@
 ### The workbook may not open
 
 - Warning: `GSHEET-001.mayNotOpen` — Cases: 2
-  - Sheet1, conditional formatting: formulas from Google Sheets that Excel does not accept: 1 (SORT or FILTER spelled the way Excel does not).
-  - Sheet1, data validation: formulas from Google Sheets that Excel does not accept: 1 (SORT or FILTER spelled the way Excel does not).
+  - “Sheet1”, conditional formatting: formulas from Google Sheets that Excel does not accept: 1 (SORT or FILTER spelled the way Excel does not).
+  - “Sheet1”, data validation: formulas from Google Sheets that Excel does not accept: 1 (SORT or FILTER spelled the way Excel does not).
   - **What it can lead to**
     - Google Sheets writes these formulas in a way Excel does not accept. In our check Excel did not open workbooks with such formulas.
   - **What to do**
@@ -33,8 +33,8 @@
 ### Compatibility
 
 - Warning: `GSHEET-001.unknownFunctions` — Cases: 2
-  - Sheet1, conditional formatting: formulas with a function Excel does not recognize: 1 (UNIQUE).
-  - Sheet1, chart: formulas with a function Excel does not recognize: 1 (SORT).
+  - “Sheet1”, conditional formatting: formulas with a function Excel does not recognize: 1 (UNIQUE).
+  - “Sheet1”, chart: formulas with a function Excel does not recognize: 1 (SORT).
   - **What it can lead to**
     - After a recalculation Excel shows an error instead of the result, and a rule or a validation with such a function does not work.
   - **What to do**

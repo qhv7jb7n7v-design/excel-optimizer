@@ -117,10 +117,14 @@ extension RealRepairTests {
                     == [.record, .fontSize, .googleDifference, .formulaRewritten, .formulaToValue, .errorValue])
             // the invisible changes of both are one checkbox: what the repair says, and what is true of the formulas
             #expect(choice.rows[0].text.hasPrefix(words(.repairQRecordText)))
-            // what comes without them is said once
-            #expect(!choice.rows[0].text.contains(words(.googleQAlsoNames)))
-            #expect(choice.rows[0].text.contains(words(.googleQAlsoRest)))
-            #expect(choice.rows[2].text.contains(words(.googleQAlsoNames)))
+            // two or three sentences: what is true of the copy stands over the checkboxes, the rest at the places
+            #expect(
+                choice.also?.lines
+                    == [.repairQAlsoRecalculates, .googleQAlsoNewExcel, .repairQAlsoFormulaMacros].map(words))
+            for row in choice.rows where row.id != .record && row.id != .fontSize {
+                #expect(row.text.count { ".:".contains($0) } <= 5, "\(row.text)")
+                #expect(!(choice.also?.lines ?? []).contains { row.text.contains($0) })
+            }
             #expect(choice.rows[0].list.rows.count == 4 && choice.rows[1].text.hasPrefix(words(.repairQFontSizeText)))
             #expect(choice.rows[2].text.hasPrefix(words(.googleQDifferenceText)))
             #expect(choice.about != nil && choice.notes?.groups.map(\.places.count) == [5, 1, 1, 1])
@@ -138,7 +142,7 @@ extension RealRepairTests {
                 return
             }
             #expect(choice.rows.last?.list.rows.first?.after == "#Н/Д")
-            #expect(choice.formulas?.contains("_xlfn.") == true)
+            #expect(choice.formulas?.items.contains { $0.text?.contains("_xlfn.") == true } == true)
         }
 
         @Test func theRoadOfRealBooks() async throws {

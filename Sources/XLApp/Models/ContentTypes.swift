@@ -158,11 +158,21 @@ public enum RepairAddition: Sendable, Equatable {
     case references(Int)
     /// The texts of formulas change and the workbook has macros.
     case formulaMacros
+    /// Of `ContentWording.googleCopy`: functions that older versions of Excel do not have.
+    case newExcel
+    /// Some of the changes have consequences of their own: `RepairChange.consequences`.
+    case places
     /// The old name stays where only its author can correct it. Not for `.documentProperties`: Excel writes them
     /// anew.
     case mention(ContentMention.Kind, oldName: String)
-    /// Of `ContentWording.googleAdditions`.
-    case google(UIKey)
+
+    /// Of the copy as a whole: said once, over all the checkboxes.
+    var isOfCopy: Bool {
+        switch self {
+        case .recalculates, .formulaMacros, .newExcel: true
+        case .references, .places, .mention: false
+        }
+    }
 }
 
 public struct RepairChange: Sendable, Equatable, Identifiable {
@@ -176,10 +186,13 @@ public struct RepairChange: Sendable, Equatable, Identifiable {
     public let references: Int
     /// `ContentFix.values`: what the first cells show when the formula is gone; empty: `after` says it.
     public let values: [ContentValue]
+    /// `ContentFix.consequences`: said at the place, before the tick.
+    public let consequences: Set<ContentConsequence>
 
     public init(
         id: FixID, place: ContentPlace, alsoAt: [ContentPlace] = [], before: RepairText, after: RepairText,
-        loss: ContentLoss, references: Int = 0, values: [ContentValue] = []
+        loss: ContentLoss, references: Int = 0, values: [ContentValue] = [],
+        consequences: Set<ContentConsequence> = []
     ) {
         self.id = id
         self.place = place
@@ -189,6 +202,7 @@ public struct RepairChange: Sendable, Equatable, Identifiable {
         self.loss = loss
         self.references = references
         self.values = values
+        self.consequences = consequences
     }
 }
 
@@ -255,11 +269,13 @@ public struct RepairChoiceScreen: Sendable, Equatable {
     /// "What we will fix"
     public let section: String
     public let hint: String
-    /// Formulas do not look here as they do in Excel; once for all the lists.
-    public let formulas: String?
+    /// "What else will change": what is true of the copy as a whole, whatever the checkbox it comes with.
+    public let also: RepairAlso?
     /// The signature: `SimpleQuestionRow` as on the step "Permissions", before the rest.
     public let signature: SimpleQuestionRow?
     public let rows: [RepairRow]
+    /// "Why the formulas look different": they are shown as in the file.
+    public let formulas: SimpleDisclosure?
     /// "What a frozen formula is", when there are any.
     public let about: SimpleDisclosure?
     /// "Look at these yourself": without a checkbox.
@@ -272,10 +288,16 @@ public struct RepairChoiceScreen: Sendable, Equatable {
     public static let causeLimit = 3
 }
 
+public struct RepairAlso: Sendable, Equatable {
+    public let title: String
+    public let lines: [String]
+}
+
 public struct RepairRow: Sendable, Equatable, Identifiable {
     public let id: ConsentKind
     public let title: String
-    /// The consequence, whole, with the additions: the tick is the consent to it.
+    /// The consequence: what changes here, and when not to tick. What is true of the whole copy is in
+    /// `RepairChoiceScreen.also`, and what is true of a place stands at the place; then this says that it does.
     public let text: String
     public let isOn: Bool
     public let spoken: String
@@ -300,12 +322,14 @@ public struct RepairNameField: Sendable, Equatable, Identifiable {
 public struct RepairList: Sendable, Equatable {
     /// "Show the changes: 7", or "What was changed: 7" on the result.
     public let title: String
-    /// Formulas do not look here as they do in Excel.
+    /// What is shown here is not quite what Excel shows.
     public let hint: String?
     /// At most `rowLimit`.
     public let rows: [RepairListRow]
     /// "More changes: N…"
     public let more: String?
+    /// Of the changes that are not in `rows`: the consequences no row has said.
+    public let moreConsequences: [String]
     /// "Save the List…", only for a long text, for more than `rowLimit` changes and on the result.
     public let save: RepairSaveButton?
 
@@ -323,6 +347,8 @@ public struct RepairListRow: Sendable, Equatable, Identifiable {
     public let beforeTitle, before, afterTitle, after: String
     /// How many other places change with it.
     public let note: String?
+    /// What a person will see otherwise than in Google Sheets.
+    public let consequences: [String]
     /// Of "before" and of "after", when the row has only a part of them.
     public let wholes: [RepairWholeText]
     /// One stop of VoiceOver; without the whole texts.

@@ -49,6 +49,22 @@
         }
       }
     },
+    "ui.repair.also": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What else will change"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что ещё изменится"
+          }
+        }
+      }
+    },
     "ui.repair.cancelled": {
       "localizations": {
         "en": {
@@ -849,6 +865,22 @@
         }
       }
     },
+    "ui.repair.formulas.why": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Why the formulas look different"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Почему формулы выглядят иначе"
+          }
+        }
+      }
+    },
     "ui.repair.hint": {
       "localizations": {
         "en": {
@@ -1638,13 +1670,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A macro that reads the text of these formulas may work differently."
+            "value": "A macro that reads the text of the changed formulas may work differently."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Макрос, который читает текст этих формул, может сработать иначе."
+            "value": "Макрос, который читает текст изменённых формул, может сработать иначе."
           }
         }
       }

@@ -23,7 +23,7 @@ import XLCore
         let questions = try ContentQuestions.questions(fixes, typed: [:], hasMacros: false)
         #expect(questions.map(\.kind) == [.record, .formulaRewritten])
         #expect(questions.map(\.mode) == [.repair, .adapt])
-        #expect(questions[0].additions == [.google(.googleQAlsoRest)])
+        #expect(questions[0].additions.isEmpty)
     }
 
     /// Nothing to show is a bug of the module, not an empty row.

@@ -154,12 +154,13 @@ public struct ContentPresenter: Sendable {
             causes: input.causes.prefix(limit).enumerated().map { SimpleItem(id: $0.offset, title: $0.element.text) },
             moreCauses: count > limit ? string(.repairMore, number(count - limit)) : nil,
             section: string(.repairSection), hint: string(.repairHint),
-            formulas: formulas(input.questions.lazy.flatMap { $0.changes.prefix(RepairList.rowLimit) }),
+            also: also(input.questions),
             signature: signature(input),
             rows: input.questions.map {
                 row(
                     $0, isOn: input.answers.accepted.contains($0.kind), isRevised: input.revised.contains($0.kind))
             },
+            formulas: formulas(input.questions.lazy.flatMap { $0.changes.prefix(RepairList.rowLimit) }),
             about: about(input.questions),
             notes: notes(input, title: .googleNotesTitle, hasSave: input.questions.contains(where: Self.savesList)),
             footer: input.leavesGoogle ? string(.repairKeep) + " " + string(.googleLater) : string(.repairKeep),
@@ -178,6 +179,22 @@ public struct ContentPresenter: Sendable {
     }
 
     private static let frozen: Set<FixKind> = [.frozenFormula, .frozenError, .frozenResult]
+
+    private func also(_ questions: [RepairQuestion]) -> RepairAlso? {
+        let additions = questions.lazy.flatMap(\.additions)
+        let lines = [RepairAddition.recalculates, .newExcel, .formulaMacros].filter(additions.contains)
+            .compactMap(words)
+        return lines.isEmpty ? nil : RepairAlso(title: string(.repairAlso), lines: lines)
+    }
+
+    /// Why the formulas do not look as they do in Excel: the language, and the marks of the file.
+    private func formulas(_ changes: some Sequence<RepairChange>) -> SimpleDisclosure? {
+        let words = formulaWords(changes)
+        guard !words.isEmpty else { return nil }
+        return SimpleDisclosure(
+            title: string(.repairFormulasWhy),
+            items: words.enumerated().map { SimpleItem(id: $0.offset, title: "", text: $0.element) })
+    }
 
     private func about(_ questions: [RepairQuestion]) -> SimpleDisclosure? {
         guard questions.contains(where: { $0.changes.contains { Self.frozen.contains($0.id.kind) } }) else {
@@ -255,7 +272,16 @@ public struct ContentPresenter: Sendable {
 
     private func row(_ question: RepairQuestion, isOn: Bool, isRevised: Bool) -> RepairRow {
         let count = question.changes.count
-        let text = ([string(question.kind.words(question.mode).text)] + question.additions.map(words))
+        let list = list(
+            shownChanges(question, limit: RepairList.rowLimit), count: count,
+            title: string(.repairListShow, number(count)),
+            canSave: Self.savesList(question),
+            // of a single change, the checkbox over it has said that
+            notes: count > 1, explains: false,
+            consequences: question.changes.lazy.dropFirst(RepairList.rowLimit).map(\.consequences))
+        // what is in sight needs no word that it is there
+        let additions = question.additions.filter { !$0.isOfCopy && ($0 != .places || !list.isInSight) }
+        let text = ([string(question.kind.words(question.mode).text)] + additions.map(words))
             .compactMap(\.self).joined(separator: " ")
         return RepairRow(
             id: question.kind, title: title(question), text: text, isOn: isOn,
@@ -263,12 +289,7 @@ public struct ContentPresenter: Sendable {
                 .repairSpoken, .literal(name(question.kind, question.mode)), .literal(text),
                 number(Self.count(question))),
             notice: isRevised ? string(.repairRevised) : nil, names: question.names.map(field),
-            list: list(
-                shownChanges(question, limit: RepairList.rowLimit), count: count,
-                title: string(.repairListShow, number(count)),
-                canSave: Self.savesList(question),
-                // of a single change, the checkbox over it has said that
-                notes: count > 1, hasHint: false))
+            list: list)
     }
 
     private func title(_ question: RepairQuestion) -> String {
@@ -299,7 +320,8 @@ public struct ContentPresenter: Sendable {
         case .formulaMacros: string(.repairQAlsoFormulaMacros)
         case .mention(let kind, let oldName):
             kind.words.map { string($0, .literal(TextSafety.line(oldName))) }
-        case .google(let key): string(key)
+        case .newExcel: string(.googleQAlsoNewExcel)
+        case .places: string(.googleQPlaces)
         }
     }
 
@@ -316,34 +338,41 @@ public struct ContentPresenter: Sendable {
 
     // MARK: The list of changes
 
-    /// `changes`: at least the first `rowLimit` of `count`; the rest is not looked at for a screen.
+    /// `changes`: at least the first `rowLimit` of `count`; of the rest only the `consequences` are looked at.
+    /// `explains`: nothing else on the screen says why formulas look as they do.
     private func list(
-        _ changes: [RepairChange], count: Int, title: String, canSave: Bool, notes: Bool = true, hasHint: Bool = true
+        _ changes: [RepairChange], count: Int, title: String, canSave: Bool, notes: Bool = true, explains: Bool = true,
+        consequences rest: some Sequence<Set<ContentConsequence>>
     ) -> RepairList {
+        let shown = changes.prefix(RepairList.rowLimit)
         let hidden = count - RepairList.rowLimit
+        let words =
+            (explains ? formulaWords(shown) : [])
+            + (shown.contains(where: Self.showsNumber) ? [string(.googleListNumbers)] : [])
+        let said = shown.reduce(into: Set<ContentConsequence>()) { $0.formUnion($1.consequences) }
+        let unsaid = rest.reduce(into: Set<ContentConsequence>()) { $0.formUnion($1) }.subtracting(said)
         return RepairList(
-            title: title,
-            hint: hasHint ? formulas(changes.prefix(RepairList.rowLimit)) : nil,
-            rows: changes.prefix(RepairList.rowLimit).map { row($0, notes: notes) },
+            title: title, hint: words.isEmpty ? nil : words.joined(separator: " "),
+            rows: shown.map { row($0, notes: notes) },
             more: hidden > 0 ? string(.repairListMore, number(hidden)) : nil,
-            save: canSave ? saveButton : nil)
+            moreConsequences: self.words(unsaid), save: canSave ? saveButton : nil)
     }
 
-    /// Why the changes do not look as they do in Excel: the language, the prefixes and the numbers of the file.
-    private func formulas(_ changes: some Sequence<RepairChange>) -> String? {
+    private func formulaWords(_ changes: some Sequence<RepairChange>) -> [String] {
         var isForeign = false
         var hasPrefix = false
-        var hasNumber = false
         for change in changes {
             isForeign = isForeign || localizer.language == .ru && Self.showsFormula(change)
             hasPrefix = hasPrefix || [change.before, change.after].contains(where: Self.showsPrefix)
-            hasNumber = hasNumber || Self.showsNumber(change)
         }
-        let words = [
-            isForeign ? string(.repairListAsInFile) : nil, hasPrefix ? string(.googleListPrefix) : nil,
-            hasNumber ? string(.googleListNumbers) : nil,
-        ].compactMap(\.self)
-        return words.isEmpty ? nil : words.joined(separator: " ")
+        return [isForeign ? string(.repairListAsInFile) : nil, hasPrefix ? string(.googleListPrefix) : nil]
+            .compactMap(\.self)
+    }
+
+    private func words(_ consequences: Set<ContentConsequence>) -> [String] {
+        ContentConsequence.allCases.filter(consequences.contains).map {
+            localizer.string("ui.google.at.\($0.rawValue)")
+        }
     }
 
     private static func showsPrefix(_ text: RepairText?) -> Bool {
@@ -374,7 +403,8 @@ public struct ContentPresenter: Sendable {
             guard case .sheet(let sheet, _) = change.place, wrong.contains(sheet) else { return change }
             return RepairChange(
                 id: change.id, place: change.place, alsoAt: change.alsoAt, before: change.before,
-                after: .content("\u{2014}"), loss: change.loss, references: change.references, values: change.values)
+                after: .content("\u{2014}"), loss: change.loss, references: change.references, values: change.values,
+                consequences: change.consequences)
         }
     }
 
@@ -458,14 +488,16 @@ public struct ContentPresenter: Sendable {
             : RepairOtherPlaces(
                 title: string(.repairListOtherSheets, number(change.alsoAt.count)),
                 places: change.alsoAt.map(content.place))
+        let consequences = words(change.consequences)
         return RepairListRow(
             id: change.id, place: place, others: others, beforeTitle: string(.repairListWas), before: before,
             afterTitle: string(.repairListWill), after: after, note: note,
+            consequences: consequences,
             wholes: [
                 whole(change.before, .repairListWholeBefore), whole(change.after, .repairListWholeAfter),
             ].compactMap(\.self),
-            spoken: [string(.repairListSpoken, .literal(place), .literal(before), .literal(after)), note]
-                .compactMap(\.self).joined(separator: " "))
+            spoken: ([string(.repairListSpoken, .literal(place), .literal(before), .literal(after)), note]
+                .compactMap(\.self) + consequences).joined(separator: " "))
     }
 
     private func shown(_ text: RepairText) -> String {
@@ -704,7 +736,9 @@ public struct ContentPresenter: Sendable {
         let changes = Array(input.questions.lazy.flatMap(\.changes).prefix(RepairList.rowLimit))
         return RepairSavedPart(
             list: list(
-                changes, count: count, title: string(.repairDoneChanges, number(count)), canSave: true),
+                changes, count: count, title: string(.repairDoneChanges, number(count)), canSave: true,
+                consequences: input.questions.lazy.flatMap(\.changes).dropFirst(RepairList.rowLimit)
+                    .map(\.consequences)),
             notes: notes(input, title: .googleDoneNotes, hasSave: true),
             advice: SimpleDisclosure(
                 title: string(.repairDoneStillClosed),
