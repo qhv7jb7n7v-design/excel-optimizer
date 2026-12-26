@@ -8,6 +8,8 @@ import SwiftUI
     private var wasShown = false
     private var isClosed = false
     private var observers: [any NSObjectProtocol] = []
+    /// Ends what the window was for. Nothing waits for SwiftUI to drop the state of the window: it may never do so.
+    var onClose: @MainActor () -> Void = {}
     /// What closes the panels that are open for this window.
     private var dismissals: [UUID: @MainActor () -> Void] = [:]
 
@@ -33,6 +35,7 @@ import SwiftUI
             observe(NSWindow.willCloseNotification, of: window) { book in
                 book.isClosed = true
                 for dismiss in book.dismissals.values { dismiss() }
+                book.onClose()
             },
             // a closed window may be shown again
             observe(NSWindow.didBecomeKeyNotification, of: window) { $0.isClosed = false },
@@ -136,8 +139,10 @@ struct BookWindowMark: NSViewRepresentable {
     }
 
     let book: BookWindow
+    var onClose: @MainActor () -> Void = {}
 
     func makeNSView(context: Context) -> Mark {
+        book.onClose = onClose
         let mark = Mark()
         mark.book = book
         return mark

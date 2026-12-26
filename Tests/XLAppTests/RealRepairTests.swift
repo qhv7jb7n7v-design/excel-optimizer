@@ -412,7 +412,7 @@ private func check(_ copy: URL, of source: URL, book: String, isOptimized: Bool)
 
     // MARK: The corrected file goes
 
-    @Test(arguments: ["open", "close", "free", "quit"]) func nothingIsLeft(way: String) async throws {
+    @Test(arguments: ["open", "close", "window", "free", "quit"]) func nothingIsLeft(way: String) async throws {
         let walk = try await Walk("REPAIR-001/pos_two_causes.xlsx")
         try await walk.makeCorrected()
         #expect(walk.correctedFiles.count == 1)
@@ -420,6 +420,7 @@ private func check(_ copy: URL, of source: URL, book: String, isOptimized: Bool)
         switch way {
         case "open": walk.session?.open([AnalysisFixtures.url("PKG-003/pos_calcchain.xlsx")])
         case "close": walk.session?.close()
+        case "window": await hostedWindow(try #require(walk.session)).close()
         case "free": walk.session = nil
         default: #expect(await QuitGuard.shared.prepareToQuit(among: [], repairs: [repair]) { false })
         }

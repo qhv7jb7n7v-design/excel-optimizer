@@ -249,6 +249,16 @@ public final class AnalysisSession {
     /// at a sheet or a panel of the copy: the user ends those first.
     public func close() {
         guard optimization?.isWriting != true, optimization?.isChoosing != true else { return }
+        end()
+    }
+
+    /// The window is closed: all that `deinit` does, and at once. SwiftUI keeps the state of a closed window, and with it
+    /// this session, as long as the program runs; the corrected file of a repair, a copy of somebody's data, and the
+    /// access to the original must not stay that long. A write is cancelled (design 2.7 §3.5). A window that is
+    /// shown again is an empty one.
+    func windowClosed() { end() }
+
+    private func end() {
         probeTicket += 1  // a look at a file that is on its way is dropped
         probeTask?.cancel()
         openingTimer?.cancel()

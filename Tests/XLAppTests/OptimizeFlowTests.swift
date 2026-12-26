@@ -245,7 +245,9 @@ private func temporaryWrites(of target: String) -> Set<String> {
         #expect(try FileManager.default.contentsOfDirectory(atPath: folder.url.path) == ["pos_calcchain.xlsx"])
     }
 
-    @Test func cancellingTheWriteRemovesTheTemporaryFileAndLeavesNoCopy() async throws {
+    /// Closing the window is a cancel without a question (design 2.7 §3.5).
+    @Test(arguments: [false, true])
+    func cancellingTheWriteRemovesTheTemporaryFileAndLeavesNoCopy(byClosing: Bool) async throws {
         let folder = try Workfolder()
         defer { folder.remove() }
         let file = try folder.copy("PKG-003/pos_calcchain.xlsx")
@@ -271,15 +273,22 @@ private func temporaryWrites(of target: String) -> Set<String> {
         let during = temporaryWrites(of: name)
         #expect(during.count == 1, "\(during)")
         #expect(try await until { if case .writing(let p) = model.phase { p.phase == .validating } else { false } })
-        model.cancelWrite()
+        if byClosing {
+            await hostedWindow(session).close()
+            #expect(session.optimization == nil)
+        } else {
+            model.cancelWrite()
+        }
         go.signal()
         await model.writeTask?.value
 
-        guard case .plan = model.phase else {
-            Issue.record("phase \(model.phase)")
-            return
+        if !byClosing {
+            guard case .plan = model.phase else {
+                Issue.record("phase \(model.phase)")
+                return
+            }
+            #expect(model.notice == .writeCancelled)
         }
-        #expect(model.notice == .writeCancelled)
         #expect(!FileManager.default.fileExists(atPath: target.path))
         #expect(temporaryWrites(of: name).isEmpty)
         #expect(try FileManager.default.contentsOfDirectory(atPath: folder.url.path) == ["pos_calcchain.xlsx"])

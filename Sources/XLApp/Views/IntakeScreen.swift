@@ -90,7 +90,11 @@ struct IntakeScreen: View {
             // the commands of the menu do not know that the screen is off; the outer value wins, but only if not nil
             .focusedSceneValue(\.optimizeSave, isWaiting ? OptimizeSaveAction {} : nil)
             .focusedSceneValue(\.simpleQuestions, isWaiting ? SimpleQuestionsAction(items: []) { _, _ in } : nil)
-            .background { AppKitBacked { BookWindowMark(book: book).accessibilityHidden(true) } }
+            .background {
+                AppKitBacked {
+                    BookWindowMark(book: book) { [weak session] in session?.windowClosed() }.accessibilityHidden(true)
+                }
+            }
             // the end of an analysis is spoken: the screen changes with no action of the user
             .onChange(of: announcement) { _, words in
                 if let words { Announcement.post(words) }
