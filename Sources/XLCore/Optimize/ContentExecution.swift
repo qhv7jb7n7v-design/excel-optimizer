@@ -118,6 +118,9 @@ extension Executor {
         }
         progress.report(.validating, done: 1, total: 3)
         try checkCancellation()
+        // both only read; if both refuse, L2 is the one that is named
+        let opened = pipeline.open(result, log: context.log)
+        async let diagnosis = opened.package == nil ? [] : request.audit.audit(opened)
         let l2: ContentL2Report
         do throws(L2Error) {
             l2 = try await check.check(
@@ -128,7 +131,7 @@ extension Executor {
         try checkCancellation()
         guard l2.passed else { throw ContentError.contentCheckFailed(l2) }
         progress.report(.validating, done: 2, total: 3)
-        try await pipeline.prove(by: request.audit, result: result, log: context.log)
+        try pipeline.judge(opened, await diagnosis)
         // the second write starts from these very bytes
         guard let sha256 = try FileFacts.read(result, url: copy.url).sha256 else {
             throw ExecutionError.io(errno: POSIXErrorCode.EIO.rawValue)
@@ -141,7 +144,7 @@ extension Executor {
         return CorrectedFile(
             size: written.size, sha256: sha256,
             origin: SourceOrigin(url: request.source, identity: pipeline.sourceAtOpen, sha256: integrity.sha256),
-            l1: l1, l2: l2)
+            opened: opened, l1: l1, l2: l2)
     }
 }
 

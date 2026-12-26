@@ -45,13 +45,19 @@ package struct CorrectedFile: Sendable {
     package let sha256: String
     /// The workbook it was made of, for the second write.
     package let origin: SourceOrigin
+    /// The file as the diagnosis read it, still open under its new name. What was read of the sheets is remembered in
+    /// its context, so the second write does not read them again.
+    package let opened: PreflightResult
     package let l1: L1Report
     package let l2: ContentL2Report
 
-    package init(size: Int64, sha256: String, origin: SourceOrigin, l1: L1Report, l2: ContentL2Report) {
+    package init(
+        size: Int64, sha256: String, origin: SourceOrigin, opened: PreflightResult, l1: L1Report, l2: ContentL2Report
+    ) {
         self.size = size
         self.sha256 = sha256
         self.origin = origin
+        self.opened = opened
         self.l1 = l1
         self.l2 = l2
     }
