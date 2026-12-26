@@ -35,7 +35,7 @@ struct RepairOffer: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text(text(Self.isBlocked(state) ? .repairAdvNoCopy : lead))
                     .fixedSize(horizontal: false, vertical: true)
-                Button(text(.repairStart), action: context.open)
+                Button(text(Self.isBlocked(state) ? .repairAdvWhy : .repairStart), action: context.open)
                     .buttonStyle(.borderedProminent)
             }
         }

@@ -484,10 +484,13 @@ public struct ContentPresenter: Sendable {
     }
 
     /// "Now save the copy". `sizes`: from the workbook the person opened, not from the corrected file.
-    func ready(sizes: SimpleSizes) -> RepairReadyScreen {
+    /// `more`: what is left for the advanced view. "Nothing else to ask" would read as "nothing else to remove" then.
+    func ready(sizes: SimpleSizes, more: String? = nil) -> RepairReadyScreen {
         RepairReadyScreen(
             title: string(.repairReadyTitle), sizes: sizes,
-            lines: [SimpleLine(text: string(.repairNotSaved)), SimpleLine(text: string(.repairReadyNothingMore))])
+            lines: [
+                SimpleLine(text: string(.repairNotSaved)), SimpleLine(text: more ?? string(.repairReadyNothingMore)),
+            ])
     }
 
     /// `notice`: a write was cancelled. `isChecking`: the figures or the check are still to come.

@@ -14,8 +14,13 @@ struct SimpleChrome<Content: View>: View {
             SimpleStepsBar(model: model, localizer: localizer)
                 .padding(.horizontal, 20)
                 .padding(.top, 12)
+                .padding(.bottom, 8)
+                // what is scrolled away does not show through the steps: they lie over the page and are not transparent
+                .background(Color(.windowBackgroundColor))
+                .zIndex(1)
             content()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .clipped()
             Divider()
             footer
         }

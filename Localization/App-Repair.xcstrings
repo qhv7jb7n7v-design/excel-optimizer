@@ -38,13 +38,29 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Until this is corrected, a repaired copy cannot be saved."
+            "value": "We cannot repair this workbook, so a copy cannot be saved."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Пока это не исправлено, починенную копию сохранить нельзя."
+            "value": "Эту книгу мы починить не можем, поэтому сохранить копию нельзя."
+          }
+        }
+      }
+    },
+    "ui.repair.adv.why": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show the Reason"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать причину"
           }
         }
       }
