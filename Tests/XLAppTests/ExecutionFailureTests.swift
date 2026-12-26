@@ -47,6 +47,16 @@ import XLReport
         #expect(try await Self.samples().count == 21)
     }
 
+    @Test(arguments: languages) func aLostRepairedWorkbookIsNotAChangedOriginal(language: ReportLanguage) {
+        let shown = ExecutionFailurePresenter(language: language).presentation(.repairedFileGone)
+        #expect(
+            shown.body
+                == (language == .ru
+                    ? "Временная починенная книга пропала. Почините ещё раз."
+                    : "The temporary repaired workbook is gone. Repair the workbook once more."))
+        #expect(shown.action == .repairAgain && planRawKeys(in: shown) == [])
+    }
+
     /// The copy of a corrected workbook did not pass the diagnosis: what is wrong, not "an internal error".
     @Test(arguments: languages) func theDiagnosisOfTheCopyHasWordsOfItsOwn(language: ReportLanguage) {
         let presenter = ExecutionFailurePresenter(language: language)

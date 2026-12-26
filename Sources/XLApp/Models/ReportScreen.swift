@@ -86,6 +86,8 @@ public struct ReportProblemRow: Sendable, Equatable, Identifiable {
     public let fix: String?
     /// Of `wordings`: how many more its last line counts.
     public var unlisted = 0
+    /// "Repair the Workbook" can take it away.
+    public var isRepairable = false
 
     public var id: Int { finding.id }
 }

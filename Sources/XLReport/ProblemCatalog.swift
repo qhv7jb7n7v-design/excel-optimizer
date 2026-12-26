@@ -1,5 +1,6 @@
 import XLCore
 import XLModules
+import XLPackage
 
 /// The topics of "Problems" (design 5.2, section 9), in the order they are listed.
 public enum ProblemTopic: String, CaseIterable, Sendable {
@@ -117,6 +118,17 @@ public enum ProblemCatalog {
     /// nil when the finding is only a note.
     public static func topic(of finding: Finding) -> ProblemTopic? {
         minor[finding.message.key] ?? byCode[finding.code]?.topic ?? (finding.severity == .info ? nil : .file)
+    }
+
+    /// Whether "Repair the Workbook" can answer for all that keeps this workbook from opening: with one cause left there
+    /// is no copy, so nothing is promised about the others either.
+    public static func isRepairable(_ findings: [Finding], policy: FormatPolicy, format: FormatInfo) -> Bool {
+        // what `ContentPlanner` refuses
+        guard policy.writeScope == .full, format.conformance != .strict,
+            policy.writeBlockers.allSatisfy({ $0 == .brokenRelationship })
+        else { return false }
+        let causes = findings.filter { topic(of: $0) == .opening }
+        return !causes.isEmpty && causes.allSatisfy { RepairFixer.mayFix($0, mainPart: format.mainPart) }
     }
 
     /// For the JSON report: `topic` of a finding.

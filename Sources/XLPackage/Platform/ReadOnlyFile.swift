@@ -64,6 +64,13 @@ public final class ReadOnlyFile: Sendable {
         size = Int64(bytes.count)
     }
 
+    /// The file was removed from the disk after it was opened; it can still be read. For a file of ours: of a
+    /// workbook of the person it says nothing, since a program that saves puts another file in its place.
+    public var isRemoved: Bool {
+        var status = stat()
+        return descriptor >= 0 && fstat(descriptor, &status) == 0 && status.st_nlink == 0
+    }
+
     deinit {
         if descriptor >= 0 { close(descriptor) }
     }

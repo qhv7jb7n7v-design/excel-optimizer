@@ -132,14 +132,26 @@ struct RepairWords {
 
     private func row(_ fix: ContentFix) -> String {
         let before = fix.before.map { shown($0.value, isCut: false) } ?? content.before(fix.kind) ?? ""
-        let after = fix.after.map { shown($0.value, isCut: true) } ?? content.after(fix.kind) ?? ""
-        return messages.text("cli.repair.change", [shown([fix.place] + fix.alsoAt), before, after])
+        let after =
+            fix.after.map { shownAfter($0.value, of: fix.kind) } ?? TextSafety.line(content.after(fix.kind) ?? "")
+        // only the lines of "after", which are safe one by one, stay lines
+        let own = [shown([fix.place] + fix.alsoAt), before].map { TextArgument.literal(TextSafety.line($0)) }
+        return text("cli.repair.change", own + [.literal(after)])
     }
 
     private func shown(_ places: [ContentPlace]) -> String {
         let hidden = places.count - Self.sheetsShown
         return places.prefix(Self.sheetsShown).map(content.place).joined(separator: "; ")
             + (hidden > 0 ? ". " + text("ui.repair.cant.more", [.integer(Int64(hidden))]) : "")
+    }
+
+    /// A line for every sheet stays a line here, under the change; a text that was cut is told by its length.
+    private func shownAfter(_ value: String, of kind: FixKind) -> String {
+        guard kind != .longText, value.contains("\n") else { return shown(value, isCut: true) }
+        return TextSafety.firstLines(value).map { line in
+            let line = TextSafety.line(line)
+            return "\n      " + (line.count > Self.textLimit ? line.prefix(Self.textLimit) + "\u{2026}" : line)
+        }.joined()
     }
 
     private func shown(_ value: String, isCut: Bool) -> String {

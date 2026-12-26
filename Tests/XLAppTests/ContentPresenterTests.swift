@@ -94,9 +94,12 @@ import XLCore
         #expect(text.others?.title == "Ещё листов: 2")
         #expect(text.others?.places == ["Лист «Archive», B7", "Лист «Notes», B7"])
         let name = try #require(rows.first { $0.id == .localName }?.list.rows.first)
-        #expect(name.others == nil && name.after.split(separator: "\n").count == 11)
+        #expect(name.others == nil && name.after.hasSuffix("\nSheet10!$B$2\n\u{2026} (14)"))
+        #expect(name.after.split(separator: "\n").count == 11 && name.spoken.contains(name.after))
         let file = ContentPresenter(language: .ru).listFile(input)
         #expect(file.records.count == 2)
+        // the saved list has every sheet
+        #expect(file.records.contains { $0.contains { $0.hasSuffix("\nSheet13!$B$2\nSheet14!$B$2") } })
         #expect(
             file.records.contains {
                 $0[0] == "Лист «Prices», A1:A3, ячеек: 3\nЛист «Archive», B7\nЛист «Notes», B7"

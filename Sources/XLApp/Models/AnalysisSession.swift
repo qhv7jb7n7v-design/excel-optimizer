@@ -363,7 +363,7 @@ public final class AnalysisSession {
             repaired: RepairedSizes(source: book.report.sourceSize, corrected: book.report.correctedSize),
             renamed: Self.sheetNames(of: book.preflight))
         model.onSaved = { [weak repair] in repair?.releaseFile() }
-        model.onRepairAgain = { [weak repair] in repair?.back() }
+        model.onRepairAgain = { [weak repair] in repair?.repairAgain() }
         current = model
     }
 

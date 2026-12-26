@@ -31,12 +31,16 @@ public struct ProblemDigest: Sendable {
         public let places: [String]
         /// The name of the operation that can fix it.
         public let fix: String?
+        /// "Repair the Workbook" can take it away.
+        public let isRepairable: Bool
     }
 
     public let topics: [Topic]
 
+    /// - Parameter isRepairable: `ProblemCatalog.isRepairable` of the workbook.
     public init(
-        _ findings: [Finding], localizer: Localizer, redaction: Redaction, describe: (ObjectRef) -> String
+        _ findings: [Finding], isRepairable: Bool = false, localizer: Localizer, redaction: Redaction,
+        describe: (ObjectRef) -> String
     ) {
         topics = ProblemTopic.allCases.compactMap { topic in
             let here = findings.filter { ProblemCatalog.topic(of: $0) == topic }
@@ -44,7 +48,9 @@ public struct ProblemDigest: Sendable {
             // a note does not go under the heading of a warning, though both have one code
             let problems = Dictionary(grouping: here) { Group(code: $0.code, severity: $0.severity) }
                 .map { group, findings in
-                    Self.problem(group, findings.inReportOrder, localizer, redaction, describe)
+                    Self.problem(
+                        group, findings.inReportOrder, isRepairable && topic == .opening, localizer, redaction,
+                        describe)
                 }
                 .sorted { $0.severity == $1.severity ? $0.code < $1.code : $0.severity > $1.severity }
             return Topic(
@@ -58,7 +64,7 @@ public struct ProblemDigest: Sendable {
     }
 
     private static func problem(
-        _ group: Group, _ findings: [Finding], _ localizer: Localizer, _ redaction: Redaction,
+        _ group: Group, _ findings: [Finding], _ isRepairable: Bool, _ localizer: Localizer, _ redaction: Redaction,
         _ describe: (ObjectRef) -> String
     ) -> Problem {
         let (code, severity) = (group.code, group.severity)
@@ -98,6 +104,7 @@ public struct ProblemDigest: Sendable {
             adviceLabel: localizer.string("md.problems.advice"),
             why: kind.map { _ in localizer.string("problem.\(code.rawValue).why\(form)") },
             advice: kind.map { _ in localizer.string("problem.\(code.rawValue).\(advice)") }, places: places,
-            fix: kind?.operation.map { localizer.string("md.optimize.opname.\($0.rawValue)") })
+            fix: kind?.operation.map { localizer.string("md.optimize.opname.\($0.rawValue)") },
+            isRepairable: isRepairable)
     }
 }

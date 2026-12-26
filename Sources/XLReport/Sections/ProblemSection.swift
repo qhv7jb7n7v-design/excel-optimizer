@@ -10,7 +10,10 @@ struct ProblemSection {
         describe: (ObjectRef) -> String
     ) -> [String] {
         let findings = (report.findings + report.modules.flatMap(\.findings)).filter { !covered.contains($0) }
-        let digest = ProblemDigest(findings, localizer: localizer, redaction: redaction, describe: describe)
+        let digest = ProblemDigest(
+            findings,
+            isRepairable: ProblemCatalog.isRepairable(findings, policy: report.policy, format: report.format),
+            localizer: localizer, redaction: redaction, describe: describe)
         var lines = ["## " + text("md.section.problems"), ""]
         for topic in digest.topics {
             lines += ["### " + TextSafety.markdown(topic.title), ""]
@@ -34,6 +37,7 @@ struct ProblemSection {
             lines.append("  - " + text("md.subjects", [.literal(problem.places.joined(separator: "; "))]))
         }
         if let fix = problem.fix { lines.append("  - " + text("md.problems.fix", [.literal(fix)])) }
+        if problem.isRepairable { lines.append("  - " + text("md.problems.repair")) }
         return lines
     }
 

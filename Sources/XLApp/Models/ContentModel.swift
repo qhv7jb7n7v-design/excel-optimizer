@@ -134,6 +134,14 @@ public final class ContentModel {
         }
     }
 
+    /// The corrected file is gone. Back to the checkboxes as they were; the same answers make another one.
+    func repairAgain() {
+        guard !isShutDown, case .repaired = state else { return }
+        book = nil
+        bookAnswers = nil
+        back()
+    }
+
     /// The copy is saved: the temporary file goes, the list of changes stays on the screen.
     public func releaseFile() {
         guard !isShutDown, !isWorking else { return }

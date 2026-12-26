@@ -148,7 +148,7 @@ struct OptimizeSection: View {
     private func perform(_ action: ExecutionFailurePresentation.Action) {
         let model = context.model
         switch action {
-        case .backToPlan:
+        case .backToPlan, .repairAgain:
             backToPlan()
         case .chooseTargetAgain, .confirmAgain:
             // the plan again, then "Save…": the sheet asks what the copy needs, the panel follows

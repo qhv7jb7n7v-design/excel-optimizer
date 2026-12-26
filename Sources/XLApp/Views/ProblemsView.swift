@@ -22,6 +22,9 @@ struct RepairOffer: View {
         if case .blocked = state { true } else { false }
     }
 
+    /// There is no way from a finding to the repair: it is done, or a cause stays and there is none.
+    static func isClosed(_ state: RepairState) -> Bool { isOver(state) || isBlocked(state) }
+
     static func isOver(_ state: RepairState) -> Bool {
         if case .repaired = state { true } else { false }
     }
@@ -57,7 +60,9 @@ struct ProblemsView: View {
             VStack(alignment: .leading, spacing: 12) {
                 ReportSubheading(topic.title)
                 ForEach(topic.rows) { row in
-                    ProblemRow(problem: row, text: text)
+                    ProblemRow(
+                        problem: row, text: text,
+                        repair: repair.flatMap { RepairOffer.isClosed($0.model.state) ? nil : $0.open })
                 }
                 if topic.topic == .opening, let repair {
                     RepairOffer(context: repair, text: text, lead: .repairAdvCanFix)
@@ -84,6 +89,8 @@ struct ProblemsView: View {
 struct ProblemRow: View {
     let problem: ReportProblemRow
     let text: ReportText
+    /// Opens the step of the repair.
+    var repair: (@MainActor () -> Void)?
 
     private var finding: ReportFindingRow { problem.finding }
 
@@ -101,6 +108,9 @@ struct ProblemRow: View {
                 if let why = problem.why { labelled(why) }
                 if let advice = problem.advice { labelled(advice) }
                 if let fix = problem.fix { line(fix) }
+                if problem.isRepairable, let repair {
+                    Button(text(.repairStart), action: repair).buttonStyle(.link)
+                }
                 DisclosureGroup(text(.details)) {
                     FindingDetails(finding: finding, text: text)
                 }

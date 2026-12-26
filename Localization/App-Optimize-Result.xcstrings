@@ -497,6 +497,22 @@
         }
       }
     },
+    "ui.optimize.failure.repairedGone": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The temporary repaired workbook is gone. Repair the workbook once more."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Временная починенная книга пропала. Почините ещё раз."
+          }
+        }
+      }
+    },
     "ui.optimize.failure.replacementDirectoryUnavailable": {
       "localizations": {
         "en": {
@@ -717,6 +733,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Сохранять нечего"
+          }
+        }
+      }
+    },
+    "ui.optimize.failure.title.repairedGone": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The repaired workbook is gone"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Починенная книга пропала"
           }
         }
       }
