@@ -27,6 +27,8 @@ public final class AnalysisSession {
     typealias OptimizationFactory = @Sendable (PreflightResult, URL) -> any OptimizationService
     /// The repair of a file Excel may not open, from the same two; nil: this one is not for us to repair.
     typealias RepairFactory = @Sendable (PreflightResult, URL) -> (any ContentRepairing)?
+    /// The service of the optimization of a corrected workbook, with what was agreed to before the repair.
+    typealias CorrectedFactory = @Sendable (RepairedBook, Set<WriteConfirmation>) -> any OptimizationService
 
     public private(set) var state: State = .empty
     /// Set when several files came at once and only the first one was opened: how many came.
@@ -62,6 +64,7 @@ public final class AnalysisSession {
     @ObservationIgnored private let access: Access
     @ObservationIgnored private let makeOptimization: OptimizationFactory
     @ObservationIgnored private let makeRepair: RepairFactory?
+    @ObservationIgnored private let makeCorrected: CorrectedFactory
     /// Ends the access to the file; kept while the report is on the screen, because the copy is made from it
     /// (O-1): no URL is stored for later and no bookmark is made. Called once.
     @ObservationIgnored private var release: (@Sendable () -> Void)?
@@ -110,6 +113,7 @@ public final class AnalysisSession {
         service: any AnalysisService, language: ReportLanguage, access: @escaping Access,
         optimization: @escaping OptimizationFactory = { SessionService(preflight: $0, sourceURL: $1) },
         repair: RepairFactory? = nil,
+        corrected: @escaping CorrectedFactory = { SessionService(repaired: $0, granted: $1) },
         openingDelay: Duration = .milliseconds(300), look: @escaping @Sendable (URL) -> FileFacts = { FileFacts($0) }
     ) {
         self.openingDelay = openingDelay
@@ -119,6 +123,7 @@ public final class AnalysisSession {
         self.access = access
         self.makeOptimization = optimization
         self.makeRepair = repair
+        self.makeCorrected = corrected
     }
 
     /// A closed window stops what it started: the analysis, and the optimization with a write that may be on its
@@ -380,7 +385,7 @@ public final class AnalysisSession {
         repairedPreflight = book?.preflight
         guard let book, let repair, let source, case .report(let result) = state else { return }
         let model = OptimizationModel(
-            service: SessionService(repaired: book, granted: repair.isSigned ? [.signedPackage] : []),
+            service: makeCorrected(book, repair.isSigned ? [.signedPackage] : []),
             source: source, analyzed: AnalyzedRanges(result.snapshot),
             repaired: RepairedSizes(source: book.report.sourceSize, corrected: book.report.correctedSize),
             renamed: Self.sheetNames(of: book.preflight))
