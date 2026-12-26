@@ -157,6 +157,13 @@ private struct Canceller: ExecutionProgress {
     }
 }
 
+private struct AtWriting: ExecutionProgress {
+    let action: @Sendable () -> Void
+    func report(_ phase: ExecutionPhase, done: Int64, total: Int64) {
+        if phase == .writing, done == 0 { action() }
+    }
+}
+
 /// An added attribute that changes nothing: a fix for a workbook without a cause.
 private func harmlessFix(_ context: AnalysisContext) throws -> ContentProposal {
     let sheet = try #require(context.sheets.entries.first?.part)
@@ -331,6 +338,33 @@ private func givingUpWork(byDiscard: Bool) async throws -> Duration {
         try handle.close()
         await #expect(throws: ExecutionError.self) { try await desk.save(book) }
         #expect(!FileManager.default.fileExists(atPath: desk.target.path))
+    }
+
+    /// No CRC knows the time in the header of an entry: only the hash of the whole file does.
+    @Test func aByteOfAHeaderChangedBetweenTheWritesIsRefused() async throws {
+        let desk = try Desk()
+        let progress = Progress()
+        let session = try await desk.session()
+        let book = try await session.repairAll(progress: progress)
+        let file = try #require(progress.temporaryFiles.last ?? nil)
+        @Sendable func flip() throws {
+            var bytes = try desk.data(file)
+            bytes[10] ^= 1
+            let handle = try FileHandle(forWritingTo: file)
+            try handle.write(contentsOf: bytes)
+            try handle.close()
+        }
+        try flip()
+        await #expect(throws: ExecutionError.sourceChanged) { try await desk.save(book) }
+        try flip()
+        // after the first look, while the copy is being written
+        await #expect(throws: ExecutionError.sourceChanged) {
+            try await desk.save(book, progress: AtWriting { try? flip() })
+        }
+        #expect(!FileManager.default.fileExists(atPath: desk.target.path))
+        try flip()
+        _ = try await desk.save(book)
+        await session.discard()
     }
 
     // MARK: Where the file lies
