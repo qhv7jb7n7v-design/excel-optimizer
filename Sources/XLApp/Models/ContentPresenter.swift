@@ -152,8 +152,23 @@ public struct ContentPresenter: Sendable {
             causes: input.causes.prefix(limit).enumerated().map { SimpleItem(id: $0.offset, title: $0.element.text) },
             moreCauses: count > limit ? string(.repairMore, number(count - limit)) : nil,
             section: string(.repairSection), hint: string(.repairHint), signature: signature(input),
-            rows: input.questions.map { row($0, isOn: input.answers.accepted.contains($0.kind)) },
-            footer: string(.repairKeep))
+            rows: input.questions.map {
+                row(
+                    $0, isOn: input.answers.accepted.contains($0.kind), isRevised: input.revised.contains($0.kind))
+            },
+            footer: string(.repairKeep), attention: input.attention)
+    }
+
+    /// Said when the screen comes back by itself; nil: there is nothing to look at.
+    func attentionWords(_ input: RepairInput) -> String? {
+        switch input.attention {
+        case .question(let kind): name(kind) + ". " + string(.repairRevised)
+        case .name(let sheet):
+            input.questions.lazy.flatMap(\.names).first { $0.sheet == sheet }.flatMap { name in
+                name.problem.map { field(name).spoken + ". " + words($0) }
+            }
+        case nil: nil
+        }
     }
 
     private func signature(_ input: RepairInput) -> SimpleQuestionRow? {
@@ -164,18 +179,20 @@ public struct ContentPresenter: Sendable {
             spoken: title + ". " + text)
     }
 
-    private func row(_ question: RepairQuestion, isOn: Bool) -> RepairRow {
+    private func row(_ question: RepairQuestion, isOn: Bool, isRevised: Bool) -> RepairRow {
         let count = question.changes.count
         let text = ([question.kind.words.map { string($0.text) }] + question.additions.map(words))
             .compactMap(\.self).joined(separator: " ")
         return RepairRow(
             id: question.kind, title: title(question.kind, count: count), text: text, isOn: isOn,
             spoken: string(.repairSpoken, .literal(name(question.kind)), .literal(text), number(count)),
-            names: question.names.map(field),
+            notice: isRevised ? string(.repairRevised) : nil, names: question.names.map(field),
             list: list(
                 shownChanges(question, limit: RepairList.rowLimit), count: count,
                 title: string(.repairListShow, number(count)),
-                canSave: question.kind == .longText || count > RepairList.rowLimit))
+                canSave: question.kind == .longText || count > RepairList.rowLimit,
+                // of a single change, the checkbox over it has said that
+                notes: count > 1))
     }
 
     private func title(_ kind: ConsentKind, count: Int) -> String {
@@ -191,6 +208,7 @@ public struct ContentPresenter: Sendable {
     private func words(_ addition: RepairAddition) -> String? {
         switch addition {
         case .recalculates: string(.repairQAlsoRecalculates)
+        case .references(let count): string(.repairQAlsoReferences, number(count))
         case .formulaMacros: string(.repairQAlsoFormulaMacros)
         case .mention(let kind, let oldName):
             kind.words.map { string($0, .literal(TextSafety.line(oldName))) }
@@ -211,13 +229,31 @@ public struct ContentPresenter: Sendable {
     // MARK: The list of changes
 
     /// `changes`: at least the first `rowLimit` of `count`; the rest is not looked at for a screen.
-    private func list(_ changes: [RepairChange], count: Int, title: String, canSave: Bool) -> RepairList {
+    private func list(_ changes: [RepairChange], count: Int, title: String, canSave: Bool, notes: Bool = true)
+        -> RepairList
+    {
         let hidden = count - RepairList.rowLimit
         return RepairList(
-            title: title, rows: changes.prefix(RepairList.rowLimit).map(row),
+            title: title,
+            hint: localizer.language == .ru && changes.prefix(RepairList.rowLimit).contains(where: Self.showsFormula)
+                ? string(.repairListAsInFile) : nil,
+            rows: changes.prefix(RepairList.rowLimit).map { row($0, notes: notes) },
             more: hidden > 0 ? string(.repairListMore, number(hidden)) : nil,
             save: canSave
                 ? RepairSaveButton(title: string(.repairListSave), warning: string(.repairListWarning)) : nil)
+    }
+
+    /// Of a function, or of several arguments: an address looks the same in every language.
+    private static func showsFormula(_ change: RepairChange) -> Bool {
+        guard change.id.kind == .argumentCount || change.id.kind == .nameWithoutSheet else {
+            // a text of a cell may begin with the sign too, but it has a kind of its own
+            return change.id.kind != .longText
+                && [change.before, change.after].contains { text in
+                    if case .content(let text) = text { text.hasPrefix("=") && text.contains("(") } else { false }
+                }
+        }
+        if case .content(let text) = change.before { return text.contains("(") || text.contains(",") }
+        return false
     }
 
     /// A name that may not be used is not what the sheet will be called.
@@ -227,7 +263,7 @@ public struct ContentPresenter: Sendable {
             guard case .sheet(let sheet, _) = change.place, wrong.contains(sheet) else { return change }
             return RepairChange(
                 id: change.id, place: change.place, alsoAt: change.alsoAt, before: change.before,
-                after: .content("\u{2014}"), loss: change.loss)
+                after: .content("\u{2014}"), loss: change.loss, references: change.references)
         }
     }
 
@@ -243,18 +279,13 @@ public struct ContentPresenter: Sendable {
         {
             return error
         }
-        if case .content(let text) = change.after, !text.isEmpty {
-            return TextSafety.firstLines(text).joined(separator: "\n")
-        }
         return shown(change.after)
     }
 
-    private func row(_ change: RepairChange) -> RepairListRow {
+    private func row(_ change: RepairChange, notes: Bool) -> RepairListRow {
         let (place, before, after) = (content.place(change.place), shown(change.before), shownAfter(change))
-        var whole: RepairWholeText?
-        if case .long(let text) = change.before {
-            whole = RepairWholeText(title: string(.repairListWholeText), text: TextSafety.sanitized(text))
-        }
+        let note =
+            notes && change.references > 0 ? string(.repairQAlsoReferences, number(change.references)) : nil
         let others: RepairOtherPlaces? =
             change.alsoAt.isEmpty
             ? nil
@@ -263,13 +294,17 @@ public struct ContentPresenter: Sendable {
                 places: change.alsoAt.map(content.place))
         return RepairListRow(
             id: change.id, place: place, others: others, beforeTitle: string(.repairListWas), before: before,
-            afterTitle: string(.repairListWill), after: after, whole: whole,
-            spoken: string(.repairListSpoken, .literal(place), .literal(before), .literal(after)))
+            afterTitle: string(.repairListWill), after: after, note: note,
+            wholes: [
+                whole(change.before, .repairListWholeBefore), whole(change.after, .repairListWholeAfter),
+            ].compactMap(\.self),
+            spoken: [string(.repairListSpoken, .literal(place), .literal(before), .literal(after)), note]
+                .compactMap(\.self).joined(separator: " "))
     }
 
     private func shown(_ text: RepairText) -> String {
         switch text {
-        case .content(let text): text.isEmpty ? string(.repairWasEmptyHeading) : TextSafety.sanitized(text)
+        case .content(let text): text.isEmpty ? string(.repairWasEmptyHeading) : Self.short(text) ?? sanitized(text)
         case .described(let key): string(key)
         case .long(let text): string(.repairListCharacters, number(text.utf16.count))
         case .cut(let text):
@@ -277,10 +312,40 @@ public struct ContentPresenter: Sendable {
         }
     }
 
+    private func sanitized(_ text: String) -> String { TextSafety.sanitized(text) }
+
+    /// All of what is not all in the row: it can be read before the tick.
+    private func whole(_ text: RepairText, _ title: UIKey) -> RepairWholeText? {
+        switch text {
+        case .described: nil
+        case .content(let text): Self.short(text) == nil ? nil : RepairWholeText(title: string(title), content: text)
+        case .long(let text), .cut(let text): RepairWholeText(title: string(title), content: text)
+        }
+    }
+
+    private static let lineLimit = 10
+    /// A `Text` of more takes a page, and one of a million characters stops the window.
+    private static let characterLimit = 1_000
+
+    /// The beginning of a text with too many lines or characters for a row; nil: it is shown as it is.
+    static func short(_ text: String) -> String? {
+        let head = text.prefix(characterLimit)
+        // of the whole text, without a copy of it
+        let lines = text.utf8.reduce(1) { $1 == UInt8(ascii: "\n") ? $0 + 1 : $0 }
+        guard head.endIndex < text.endIndex || lines > lineLimit else { return nil }
+        let shown = head.split(separator: "\n", maxSplits: lineLimit, omittingEmptySubsequences: false)
+            .prefix(lineLimit).joined(separator: "\n")
+        guard lines > lineLimit else { return TextSafety.sanitized(shown) + "\u{2026}" }
+        return TextSafety.sanitized(shown) + "\n\u{2026} (\(lines))"
+    }
+
     /// The last whole words of a text that was cut.
     private func tail(_ text: String) -> String {
-        let end = TextSafety.line(String(text.suffix(40))).trimmingCharacters(in: .whitespacesAndNewlines)
-        guard text.count > 40, let space = end.firstIndex(of: " "), end.index(after: space) < end.endIndex else {
+        let last = text.suffix(40)
+        let end = TextSafety.line(String(last)).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard last.startIndex > text.startIndex, let space = end.firstIndex(of: " "),
+            end.index(after: space) < end.endIndex
+        else {
             return end
         }
         return String(end[end.index(after: space)...])

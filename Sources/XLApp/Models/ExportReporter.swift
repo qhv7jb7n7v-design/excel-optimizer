@@ -166,16 +166,20 @@ enum ReportExporter {
 
 extension AnalysisSession {
     /// The report on the screen as a file, with a new key each call.
-    public func export(_ kind: ExportKind) throws -> ReportFile {
+    public func export(_ kind: ExportKind) throws -> ReportFile { try exporting(kind)() }
+
+    /// The same as work for another thread: the report of a big workbook takes seconds.
+    func exporting(_ kind: ExportKind) throws -> @Sendable () throws -> ReportFile {
         guard case .report(let result) = state else { throw ExportError.noReport }
-        return try ReportExporter.file(result, as: kind, language: language, source: source)
+        let (language, source) = (language, source)
+        return { try ReportExporter.file(result, as: kind, language: language, source: source) }
     }
 }
 
 // MARK: - the report of the optimization (design 3.2, section 7)
 
 /// What the result on the screen was made of.
-private struct OptimizationRun {
+private struct OptimizationRun: Sendable {
     let report: ExecutionReport
     let outcome: OptimizationOutcome
 }
@@ -314,28 +318,36 @@ extension AnalysisSession {
 
     /// The report of the result on the screen as a file, with a new key each call. It holds the names of the
     /// sheets and the SHA-256 of the book. Of a repaired workbook: from the file the person opened, with the fixes.
-    public func exportOptimization(_ kind: ExportKind) throws -> ReportFile {
+    public func exportOptimization(_ kind: ExportKind) throws -> ReportFile { try exportingOptimization(kind)() }
+
+    /// The same as work for another thread: half a million fixes are seconds.
+    func exportingOptimization(_ kind: ExportKind) throws -> @Sendable () throws -> ReportFile {
         guard case .report(let result) = state, let model = optimization,
             let preflight = repair == nil ? result.preflight : repairedPreflight, let proposal = model.proposal,
             let run = optimizationRun
         else { throw ExportError.noReport }
-        let report = ReportExporter.optimizationReport(
-            run.report, outcome: run.outcome, preflight: preflight, proposal: proposal, reasons: model.reasons,
-            counts: model.counts)
-        let source = result.file.name.value
-        let file: ReportFile
-        if case .repaired(_, let repaired)? = repair?.state {
-            file = try ReportExporter.repairFile(
-                ContentRepairReport(repair: repaired, copySize: run.report.resultSize, optimization: report),
-                of: source, as: kind, language: language)
-        } else if repair == nil {
-            file = try ReportExporter.optimizationFile(report, of: source, as: kind, language: language)
-        } else {
-            throw ExportError.noReport
+        var repaired: ContentReport?
+        if let repair {
+            guard case .repaired(_, let report) = repair.state else { throw ExportError.noReport }
+            repaired = report
         }
-        return ReportFile(
-            kind: file.kind, data: file.data, defaultName: file.defaultName, source: self.source,
-            copy: run.outcome == .written ? SourceMark(run.report.target) : nil,
-            warning: optimizationReportWarning)
+        let (reasons, counts, name, language) = (model.reasons, model.counts, result.file.name.value, language)
+        let (source, warning, fixes) = (source, optimizationReportWarning, repaired)
+        return {
+            let report = ReportExporter.optimizationReport(
+                run.report, outcome: run.outcome, preflight: preflight, proposal: proposal, reasons: reasons,
+                counts: counts)
+            let file =
+                if let fixes {
+                    try ReportExporter.repairFile(
+                        ContentRepairReport(repair: fixes, copySize: run.report.resultSize, optimization: report),
+                        of: name, as: kind, language: language)
+                } else {
+                    try ReportExporter.optimizationFile(report, of: name, as: kind, language: language)
+                }
+            return ReportFile(
+                kind: file.kind, data: file.data, defaultName: file.defaultName, source: source,
+                copy: run.outcome == .written ? SourceMark(run.report.target) : nil, warning: warning)
+        }
     }
 }

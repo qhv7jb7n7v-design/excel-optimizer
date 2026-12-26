@@ -11,6 +11,10 @@ public final class ContentModel {
     /// Of the list, with what is typed; the list itself is read again only before a repair.
     public private(set) var questions: [RepairQuestion] = []
     public private(set) var wasCancelled = false
+    /// The checkboxes whose tick a new name took away; until they are ticked again.
+    public private(set) var revised: Set<ConsentKind> = []
+    /// Where to look after a repair that did not begin; until the next answer.
+    public private(set) var attention: RepairAttention?
     /// The corrected workbook, kept until other answers are repaired or the file is given back.
     public private(set) var book: RepairedBook?
 
@@ -67,10 +71,18 @@ public final class ContentModel {
         if case .working = state { true } else { false }
     }
 
+    /// Another workbook would take the ticks and the typed names away. Not after the repair: they have done their work.
+    var hasAnswersToLose: Bool {
+        switch state {
+        case .choosing, .blocked, .failed: answers != RepairAnswers()
+        case .listing, .working, .repaired: false
+        }
+    }
+
     public func input(fileName: String, causes: [RepairCause]) -> RepairInput {
         RepairInput(
             fileName: fileName, state: state, answers: answers, causes: causes, questions: questions,
-            isSigned: isSigned, wasCancelled: wasCancelled)
+            isSigned: isSigned, wasCancelled: wasCancelled, revised: revised, attention: attention)
     }
 
     // MARK: Answers
@@ -81,7 +93,12 @@ public final class ContentModel {
         switch action {
         case .accept(let kind, let isOn):
             guard questions.contains(where: { $0.kind == kind }) else { return }
-            if isOn { answers.accepted.insert(kind) } else { answers.accepted.remove(kind) }
+            if isOn {
+                answers.accepted.insert(kind)
+                revised.remove(kind)
+            } else {
+                answers.accepted.remove(kind)
+            }
         case .acceptSignature(let isOn): answers.signatureAccepted = isSigned && isOn
         case .rename(let sheet, let name):
             guard let first = suggested[sheet] else { return }
@@ -90,6 +107,7 @@ public final class ContentModel {
         case .saveList: return
         }
         wasCancelled = false
+        attention = nil
     }
 
     // MARK: The repair
@@ -99,6 +117,7 @@ public final class ContentModel {
         guard canRepair, case .choosing(let proposal) = state else { return }
         let wanted = ContentAnswers(sheetNames: answers.sheetNames)
         wasCancelled = false
+        attention = nil
         if let book, bookAnswers == wanted {
             state = .repaired(proposal, book.report)
             return
@@ -258,8 +277,14 @@ public final class ContentModel {
             guard self.run == run else { return }
             show(proposal, made, listedFor: wanted)
             guard case .choosing = state else { return }
-            if case .success(let made) = made { answers.accepted.formIntersection(made.unchanged) }
-            guard canRepair else { return }
+            if case .success(let made) = made {
+                revised = Set(made.questions.map(\.kind)).subtracting(made.unchanged)
+                answers.accepted.formIntersection(made.unchanged)
+            }
+            guard canRepair else {
+                attention = questions.first { revised.contains($0.kind) }.map { .question($0.kind) }
+                return
+            }
             state = .working(proposal, RepairProgress(phase: .fixing, fraction: 0))
         }
         let accepted = answers.accepted.intersection(questions.map(\.kind))
@@ -278,6 +303,11 @@ public final class ContentModel {
         }
         continuation.finish()
         await reader.value
+        if self.run != run, !isShutDown, case .success = outcome {
+            // cancelled when the file was ready: nobody will ask for it. The next work waits for this task.
+            await repairing.discard()
+            return
+        }
         finish(outcome, proposal, wanted, run: run)
     }
 
@@ -305,6 +335,7 @@ public final class ContentModel {
             // the person can put it right, at the field
             refused[sheet] = (answers.sheetNames[sheet] ?? suggested[sheet] ?? "", problem)
             renameInQuestions()
+            attention = .name(sheet)
             state = .choosing(proposal)
         case .failure(let error): state = .failed(proposal, error)
         }

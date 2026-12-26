@@ -833,6 +833,38 @@
         }
       }
     },
+    "ui.repair.leave.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What you ticked and typed for this workbook will be lost. The original file is not changed."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отметки и новые имена листов для этой книги пропадут. Исходный файл не изменяется."
+          }
+        }
+      }
+    },
+    "ui.repair.leave.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go to another workbook?"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перейти к другой книге?"
+          }
+        }
+      }
+    },
     "ui.repair.left": {
       "localizations": {
         "en": {
@@ -845,6 +877,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Осталось отметить исправлений: %1$lld. Без них Excel может не открыть копию."
+          }
+        }
+      }
+    },
+    "ui.repair.list.asInFile": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The formulas are shown as they are in the file: function names are in English, and the arguments are separated by commas."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Формулы показаны так, как записаны в файле: функции названы по-английски, аргументы разделены запятыми. В русском Excel они выглядят иначе."
           }
         }
       }
@@ -982,13 +1030,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Save the List…"
+            "value": "Save the Whole List…"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Сохранить список…"
+            "value": "Сохранить весь список…"
           }
         }
       }
@@ -1057,18 +1105,34 @@
         }
       }
     },
-    "ui.repair.list.wholeText": {
+    "ui.repair.list.wholeAfter": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The whole text"
+            "value": "Show all of “After”"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Весь текст"
+            "value": "Показать всё, что станет"
+          }
+        }
+      }
+    },
+    "ui.repair.list.wholeBefore": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show all of “Before”"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать всё, что было"
           }
         }
       }
@@ -1517,6 +1581,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "При открытии Excel посчитает всю книгу: сегодняшняя дата и случайные числа обновятся."
+          }
+        }
+      }
+    },
+    "ui.repair.q.also.references": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The name will change in formulas and in other places that refer to the sheet: %1$lld."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имя изменится в формулах и других местах, где на лист ссылаются: %1$lld."
           }
         }
       }
@@ -2253,6 +2333,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Осталось сохранить копию"
+          }
+        }
+      }
+    },
+    "ui.repair.revised": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The new sheet name changed what this line says. Read it and tick it again."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Из-за нового имени листа здесь изменились последствия. Прочитайте и отметьте снова."
           }
         }
       }

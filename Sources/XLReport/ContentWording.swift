@@ -1,5 +1,13 @@
 import XLCore
 
+extension ContentFix {
+    /// The formulas and the other places that get the new name of a sheet together with the sheet itself.
+    public var renamedReferences: Int {
+        // the module offers no such fix without the edit of the name itself
+        kind == .longSheetName ? max(0, edits.count - 1) : 0
+    }
+}
+
 /// The words of a corrected workbook that the screens, the list of changes and the report share. The texts of the
 /// fixes are those of the catalog of the screens (design 7.2).
 public struct ContentWording: Sendable {
