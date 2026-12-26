@@ -7,7 +7,8 @@ import XLReport
 
 struct RepairOptions: Equatable {
     var file: String
-    /// The checkboxes the person ticks; `acceptsAll`: every one the list has.
+    /// The checkboxes the person ticks; `acceptsAll`: every one that takes neither a formula nor data. The others are
+    /// HIGH, and only their own word accepts them (ADR-0015).
     var accept: [ConsentKind] = []
     var acceptsAll = false
     /// "Old=New", as typed.
@@ -19,9 +20,37 @@ struct RepairOptions: Equatable {
     var overwrite = false
     var json = false
     var verbose = false
+    /// As typed, for the command that a refusal suggests.
+    var arguments: [String] = []
 
     /// Without a word of consent and without a place for the copy the command only shows.
     var writes: Bool { !accept.isEmpty || acceptsAll || out != nil }
+
+    func accepts(_ kind: ConsentKind) -> Bool {
+        accept.contains(kind) || (acceptsAll && kind.heaviestLoss.risk != .high)
+    }
+
+    /// The typed command with what it lacks; first, because a "--" may end the options. nil: it has characters that a
+    /// terminal would not show as they are.
+    func command(accepting kinds: [ConsentKind], confirming confirmations: [WriteConfirmation]) -> String? {
+        var words = ["xlopt", "repair"]
+        if !kinds.isEmpty { words += ["--accept", kinds.map(\.rawValue).joined(separator: ",")] }
+        if !confirmations.isEmpty { words += ["--confirm", confirmations.map(\.rawValue).joined(separator: ",")] }
+        let command = (words + arguments.map(Self.quoted)).joined(separator: " ")
+        return TextSafety.line(command) == command ? command : nil
+    }
+
+    private static func quoted(_ word: String) -> String {
+        let isPlain = word.utf8.allSatisfy { byte in
+            switch byte {
+            case UInt8(ascii: "a")...UInt8(ascii: "z"), UInt8(ascii: "A")...UInt8(ascii: "Z"),
+                UInt8(ascii: "0")...UInt8(ascii: "9"):
+                true
+            default: "-_./,:+@%".utf8.contains(byte)
+            }
+        }
+        return isPlain && !word.isEmpty ? word : "'" + word.replacingOccurrences(of: "'", with: "'\\''") + "'"
+    }
 }
 
 enum RepairInvocation: Equatable {
@@ -32,9 +61,9 @@ enum RepairInvocation: Equatable {
 extension ArgumentParser {
     static func repair(_ arguments: [String]) throws(UsageError) -> RepairInvocation {
         let scanned = try scan(
-            arguments, valued: ["--confirm", "--out", "--list", "--lang"],
+            arguments, valued: ["--out", "--list", "--lang"],
             flags: ["--no-optimize", "--overwrite", "--json", "--verbose", "--help", "-h"],
-            repeatable: ["--accept", "--sheet-name"])
+            repeatable: ["--accept", "--confirm", "--sheet-name"])
         _ = try reportFormat(scanned)
         var accept: [ConsentKind] = []
         var acceptsAll = false
@@ -64,7 +93,8 @@ extension ArgumentParser {
             file: file, accept: accept, acceptsAll: acceptsAll, sheetNames: scanned.repeated["--sheet-name"] ?? [],
             confirm: confirmations, optimizes: !scanned.seen.contains("--no-optimize"), out: scanned.values["--out"],
             list: scanned.values["--list"], overwrite: scanned.seen.contains("--overwrite"),
-            json: scanned.seen.contains("--json"), verbose: scanned.seen.contains("--verbose"))
+            json: scanned.seen.contains("--json"), verbose: scanned.seen.contains("--verbose"),
+            arguments: arguments)
         return .run(options)
     }
 }
@@ -213,7 +243,7 @@ struct RepairCommand {
 
         // 2. Only the list, or not every consequence is accepted
         let required = gate.policy.writeConfirmations
-        let missing = options.acceptsAll ? [] : consents.map(\.kind).filter { !options.accept.contains($0) }
+        let missing = consents.map(\.kind).filter { !options.accepts($0) }
         let unconfirmed = required.filter { !options.confirm.contains($0) }
         if !options.writes {
             var lines = words.list(proposal, consents, of: gate) + [""]
@@ -228,13 +258,17 @@ struct RepairCommand {
                 Outcome(exitCode: ExitCode.success))
         }
         if !missing.isEmpty || !unconfirmed.isEmpty {
-            let errors =
+            var errors =
                 missing.map { messages.error("cli.repair.error.accept", [$0.rawValue, words.name($0)]) }
                 + unconfirmed.map { confirmation in
                     messages.error(
                         "cli.optimize.error.confirmation",
                         [confirmation.rawValue, messages.text("md.confirmation.\(confirmation.rawValue)")])
                 }
+            if options.acceptsAll, !missing.isEmpty { errors.insert(messages.error("cli.repair.error.all"), at: 0) }
+            if let command = options.command(accepting: missing, confirming: unconfirmed) {
+                errors.append(messages.error("cli.repair.error.command", [command]))
+            }
             return show(
                 RepairListing(.consentRequired, gate, proposal, missing: missing),
                 words.list(proposal, consents, of: gate),

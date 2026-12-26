@@ -159,13 +159,60 @@ private func codes(_ url: URL) async -> [AuditFailure] {
             #expect(some.exitCode == 5)
             #expect(
                 some.errors == [
-                    "xlopt: not accepted, add --accept lost: Fix places where something is already gone"
+                    "xlopt: not accepted, add --accept lost: Fix places where something is already gone",
+                    "xlopt: if you agree, run: xlopt repair --accept lost \(twoCauses) --accept record --out \(out)",
                 ])
             // a place for the copy is no consent
             let none = await run([twoCauses, "--out", out, "--json"])
-            #expect(none.exitCode == 5 && none.errors.count == 2)
+            #expect(none.exitCode == 5 && none.errors.count == 3)
             #expect(json(none)["outcome"] as? String == "consentRequired")
             #expect(names(in: folder).isEmpty)
+        }
+    }
+
+    /// `all` is one checkbox for everything, and a loss of formulas or data needs its own (ADR-0015).
+    @Test func allDoesNotAcceptALoss() async throws {
+        try await withFolder { folder in
+            for (name, kind) in [
+                ("pos_long_text_two_cells", "long-text"), ("pos_header_code_at_255", "header"),
+                ("pos_not_number_words", "not-number"), ("pos_floor_three", "rounding"),
+                ("pos_bad_address_value", "address"),
+            ] {
+                let source = folder.appending(path: "It's \(name).xlsx").path
+                try FileManager.default.copyItem(atPath: fixture("REPAIR-001/\(name).xlsx"), toPath: source)
+                let before = names(in: folder)
+                let out = folder.appending(path: "\(name).xlsx").path
+                let refused = await run([source, "--accept", "all", "--out", out])
+                #expect(refused.exitCode == 5 && names(in: folder) == before, "\(name)")
+                #expect(text(refused).contains("[\(kind)] "), "\(name)")
+                #expect(refused.errors.first?.contains("“all” does not accept the loss") == true, "\(name)")
+                let quoted = "'" + source.replacingOccurrences(of: "'", with: "'\\''") + "'"
+                let command = "xlopt repair --accept \(kind) \(quoted) --accept all --out \(out)"
+                #expect(refused.errors.last == "xlopt: if you agree, run: " + command, "\(name)")
+                let named = await run(["--accept", kind, source, "--accept", "all", "--out", out])
+                #expect(named.exitCode == 0, "\(name)")
+            }
+        }
+    }
+
+    @Test func theSuggestedCommandKeepsWhatWasTyped() throws {
+        func command(_ arguments: [String]) throws -> String? {
+            guard case .run(let options) = try ArgumentParser.repair(arguments) else { return nil }
+            return options.command(accepting: [.longText], confirming: [.signedPackage])
+        }
+        #expect(
+            try command(["--confirm", "signedPackage", "--", "-a b.xlsx"])
+                == "xlopt repair --accept long-text --confirm signedPackage --confirm signedPackage -- '-a b.xlsx'")
+        #expect(try command(["a\nb.xlsx"]) == nil)
+    }
+
+    /// The list shows the length of a long text, not the text.
+    @Test func aLongTextIsSavedWithTheList() async {
+        for (language, promise) in [("en", "shown below"), ("ru", "ниже")] {
+            for name in ["pos_long_text_two_cells", "pos_header_code_at_255"] {
+                let shown = text(await run([fixture("REPAIR-001/\(name).xlsx"), "--lang", language]))
+                #expect(shown.contains("--list") && !shown.contains(promise), "\(name) \(language)")
+            }
         }
     }
 
@@ -236,6 +283,15 @@ private func codes(_ url: URL) async -> [AuditFailure] {
             #expect(help.contains("\n  \(kind.rawValue) ") == RepairWords.hasText(for: kind), "\(kind.rawValue)")
         }
         #expect(help.split(separator: "\n").allSatisfy { $0.count <= 80 })
+        // those that `all` leaves out have a list of their own
+        let lists = help.components(separatedBy: "\n\n").filter {
+            $0.contains("\n  record ") || $0.contains("\n  address ")
+        }
+        #expect(lists.count == 2)
+        for kind in ConsentKind.allCases where RepairWords.hasText(for: kind) {
+            #expect(
+                lists.last?.contains("\n  \(kind.rawValue) ") == (kind.heaviestLoss.risk == .high), "\(kind.rawValue)")
+        }
     }
 
     @Test func aRefusalOfTheDiagnosisIsSaidInWords() {

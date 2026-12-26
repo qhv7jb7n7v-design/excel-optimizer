@@ -65,6 +65,15 @@ struct RepairWords {
         }
     }
 
+    /// The app shows a long text in full below its checkbox; the terminal shows the length and sends to `--list`.
+    private func textKey(_ kind: ConsentKind) -> String {
+        switch kind {
+        case .longText: "cli.repair.q.longText.text"
+        case .header: "cli.repair.q.header.text"
+        default: Self.key(kind) + ".text"
+        }
+    }
+
     private func title(_ kind: ConsentKind, _ count: Int) -> String {
         Self.hasText(for: kind) ? text(Self.key(kind) + ".title", [.integer(Int64(count))]) : kind.rawValue
     }
@@ -84,7 +93,7 @@ struct RepairWords {
         for consent in consents {
             let own = consent.fixes.compactMap { fixes[$0] }
             lines += ["", "[\(consent.kind.rawValue)] " + title(consent.kind, own.count)]
-            if Self.hasText(for: consent.kind) { lines.append("  " + text(Self.key(consent.kind) + ".text")) }
+            if Self.hasText(for: consent.kind) { lines.append("  " + text(textKey(consent.kind))) }
             lines += additions(consent, own, hasMacros).map { "  " + $0 }
             lines += own.prefix(Self.placeLimit).map { "  - " + row($0) }
             if own.count > Self.placeLimit {
