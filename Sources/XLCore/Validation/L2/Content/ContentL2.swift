@@ -69,6 +69,8 @@ private struct ContentCheck {
     /// Formulas that are gone, and those that lost their value.
     private var (lostFormulas, clearedValues) = (0, 0)
     private var isClearing: [Bool]
+    /// As the copy has them.
+    private var mergeCounts: [PartName: String] = [:]
 
     /// One file has no use for more.
     private static let mostFailures = 1_000
@@ -167,6 +169,7 @@ private struct ContentCheck {
         }
 
         checkLosses()
+        checkUnfinished()
         try checkLines()
         let consequences = ContentConsequences(fixes, books, source, changed: changed)
         for failure in try await consequences.failures() where known.insert(failure).inserted {
@@ -257,6 +260,12 @@ private struct ContentCheck {
             judge(rules.whole(fix, index), number, fix.edits.first?.part)
             if losses[index] > fix.loss { fail(.heavierLoss, fix.edits.first?.part, number) }
             if fix.recalculates, !isClearing[index] { fail(.recalculation, fix.edits.first?.part, number) }
+        }
+    }
+
+    private mutating func checkUnfinished() {
+        for index in rules.unfinished(mergeCounts: mergeCounts) {
+            fail(.otherText, fixes[index].edits.first?.part, Int32(index))
         }
     }
 
@@ -533,6 +542,8 @@ private struct ContentCheck {
             }
             return
         }
+        let merges = new.children.first { $0.isNamed(.spreadsheetML, "mergeCells") }
+        mergeCounts[part] = merges?.attribute("count")
         // a list may have as many children as there are fixes: each is read once
         var children: [Int: [ObservedElement]] = [:]
         for ref in refs {

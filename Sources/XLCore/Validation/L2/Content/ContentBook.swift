@@ -39,6 +39,7 @@ final class ContentBook {
     let limits: ReadLimits
     /// Under the names as `key` has them.
     private let parts: [String: PartName]
+    private var held: [ContentStrays.Kind: Bool] = [:]
     private var roots: [PartName: ObservedElement?] = [:]
     /// More than this is no styles or workbook part anyone has.
     private static let longest = 64 << 20
@@ -53,7 +54,7 @@ final class ContentBook {
     // MARK: parts
 
     /// `%20` and a space, "A" and "a" lead to one part (OPC, 6.2.2.3).
-    private static func key(_ path: String) -> String { decoded(path).lowercased() }
+    static func key(_ path: String) -> String { decoded(path).lowercased() }
 
     static func decoded(_ text: String) -> String {
         guard text.utf8.contains(UInt8(ascii: "%")) else { return text }
@@ -78,6 +79,13 @@ final class ContentBook {
 
     /// The part a target leads to, from the part that has the relationship; nil: the package.
     func part(target: String, from source: PartName?) -> PartName? {
+        Self.path(target, from: source).flatMap(part)
+    }
+
+    static func isSamePath(_ a: String?, _ b: String?) -> Bool { a.map(key) == b.map(key) }
+
+    /// As a path of the archive, whether there is something or not.
+    static func path(_ target: String, from source: PartName?) -> String? {
         let path = target.split(separator: "#", omittingEmptySubsequences: false).first ?? ""
         guard !path.isEmpty else { return nil }
         var steps: [Substring] = []
@@ -87,7 +95,7 @@ final class ContentBook {
         for step in path.replacing("\\", with: "/").split(separator: "/") where step != "." {
             if step == ".." { _ = steps.popLast() } else { steps.append(Substring(step)) }
         }
-        return part("/" + steps.joined(separator: "/"))
+        return "/" + steps.joined(separator: "/")
     }
 
     func root(_ part: PartName) -> ObservedElement? {
@@ -146,14 +154,61 @@ final class ContentBook {
     }
 
     func contentType(of part: PartName) -> String? {
-        guard let types = self.part("/[Content_Types].xml"), let root = root(types) else { return nil }
-        let own = root.children.first {
-            $0.name == "Override" && Self.key($0.attribute("PartName") ?? "") == Self.key(part.rawValue)
+        types.own[Self.key(part.rawValue)] ?? types.general[part.opcExtension]
+    }
+
+    /// `key`: whether the types name this very part.
+    func hasType(_ key: String) -> Bool { types.own[key] != nil }
+
+    private lazy var types: (own: [String: String], general: [String: String]) = {
+        let list = part("/[Content_Types].xml").flatMap(root)?.children ?? []
+        func types(_ name: String, by attribute: String, _ key: (String) -> String) -> [String: String] {
+            let types = list.filter { $0.name == name }.map {
+                (key($0.attribute(attribute) ?? ""), $0.attribute("ContentType") ?? "")
+            }
+            return Dictionary(types, uniquingKeysWith: { first, _ in first })
         }
-        let general = root.children.first {
-            $0.name == "Default" && ($0.attribute("Extension") ?? "").lowercased() == part.opcExtension
+        return (types("Override", by: "PartName", Self.key), types("Default", by: "Extension") { $0.lowercased() })
+    }()
+
+    // MARK: what is not there
+
+    private lazy var strays = ContentStrays(package) { self.contentType(of: $0) }
+
+    /// Whether the archive has such a part that nothing here has read, wherever it stands and whatever leads to it.
+    /// Until it has not, nothing of the kind is lost.
+    func mayHold(_ kind: ContentStrays.Kind) -> Bool {
+        if let known = held[kind] { return known }
+        let answer = strays.mayHold(kind, besides: known(kind))
+        held[kind] = answer
+        return answer
+    }
+
+    /// The same for what this target led to: the file may have moved.
+    func mayHold(_ kind: ContentStrays.Kind, target: String) -> Bool {
+        mayHold(kind) || strays.mayHold(fileOf: target, besides: known(kind))
+    }
+
+    private func known(_ kind: ContentStrays.Kind) -> Set<PartName> {
+        func linked(_ kinds: Set<Substring>, by links: [Relationship]) -> [PartName] {
+            links.filter { kinds.contains($0.kind) }.compactMap(\.part)
         }
-        return (own ?? general)?.attribute("ContentType")
+        let parts: [PartName] =
+            switch kind {
+            // one alone is read, if it can be
+            case .sharedStrings: sharedStrings == nil ? [] : [related("sharedStrings")].compactMap(\.self)
+            case .styles: [related("styles")].compactMap(\.self).filter { root($0) != nil }
+            case .theme: linked(["theme"], by: links)
+            case .externalLink: listedLinks
+            case .table: tables.map(\.part)
+            case .worksheet: worksheets
+            case .customXML: linked(["customXml"], by: links)
+            case .properties:
+                linked(
+                    ["core-properties", "extended-properties", "custom-properties", "thumbnail"],
+                    by: relationships(of: nil))
+            }
+        return Set(parts)
     }
 
     // MARK: the workbook
@@ -198,6 +253,12 @@ final class ContentBook {
         let list = workbook.flatMap(root)?.children.first { $0.isNamed(.spreadsheetML, "externalReferences") }
         return list?.children.count ?? 0
     }()
+
+    private var listedLinks: [PartName] {
+        let list = workbook.flatMap(root)?.children.first { $0.isNamed(.spreadsheetML, "externalReferences") }
+        let ids = Set((list?.children ?? []).compactMap(Self.relationship))
+        return links.filter { ids.contains($0.id) }.compactMap(\.part)
+    }
 
     /// Its value is there because Excel has to calculate everything on opening.
     private(set) lazy var asksForCalculation: Bool = {

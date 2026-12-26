@@ -219,6 +219,88 @@ private struct Case {
         #expect(try await result("chart/a.xml", "chartsheet") == [.heavierLoss])
     }
 
+    /// What no relationship leads to is still in the file, whatever it is called.
+    @Test(arguments: [
+        PackagePart("xl/other.xml", "<?xml version=\"1.0\"?><!-- a --><x:sst xmlns:x=\"a\"/>"),
+        PackagePart("xl/other.bin", "\u{FEFF}\n<sst/>"),
+        PackagePart("XL/SharedStrings7.XML", "<a/>"),
+        // whatever cannot be read may be the texts
+        PackagePart("xl/broken.xml", "text"),
+        PackagePart("xl/open.xml", "<sst"),
+        PackagePart("xl/entity.bin", "<!DOCTYPE a><sst/>"),
+    ])
+    func strayTexts(stray: PackagePart) async throws {
+        let fix = Case.fix(.missingString, .alreadyLost, try Case.cell(1, .content, .remove))
+        let old = "<c r=\"A1\" t=\"s\"><v>5</v></c>"
+        func result(_ more: [PackagePart]) async throws -> [ContentL2Failure.Reason] {
+            try await Case.check(
+                Case.parts(rows: "<row r=\"1\">\(old)</row>", more: more), [fix],
+                [(Case.sheet, old, "<c r=\"A1\"/>")])
+        }
+        #expect(
+            try await result([PackagePart("xl/media/image1.png", "picture"), PackagePart("xl/a.xml", "<a/>")]) == [])
+        #expect(try await result([stray]) == [.heavierLoss])
+    }
+
+    @Test func strayParts() async throws {
+        func theme(_ more: PackagePart...) async throws -> [ContentL2Failure.Reason] {
+            let link = Case.link("rId9", "theme", "theme/theme9.xml")
+            let edit = Case.node(Case.links, [NodeStep("Relationship", 4)], .remove)
+            return try await Case.check(
+                Case.parts(more: more, links: link), [Case.fix(.themeLost, .alreadyLost, edit)],
+                [(Case.links, link, "")])
+        }
+        #expect(try await theme(PackagePart("xl/a.xml", "<a/>")) == [])
+        #expect(try await theme(PackagePart("xl/a.xml", "<a:theme xmlns:a=\"a\"/>")) == [.heavierLoss])
+        #expect(try await theme(PackagePart("xl/theme/theme1.xml", "<a/>")) == [.heavierLoss])
+
+        // the format of the rule may be in styles that nothing leads to
+        let rule = "<conditionalFormatting><cfRule dxfId=\"1\"/></conditionalFormatting>"
+        let edit = Case.node(
+            Case.sheet, [NodeStep("conditionalFormatting", 1), NodeStep("cfRule", 0)],
+            .setAttribute(XMLName(nil, "dxfId"), nil))
+        let formats = try await Case.check(
+            Case.parts(after: rule, more: [PackagePart("xl/a.xml", "<styleSheet/>")]),
+            [Case.fix(.missingRuleFormat, .alreadyLost, edit)], [(Case.sheet, " dxfId=\"1\"", "")])
+        #expect(formats == [.heavierLoss])
+
+        // a link to another workbook that the list of them does not have
+        let names = "<definedNames><definedName name=\"Value\">[1]Data!$A$1</definedName></definedNames>"
+        let name = Case.node(
+            Case.book, [NodeStep("definedNames", 1), NodeStep("definedName", 0)], .setText("#REF!"))
+        let link = try await Case.check(
+            Case.parts(names: names, more: [PackagePart("xl/a.xml", "<externalLink/>")]),
+            [Case.fix(.nameLostLink, .alreadyLost, name)], [(Case.book, "[1]Data!$A$1", "#REF!")])
+        #expect(link == [.heavierLoss])
+    }
+
+    /// The words about the file, if their part is not there; nothing else of the package.
+    @Test func lostProperties() async throws {
+        func result(
+            _ kind: String, _ target: String, _ more: PackagePart..., fix: FixKind = .propertiesLost
+        ) async throws -> [ContentL2Failure.Reason] {
+            let link = Case.link("rId2", kind, target)
+            var parts = Case.parts(more: more)
+            let index = try #require(parts.firstIndex { $0.name == "_rels/.rels" })
+            let text = String(decoding: parts[index].data, as: UTF8.self)
+            parts[index].data = Array(text.replacing("</Rel", with: link + "</Rel").utf8)
+            let edit = Case.node("_rels/.rels", [NodeStep("Relationship", 1)], .remove)
+            return try await Case.check(parts, [Case.fix(fix, .alreadyLost, edit)], [("_rels/.rels", link, "")])
+        }
+        #expect(try await result("extended-properties", "docProps/app.xml") == [])
+        #expect(try await result("thumbnail", "docProps/thumbnail.wmf") == [])
+        #expect(try await result("extended-properties", "docProps/app.xml", fix: .themeLost) == [.heavierLoss])
+        #expect(try await result("officeDocument", "xl/other.xml") == [.heavierLoss])
+        #expect(
+            try await result("extended-properties", "docProps/app.xml", PackagePart("docProps/app.xml", "<a/>")) == [
+                .heavierLoss
+            ])
+        #expect(
+            try await result("extended-properties", "docProps/app.xml", PackagePart("app.xml", "<a/>")) == [
+                .heavierLoss
+            ])
+    }
+
     @Test func lostSheets() async throws {
         let third = "xl/worksheets/sheet3.xml"
         func result(
@@ -513,6 +595,45 @@ private struct Case {
                 == [])
     }
 
+    /// The size of a shape has the name of an extension, and the cells of a rule are not empty.
+    @Test func whatOnlyLooksEmpty() async throws {
+        let size = "<xfrm><ext cx=\"1\" cy=\"2\"/></xfrm>"
+        #expect(
+            try await element(
+                size, "<xfrm></xfrm>", .emptyList, .none, [NodeStep("xfrm", 1), NodeStep("ext", 0)], .remove)
+                == [.heavierLoss])
+        let list = "<extLst><ext uri=\"{1}\"><controls/></ext></extLst>"
+        #expect(try await element(list, "", .emptyList, .none, [NodeStep("extLst", 1)], .remove) == [])
+        let cells = "<conditionalFormatting><sqref>A1</sqref></conditionalFormatting>"
+        #expect(
+            try await element(
+                cells, "<conditionalFormatting></conditionalFormatting>", .emptyRules, .none,
+                [NodeStep("conditionalFormatting", 1), NodeStep("sqref", 0)], .remove) == [.heavierLoss])
+        #expect(
+            try await element(cells, "", .emptyRules, .none, [NodeStep("conditionalFormatting", 1)], .remove) == [])
+    }
+
+    /// Every list of a filter on its own: "blank" in one says nothing about the other.
+    @Test func blankFilters() async throws {
+        func filters(_ blank: String, _ value: String) -> String {
+            "<autoFilter><filterColumn><filters\(blank)>\(value)<filter val=\"a\"/></filters></filterColumn></autoFilter>"
+        }
+        let (blank, value) = (" blank=\"1\"", "<filter val=\"\"/>")
+        let old = filters("", value) + filters("", value)
+        func path(_ list: Int) -> [NodeStep] {
+            [NodeStep("autoFilter", list), NodeStep("filterColumn", 0), NodeStep("filters", 0)]
+        }
+        func result(_ new: String, _ lists: [Int]) async throws -> [ContentL2Failure.Reason] {
+            let edits =
+                [1, 2].map { Case.node(Case.sheet, path($0) + [NodeStep("filter", 0)], .remove) }
+                + lists.map { Case.node(Case.sheet, path($0), .setAttribute(XMLName(nil, "blank"), "1")) }
+            let fix = ContentFix(id: FixID(.emptyFilterValue, 1), place: .workbook, loss: .none, edits: edits)
+            return try await Case.check(Case.parts(after: old), [fix], [(Case.sheet, old, new)])
+        }
+        #expect(try await result(filters(blank, "") + filters(blank, ""), [1, 2]) == [])
+        #expect(try await result(filters(blank, "") + filters("", ""), [1]) == [.heavierLoss])
+    }
+
     @Test func anchors() async throws {
         let space = "http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing"
         func result(_ inside: String) async throws -> [ContentL2Failure.Reason] {
@@ -537,6 +658,15 @@ private struct Case {
         // one is lost on the way
         #expect(
             try await !element(old, "<mergeCells/>", .elementOrder, .none, [], .reorder([0, 2, 1])).isEmpty)
+        // neither the order it had nor the right one
+        #expect(
+            try await element(
+                old, old.replacing("<pageMargins/><mergeCells/>", with: "<mergeCells/><pageMargins/>"), .elementOrder,
+                .none, [], .reorder([2, 1, 0])) != [])
+        #expect(
+            try await element(
+                "<mergeCells/><pageMargins/>", "<pageMargins/><mergeCells/>", .elementOrder, .none, [],
+                .reorder([0, 2, 1])) == [.heavierLoss])
         // equal names have an order that means something
         let rules = "<conditionalFormatting sqref=\"A1\"/><conditionalFormatting sqref=\"B1\"/>"
         #expect(
@@ -549,9 +679,9 @@ private struct Case {
     @Test func merges() async throws {
         let twice = "<mergeCells count=\"2\"><mergeCell ref=\"A1:B1\"/><mergeCell ref=\"A1:B1\"/></mergeCells>"
         let path = [NodeStep("mergeCells", 1), NodeStep("mergeCell", 1)]
-        for count in ["1", "2"] {
+        for (count, reasons) in [("1", []), ("2", [ContentL2Failure.Reason.otherText])] {
             let once = "<mergeCells count=\"\(count)\"><mergeCell ref=\"A1:B1\"/></mergeCells>"
-            #expect(try await element(twice, once, .mergeOverlap, .none, path, .remove) == [])
+            #expect(try await element(twice, once, .mergeOverlap, .none, path, .remove) == reasons)
         }
         #expect(
             try await element(
