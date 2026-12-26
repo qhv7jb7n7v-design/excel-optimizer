@@ -243,18 +243,11 @@ public struct ContentPresenter: Sendable {
         {
             return error
         }
-        if case .content(let text) = change.after, !text.isEmpty {
-            return TextSafety.firstLines(text).joined(separator: "\n")
-        }
         return shown(change.after)
     }
 
     private func row(_ change: RepairChange) -> RepairListRow {
         let (place, before, after) = (content.place(change.place), shown(change.before), shownAfter(change))
-        var whole: RepairWholeText?
-        if case .long(let text) = change.before {
-            whole = RepairWholeText(title: string(.repairListWholeText), text: TextSafety.sanitized(text))
-        }
         let others: RepairOtherPlaces? =
             change.alsoAt.isEmpty
             ? nil
@@ -263,13 +256,16 @@ public struct ContentPresenter: Sendable {
                 places: change.alsoAt.map(content.place))
         return RepairListRow(
             id: change.id, place: place, others: others, beforeTitle: string(.repairListWas), before: before,
-            afterTitle: string(.repairListWill), after: after, whole: whole,
+            afterTitle: string(.repairListWill), after: after,
+            wholes: [
+                whole(change.before, .repairListWholeBefore), whole(change.after, .repairListWholeAfter),
+            ].compactMap(\.self),
             spoken: string(.repairListSpoken, .literal(place), .literal(before), .literal(after)))
     }
 
     private func shown(_ text: RepairText) -> String {
         switch text {
-        case .content(let text): text.isEmpty ? string(.repairWasEmptyHeading) : TextSafety.sanitized(text)
+        case .content(let text): text.isEmpty ? string(.repairWasEmptyHeading) : Self.short(text) ?? sanitized(text)
         case .described(let key): string(key)
         case .long(let text): string(.repairListCharacters, number(text.utf16.count))
         case .cut(let text):
@@ -277,10 +273,40 @@ public struct ContentPresenter: Sendable {
         }
     }
 
+    private func sanitized(_ text: String) -> String { TextSafety.sanitized(text) }
+
+    /// All of what is not all in the row: it can be read before the tick.
+    private func whole(_ text: RepairText, _ title: UIKey) -> RepairWholeText? {
+        switch text {
+        case .described: nil
+        case .content(let text): Self.short(text) == nil ? nil : RepairWholeText(title: string(title), content: text)
+        case .long(let text), .cut(let text): RepairWholeText(title: string(title), content: text)
+        }
+    }
+
+    private static let lineLimit = 10
+    /// A `Text` of more takes a page, and one of a million characters stops the window.
+    private static let characterLimit = 1_000
+
+    /// The beginning of a text with too many lines or characters for a row; nil: it is shown as it is.
+    static func short(_ text: String) -> String? {
+        let head = text.prefix(characterLimit)
+        // of the whole text, without a copy of it
+        let lines = text.utf8.reduce(1) { $1 == UInt8(ascii: "\n") ? $0 + 1 : $0 }
+        guard head.endIndex < text.endIndex || lines > lineLimit else { return nil }
+        let shown = head.split(separator: "\n", maxSplits: lineLimit, omittingEmptySubsequences: false)
+            .prefix(lineLimit).joined(separator: "\n")
+        guard lines > lineLimit else { return TextSafety.sanitized(shown) + "\u{2026}" }
+        return TextSafety.sanitized(shown) + "\n\u{2026} (\(lines))"
+    }
+
     /// The last whole words of a text that was cut.
     private func tail(_ text: String) -> String {
-        let end = TextSafety.line(String(text.suffix(40))).trimmingCharacters(in: .whitespacesAndNewlines)
-        guard text.count > 40, let space = end.firstIndex(of: " "), end.index(after: space) < end.endIndex else {
+        let last = text.suffix(40)
+        let end = TextSafety.line(String(last)).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard last.startIndex > text.startIndex, let space = end.firstIndex(of: " "),
+            end.index(after: space) < end.endIndex
+        else {
             return end
         }
         return String(end[end.index(after: space)...])

@@ -1089,18 +1089,34 @@
         }
       }
     },
-    "ui.repair.list.wholeText": {
+    "ui.repair.list.wholeAfter": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The whole text"
+            "value": "Show all of “After”"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Весь текст"
+            "value": "Показать всё, что станет"
+          }
+        }
+      }
+    },
+    "ui.repair.list.wholeBefore": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show all of “Before”"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать всё, что было"
           }
         }
       }

@@ -76,7 +76,7 @@ private struct RepairChangeView: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(row.spoken)
             if let others = row.others { RepairOtherPlacesView(others: others) }
-            if let whole = row.whole { RepairWholeTextView(whole: whole) }
+            ForEach(row.wholes, id: \.title) { RepairWholeTextView(whole: $0) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -123,7 +123,7 @@ private struct RepairWholeTextView: View {
 
     var body: some View {
         DisclosureGroup(isExpanded: Binding(get: { isExpanded ?? opened }, set: { isExpanded = $0 })) {
-            RepairTextBox(text: whole.text, label: whole.title)
+            RepairTextBox(whole: whole)
                 .frame(height: 130)
                 .clipShape(RoundedRectangle(cornerRadius: 6))
                 .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.primary.opacity(0.2)))
@@ -136,8 +136,11 @@ private struct RepairWholeTextView: View {
 
 /// A scrolled, read-only text of AppKit: a cell can hold far more than a `Text` lays out without a stall.
 private struct RepairTextBox: NSViewRepresentable {
-    let text: String
-    let label: String
+    let whole: RepairWholeText
+
+    final class Coordinator { var shown: String? }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeNSView(context: Context) -> NSScrollView {
         let scroll = NSTextView.scrollableTextView()
@@ -154,7 +157,9 @@ private struct RepairTextBox: NSViewRepresentable {
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         guard let view = scroll.documentView as? NSTextView else { return }
-        view.setAccessibilityLabel(label)
-        if view.string != text { view.string = text }
+        view.setAccessibilityLabel(whole.title)
+        guard context.coordinator.shown != whole.content else { return }
+        context.coordinator.shown = whole.content
+        view.string = whole.text
     }
 }
