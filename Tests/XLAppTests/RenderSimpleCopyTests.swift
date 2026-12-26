@@ -38,7 +38,9 @@ private enum CopyCase: String, CaseIterable {
                             items: self == .saved
                                 ? []
                                 : Cleanup.Kind.allCases.enumerated().map {
-                                    Cleanup.Item(kind: $0.element, number: Int64(7 + $0.offset * 31_415))
+                                    Cleanup.Item(
+                                        kind: $0.element, removed: Int64(7 + $0.offset * 31_415),
+                                        before: $0.element == .cells ? nil : Int64(76 + $0.offset * 31_500))
                                 }, packed: 5_500_000)),
                     details: words.disclosure(words(.simpleCopyDoneMore))))
         case .difference:

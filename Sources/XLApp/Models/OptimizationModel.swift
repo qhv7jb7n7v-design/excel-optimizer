@@ -674,7 +674,9 @@ public final class OptimizationModel {
         guard run == writeRun, !isShutDown else { return }
         switch outcome {
         case .success(let report):
-            cleanup = Cleanup(report, of: proposal?.opportunities ?? [])
+            cleanup = Cleanup(
+                report, of: proposal?.opportunities ?? [], sheets: analyzed.sheets,
+                findings: proposal?.findings ?? [])
             phase = .result(report)
             onSaved?()
         case .failure(.nothingToGain(let report)):

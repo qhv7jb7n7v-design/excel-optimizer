@@ -11,7 +11,7 @@ public enum OptimizationCounts {
         /// The sheets whose rules change; empty for rows and columns.
         public let sheets: Set<PartName>
         /// How many of the kind there are, where the plan itself knows; otherwise the analysis counts them.
-        var total: Int64?
+        public internal(set) var total: Int64?
     }
 
     /// The rows, columns and rules RANGE-002 and RANGE-003 take away, and the styles STYLE-003 and STYLE-002 do; empty

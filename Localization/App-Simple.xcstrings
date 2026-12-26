@@ -102,13 +102,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Empty cells"
+            "value": "Empty cells after the data"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Пустые ячейки"
+            "value": "Пустые ячейки за данными"
           }
         }
       }
@@ -118,29 +118,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Formats of empty columns"
+            "value": "Empty columns with a format"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Формат пустых столбцов"
-          }
-        }
-      }
-    },
-    "ui.simple.cleaned.equalStyles": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Repeated cell styles"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Повторы стилей ячеек"
+            "value": "Пустые столбцы с форматом"
           }
         }
       }
@@ -150,13 +134,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Unused links to other workbooks"
+            "value": "Links to other workbooks"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Неиспользуемые связи с другими книгами"
+            "value": "Связи с другими книгами"
           }
         }
       }
@@ -166,13 +150,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Unused names"
+            "value": "Names"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Неиспользуемые имена"
+            "value": "Имена"
           }
         }
       }
@@ -230,13 +214,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Formats of empty rows"
+            "value": "Empty rows with a format"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Формат пустых строк"
+            "value": "Пустые строки с форматом"
           }
         }
       }
@@ -246,13 +230,45 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Repeated conditional formatting rules"
+            "value": "Conditional formatting rules"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Повторы правил условного форматирования"
+            "value": "Правила условного форматирования"
+          }
+        }
+      }
+    },
+    "ui.simple.cleaned.spoken": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@: %2$@ before, %3$@ now, %4$@ removed"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@: было %2$@, стало %3$@, убрано %4$@"
+          }
+        }
+      }
+    },
+    "ui.simple.cleaned.spoken.removed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@: %2$@ removed"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@: убрано %2$@"
           }
         }
       }
@@ -262,13 +278,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Unused cell styles"
+            "value": "Cell styles"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Неиспользуемые стили ячеек"
+            "value": "Стили ячеек"
           }
         }
       }

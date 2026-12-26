@@ -64,6 +64,10 @@ struct SimpleCopyView: View {
 /// What the copy no longer has: words on the left, how many on the right.
 struct SimpleCleanupView: View {
     let cleanup: SimpleCleanup
+    @Environment(\.colorScheme) private var scheme
+
+    /// The system green is too pale for small letters on a light ground.
+    private var green: Color { scheme == .dark ? .green : Color(red: 0.08, green: 0.47, blue: 0.2) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -74,17 +78,28 @@ struct SimpleCleanupView: View {
                 HStack(alignment: .firstTextBaseline, spacing: 16) {
                     Text(row.title).fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
-                    if let value = row.value { Text(value).monospacedDigit().fontWeight(.semibold).fixedSize() }
+                    // under each other where a line is too short for both
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 6) { numbers(row) }
+                        VStack(alignment: .trailing, spacing: 2) { numbers(row) }
+                    }
+                    .monospacedDigit().fontWeight(.semibold)
                 }
-                .accessibilityElement(children: .combine)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(row.spoken)
             }
             if let note = cleanup.note {
                 Text(note).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(cleanup.rows.isEmpty ? 0 : 12)
-        .frame(maxWidth: 440, alignment: .leading)
+        .frame(maxWidth: 520, alignment: .leading)
         .background(.quaternary.opacity(cleanup.rows.isEmpty ? 0 : 0.5), in: RoundedRectangle(cornerRadius: 8))
+    }
+
+    @ViewBuilder private func numbers(_ row: SimpleCleanup.Row) -> some View {
+        if let change = row.change { Text(change).fixedSize() }
+        Text(row.removed).foregroundStyle(green).fixedSize()
     }
 }
 

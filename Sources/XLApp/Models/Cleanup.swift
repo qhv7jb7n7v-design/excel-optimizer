@@ -7,13 +7,15 @@ import XLReport
 struct Cleanup: Sendable, Equatable {
     /// In the order of the screen.
     enum Kind: String, Sendable, CaseIterable {
-        case cells, styles, equalStyles, names, links, rules, rows, columns, printer, thumbnail, calcChain
+        case cells, styles, names, links, rules, rows, columns, printer, thumbnail, calcChain
     }
 
     struct Item: Sendable, Equatable {
         let kind: Kind
-        /// Bytes for `.calcChain`: it is one thing, and its size is what it is removed for.
-        let number: Int64
+        /// What went. Bytes for `.calcChain`: it is one thing, and its size is what it is removed for.
+        let removed: Int64
+        /// How many there were in the workbook; nil when nobody counted them.
+        let before: Int64?
     }
 
     let items: [Item]
@@ -25,10 +27,19 @@ struct Cleanup: Sendable, Equatable {
         self.packed = packed
     }
 
-    init(_ report: ExecutionReport, of offered: [OptimizationOpportunity]) {
+    /// `sheets`: what the analysis counted. `findings`: those of the plan, which name what had to stay.
+    init(
+        _ report: ExecutionReport, of offered: [OptimizationOpportunity], sheets: [RangeSheet], findings: [Finding]
+    ) {
         let selected = Set(report.selected)
         let done = offered.filter { selected.contains($0.id) }
         var numbers: [Kind: Int64] = [:]
+        var totals: [Kind: Int64] = [
+            .cells: sheets.reduce(0) { $0 + ($1.tail?.emptyCells ?? 0) },
+            .rows: sheets.reduce(0) { $0 + ($1.tail?.formattedRows ?? 0) },
+            .columns: sheets.reduce(0) { $0 + Int64($1.tail?.formattedColumns ?? 0) },
+            .rules: sheets.reduce(0) { $0 + Int64($1.rules?.total ?? 0) },
+        ]
         func saved(_ id: String) -> Int64 { report.savings.first { $0.id.rawValue == id }?.bytes ?? 0 }
 
         let withUnused = OptimizationCounts.unusedIsSelected(offered, selected)
@@ -44,10 +55,11 @@ struct Cleanup: Sendable, Equatable {
                     case .rows: .rows
                     case .columns: .columns
                     case .rules: .rules
-                    case .styles: .styles
-                    case .mergedStyles: .equalStyles
+                    // the unused and the repeated ones are parts of one list
+                    case .styles, .mergedStyles: .styles
                     }
                 numbers[kind, default: 0] += removed.number
+                if let total = removed.total { totals[kind] = total }
             }
             switch operation.id.rawValue {
             case "META-001.printerSettings": numbers[.printer] = Self.deleted(operation)
@@ -59,15 +71,24 @@ struct Cleanup: Sendable, Equatable {
         if let book = Self.book(done) {
             numbers[.names] = Int64(book.removedNames.count)
             numbers[.links] = Int64(book.removedLinks.count)
+            let basis = done.lazy.compactMap(\.changeSet.book?.basis).first
+            totals[.names] = basis.map { Int64($0.names) }
+            totals[.links] = basis.map { Int64($0.links.count) }
         }
+        // these two go as a whole or not at all
+        for kind in [Kind.thumbnail, .calcChain] { totals[kind] = numbers[kind] }
+        let kept = Int64(findings.count { $0.code.rawValue == "META-001.printerSettingsPresent" })
+        totals[.printer] = numbers[.printer].map { $0 + kept }
         items = Kind.allCases.compactMap { kind in
-            numbers[kind].flatMap { $0 > 0 ? Item(kind: kind, number: $0) : nil }
+            guard let removed = numbers[kind], removed > 0 else { return nil }
+            // a count smaller than what went is wrong: no "was N" is made of it
+            return Item(kind: kind, removed: removed, before: totals[kind].flatMap { $0 >= removed ? $0 : nil })
         }
         packed = saved("PKG-001")
     }
 
     private static func deleted(_ operation: OptimizationOpportunity) -> Int64 {
-        Int64(operation.changeSet.changes.count { $0.action == .delete })
+        Int64(operation.changeSet.changes.count { $0.action == .delete && !$0.part.rawValue.hasSuffix(".rels") })
     }
 
     /// Which names and links go depends on what is selected together: a name that another one needs stays.

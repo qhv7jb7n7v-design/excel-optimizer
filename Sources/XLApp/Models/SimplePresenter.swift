@@ -524,11 +524,21 @@ struct SimplePresenter: Sendable {
     /// What went, counted in things.
     func cleaned(_ cleanup: Cleanup) -> SimpleCleanup {
         let rows = cleanup.items.map { item in
-            let isSize = item.kind == .calcChain
+            func number(_ value: Int64) -> String {
+                item.kind == .calcChain && value > 0 ? localizer.byteCount(value) : localizer.integer(value)
+            }
+            let title = string(Self.key(item.kind))
+            let gone = number(item.removed)
+            guard let before = item.before else {
+                return SimpleCleanup.Row(
+                    title: title, change: nil, removed: "(\u{2212}\(gone))",
+                    spoken: string(.simpleCleanedSpokenRemoved, .literal(title), .literal(gone)))
+            }
+            let (was, now) = (number(before), number(before - item.removed))
             return SimpleCleanup.Row(
-                title: string(Self.key(item.kind)),
-                value: item.kind == .thumbnail
-                    ? nil : isSize ? localizer.byteCount(item.number) : localizer.integer(item.number))
+                title: title, change: "\(was) \u{2192} \(now)", removed: "(\u{2212}\(gone))",
+                spoken: string(
+                    .simpleCleanedSpoken, .literal(title), .literal(was), .literal(now), .literal(gone)))
         }
         let note: String? =
             if rows.isEmpty {
@@ -543,7 +553,6 @@ struct SimplePresenter: Sendable {
         switch kind {
         case .cells: .simpleCleanedCells
         case .styles: .simpleCleanedStyles
-        case .equalStyles: .simpleCleanedEqualStyles
         case .names: .simpleCleanedNames
         case .links: .simpleCleanedLinks
         case .rules: .simpleCleanedRules

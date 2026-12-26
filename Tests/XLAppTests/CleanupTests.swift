@@ -36,16 +36,21 @@ import XLReport
     @Test(arguments: [
         ("NAME-001/pos_groups_all.xlsx", [Cleanup.Kind.names]), ("LINK-001/pos_after_names.xlsx", [.names, .links]),
         ("RANGE-001/pos_data_and_form.xlsx", [.cells]), ("RANGE-003/pos_exact_copy.xlsx", [.rules]),
-        ("STYLE-002/pos_merge_basic.xlsx", [.equalStyles]), ("STYLE-003/pos_macro_book.xlsm", [.styles]),
+        ("STYLE-002/pos_merge_basic.xlsx", [.styles]), ("STYLE-003/pos_macro_book.xlsm", [.styles]),
         ("PKG-003/pos_calcchain.xlsx", [.calcChain]), ("META-001/pos_printer_settings.xlsx", [.printer]),
     ])
     func theCopyNoLongerHasWhatIsNamed(fixture: String, kinds: [Cleanup.Kind]) async throws {
         let (cleanup, before, after) = try await written(fixture)
         let shown = cleanup.items.map(\.kind)
         #expect(Set(shown).isSuperset(of: kinds), "\(fixture): \(cleanup.items)")
-        #expect(cleanup.items.allSatisfy { $0.number > 0 })
+        #expect(
+            cleanup.items.allSatisfy { $0.removed > 0 && ($0.before ?? 0) >= $0.removed },
+            "\(fixture): \(cleanup.items)")
         if let gone = cleanup.items.first(where: { $0.kind == .names }) {
-            #expect(names(before) - names(after) == Int(gone.number), "\(fixture)")
+            #expect(
+                gone.before
+                    == before.opportunities.lazy.compactMap { $0.changeSet.book?.basis }.first.map { Int64($0.names) })
+            #expect(names(before) - names(after) == Int(gone.removed), "\(fixture)")
         }
         // no cells are offered again
         for operation in after.opportunities where kinds.contains(.cells) {
@@ -63,10 +68,18 @@ import XLReport
         let presenter = SimplePresenter(language: language)
         let shown = presenter.cleaned(
             Cleanup(
-                items: [.init(kind: .names, number: 4_310), .init(kind: .thumbnail, number: 1)], packed: 2_000_000))
+                items: [
+                    .init(kind: .names, removed: 28_162, before: 28_231), .init(kind: .rules, removed: 5, before: nil),
+                    .init(kind: .calcChain, removed: 133_300, before: 133_300),
+                ], packed: 2_000_000))
         #expect(shown.title == l.t(.simpleCleanedTitle))
-        #expect(shown.rows.map(\.title) == [l.t(.simpleCleanedNames), l.t(.simpleCleanedThumbnail)])
-        #expect(shown.rows.map(\.value) == [l.integer(4_310), nil])
+        #expect(
+            shown.rows.map(\.title)
+                == [.simpleCleanedNames, .simpleCleanedRules, .simpleCleanedCalcChain].map { (key: UIKey) in l.t(key) })
+        let size = l.byteCount(133_300)
+        #expect(shown.rows.map(\.change) == ["\(l.integer(28_231)) → 69", nil, "\(size) → 0"])
+        #expect(shown.rows.map(\.removed) == ["(−\(l.integer(28_162)))", "(−5)", "(−\(size))"])
+        #expect(shown.rows[0].spoken.contains(l.integer(28_231)) && shown.rows[0].spoken.contains("69"))
         #expect(shown.note == l.t(.simpleCleanedPacked, [.literal(l.byteCount(2_000_000))]))
         // no heading over nothing, and no garbage that was not there
         let packed = presenter.cleaned(Cleanup(items: [], packed: 2_000_000))

@@ -58,8 +58,11 @@ private final class HeldDisk: Sendable {
     private let window: NSWindow
 
     /// `saved`: a copy is made before there is a window, so no panel comes.
-    init(_ fixture: String, mode: ViewMode? = nil, saved: Bool = false, reading: Duration = .zero) async throws {
-        desk = SimpleDesk(threshold: .zero, flow: SimpleFlow(reading: reading))
+    init(
+        _ fixture: String, mode: ViewMode? = nil, saved: Bool = false, reading: Duration = .zero,
+        threshold: SimpleQuestions.Threshold = .zero
+    ) async throws {
+        desk = SimpleDesk(threshold: threshold, flow: SimpleFlow(reading: reading))
         folder = try Workfolder()
         let disk = disk
         session = AnalysisSession(
@@ -314,25 +317,26 @@ private let signedBook = "META-001/pos_printer_settings_signed.xlsx"
 
     /// What was chosen in the advanced view stays on the step 3 when its tick is taken off, and goes after "Back".
     @Test func thePlanStaysWhileItsQuestionsAreOnTheScreen() async throws {
-        let window = try await TestWindow("NAME-001/pos_groups_all.xlsx", mode: .advanced)
+        let window = try await TestWindow("RANGE-003/pos_exact_copy.xlsx", mode: .advanced, threshold: .standard)
         defer { window.close() }
         let model = window.model
-        let ordinary = OpportunityID(rawValue: "NAME-001.ordinary")
+        // fewer rules than the simple view asks about by itself
+        let rules = OpportunityID(rawValue: "RANGE-003")
         #expect(window.desk.plan(for: model) == nil, "not made before it is needed")
-        model.select([ordinary], true)
+        model.select([rules], true)
         await window.show(.simple)
         func ids() -> [String] { window.desk.plan(for: model)?.questions.map(\.id) ?? [] }
-        #expect(ids().contains("adv.NAME-001.ordinary"))
+        #expect(ids().contains("adv.RANGE-003"))
 
         window.desk.perform(.next, session: window.session)
-        window.desk.toggle("adv.NAME-001.ordinary", false, model: model)
-        #expect(!model.selection.contains(ordinary))
+        window.desk.toggle("adv.RANGE-003", false, model: model)
+        #expect(!model.selection.contains(rules))
         await model.settle()
         await window.settle()
-        #expect(ids().contains("adv.NAME-001.ordinary"))
+        #expect(ids().contains("adv.RANGE-003"))
         window.desk.perform(.back, session: window.session)
         await window.settle()
-        #expect(!ids().contains("adv.NAME-001.ordinary"))
+        #expect(!ids().contains("adv.RANGE-003"))
         window.desk.perform(.back, session: window.session)
         await window.settle()
         #expect(window.session.isEmpty && window.desk.plan(for: model) == nil)

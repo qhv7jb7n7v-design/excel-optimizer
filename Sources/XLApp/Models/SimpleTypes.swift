@@ -293,10 +293,13 @@ public struct SimpleSaved: Sendable, Equatable {
 
 public struct SimpleCleanup: Sendable, Equatable {
     public struct Row: Sendable, Equatable {
-        /// "Empty cells"
+        /// "Names"
         public let title: String
-        /// "27,340"; nil for a thing there is one of.
-        public let value: String?
+        /// "28,231 → 69"; nil when it is not known how many there were.
+        public let change: String?
+        /// "(−28,162)"
+        public let removed: String
+        public let spoken: String
     }
 
     /// nil without rows.
