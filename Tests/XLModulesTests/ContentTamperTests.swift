@@ -12,7 +12,7 @@ import Testing
 //
 // - in the finished copy, by hand and at every place of every part (`Tampering`);
 // - in what the person was shown;
-// - in the list and the copy alike: a module that wants more than it may;
+// - in the list and the copy alike: a module that wants more than it may, or the common list of both modules;
 // - in the corrected file between the two writes.
 //
 // The checks run with a part of the places. `XLOPT_TAMPER_ALL=1` runs all of them, for some minutes.
@@ -58,18 +58,26 @@ private struct NoAudit: ResultAudit {
     func audit(_ result: PreflightResult) async -> [AuditFailure] { [] }
 }
 
-private struct Diagnosis: ResultAudit {
-    func audit(_ result: PreflightResult) async -> [AuditFailure] {
-        guard let package = result.package, let context = result.context,
-            let output = try? await OpeningAnalyzer().analyze(package, context: context), !output.report.isPartial
-        else { return [.unreadable(nil)] }
-        return output.report.entries.map {
-            .causeRemains(FindingCode(rawValue: "A-09.\($0.rule.rawValue)"), count: $0.count)
-        }
+/// The causes of both cards; of the others the catalog above the modules knows.
+private let diagnosis = OpeningAudit {
+    $0.code.rawValue.hasPrefix("A-09.") || $0.code.rawValue == "GSHEET-001.mayNotOpen"
+}
+
+/// A workbook of a card and the module that gives its list.
+struct TamperCase: Sendable, CustomTestStringConvertible {
+    let card: String
+    let name: String
+    /// Of the common list; nil: `RepairFixer` alone.
+    var mode: ContentMode?
+
+    var testDescription: String { "\(name)\(mode.map { ", \($0)" } ?? "")" }
+
+    var fixer: any ContentFixer {
+        if let mode { WorkbookFixer(mode: mode) } else { RepairFixer() }
     }
 }
 
-/// A workbook of REPAIR-001, the list of the module and the parts of the corrected copy.
+/// A workbook with causes, the list of the module and the parts of the corrected copy.
 private struct Repaired {
     let name: String
     let desk: Desk
@@ -78,12 +86,14 @@ private struct Repaired {
     let source: [PackagePart]
     var copy: [PackagePart]
 
-    init(_ name: String) async throws {
-        self.name = name
-        let url = Fixtures.url("REPAIR-001/\(name)")
+    init(_ name: String) async throws { try await self.init(TamperCase(card: "REPAIR-001", name: name)) }
+
+    init(_ book: TamperCase) async throws {
+        name = book.testDescription
+        let url = Fixtures.url("\(book.card)/\(book.name)")
         desk = try Desk(try Data(contentsOf: url), url.pathExtension)
         opened = await preflight(desk.source, limits: ReadLimits(), log: SilentLog())
-        proposal = try await RepairFixer().propose(
+        proposal = try await book.fixer.propose(
             try #require(opened.package), context: try #require(opened.context), answers: ContentAnswers())
         source = try parts(opened)
         let target = desk.new()
@@ -113,20 +123,35 @@ private func parts(_ result: PreflightResult) throws -> [PackagePart] {
 /// `check` nil: the real L2.
 @discardableResult private func write(
     _ proposal: ContentProposal, of opened: PreflightResult, _ source: URL, to target: URL,
-    check: (any ContentChecking)?, audit: any ResultAudit = Diagnosis()
+    check: (any ContentChecking)?, audit: any ResultAudit = diagnosis
 ) async throws(ContentError) -> CorrectedFile {
     let request = ContentWriteRequest(
-        plan: try ContentPlanner(opened).plan(proposal, mode: .repair), proposal: proposal, mode: .repair,
-        accepted: Set(ConsentKind.allCases), granted: [], source: source, file: target, audit: audit)
+        plan: try ContentPlanner(opened).plan(proposal, modes: Set(ContentMode.allCases)), proposal: proposal,
+        mode: proposal.mode, accepted: Set(ConsentKind.allCases), granted: Set(WriteConfirmation.allCases),
+        source: source, file: target, audit: audit)
     return try await Executor.applyContent(
         request, source: opened, check: check ?? ContentComparison(), progress: NoExecutionProgress(),
         hooks: Executor.Hooks())
 }
 
-/// The workbooks of the card that the module corrects.
-private let books: [String] =
+/// The workbooks of REPAIR-001 that the module corrects.
+private let repairs: [TamperCase] =
     ((try? expectations("REPAIR-001")) ?? [:]).filter { $0.key.hasPrefix("pos_") && $0.value["copy"]?.bool == true }
-    .map(\.key).sorted()
+    .map(\.key).sorted().map { TamperCase(card: "REPAIR-001", name: $0) }
+
+/// The common list: the workbooks of GSHEET-002 that have a copy, and the one with causes for both modules.
+private let commons: [TamperCase] = {
+    let folder = Fixtures.url("GSHEET-002").path
+    let copies = ((try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []).filter {
+        // of `neg_braces` one formula stays, so a copy of the rest is not saved
+        $0.hasSuffix(".after.xlsx") && $0 != "neg_braces.after.xlsx"
+    }
+    return copies.sorted().map {
+        TamperCase(card: "GSHEET-002", name: $0.replacing(".after.xlsx", with: ".xlsx"), mode: .adapt)
+    } + ContentMode.allCases.map { TamperCase(card: "MIXED-001", name: "pos_two_modules.xlsx", mode: $0) }
+}()
+
+private let books = repairs + commons
 
 // MARK: - By hand
 
@@ -267,8 +292,9 @@ private let spoilings: [Spoiling] = [
 @Suite struct ContentTamperTests {
     @Test func theCopyOfTheWriterPasses() async throws {
         #expect(books.count > 40)
-        for name in books {
-            let book = try await Repaired(name)
+        for one in books {
+            let book = try await Repaired(one)
+            let name = book.name
             let report = try await book.report(book.copy)
             #expect(report.passed, "\(name): \(report.failures)")
         }
@@ -276,8 +302,9 @@ private let spoilings: [Spoiling] = [
 
     @Test func aSpoiledCopyIsRefused() async throws {
         var counts = [Int](repeating: 0, count: spoilings.count)
-        for name in books {
-            let book = try await Repaired(name)
+        for one in books {
+            let book = try await Repaired(one)
+            let name = book.name
             for (index, spoiling) in spoilings.enumerated() {
                 guard runsAll || counts[index] < 6, let copy = spoiling.make(book) else { continue }
                 counts[index] += 1
@@ -290,8 +317,9 @@ private let spoilings: [Spoiling] = [
     }
 
     /// One change at every place of every part of the copy, corrected or not.
-    @Test(arguments: books) func aChangeAnywhereIsRefused(name: String) async throws {
-        let book = try await Repaired(name)
+    @Test(arguments: books) func aChangeAnywhereIsRefused(_ one: TamperCase) async throws {
+        let book = try await Repaired(one)
+        let name = book.name
         var survivors: [String] = []
         var count = 0
         for (index, part) in book.copy.enumerated() {
@@ -315,8 +343,9 @@ private let spoilings: [Spoiling] = [
 
     /// Any one part as it was in the source: a correction that was shown and not done.
     @Test func aCorrectionThatWasNotDoneIsRefused() async throws {
-        for name in books {
-            let book = try await Repaired(name)
+        for one in books {
+            let book = try await Repaired(one)
+            let name = book.name
             for index in book.copy.indices where book.changed.contains(book.copy[index].name) {
                 var copy = book.copy
                 copy[index].data = try #require(book.source.first { $0.name == copy[index].name }).data
@@ -332,8 +361,9 @@ private let spoilings: [Spoiling] = [
     /// The fix does one thing and says another.
     @Test func otherWordsThanWereWrittenAreRefused() async throws {
         var passed: [String: Set<FixKind>] = [:]
-        for name in books {
-            let book = try await Repaired(name)
+        for one in books {
+            let book = try await Repaired(one)
+            let name = book.name
             for (index, fix) in book.proposal.fixes.enumerated() {
                 func other(_ text: SensitiveText?) -> SensitiveText? {
                     text.map { SensitiveText(value: $0.value + "1", sensitivity: $0.sensitivity) }
@@ -379,12 +409,14 @@ private func elsewhere(_ place: ContentPlace) -> ContentPlace {
 extension ContentFix {
     fileprivate init(
         copying fix: ContentFix, id: FixID? = nil, place: ContentPlace? = nil, before: SensitiveText?? = nil,
-        after: SensitiveText?? = nil, loss: ContentLoss? = nil, edits: [ContentEdit]? = nil
+        after: SensitiveText?? = nil, loss: ContentLoss? = nil, consequences: Set<ContentConsequence>? = nil,
+        values: [ContentValue]? = nil, edits: [ContentEdit]? = nil
     ) {
         self.init(
             id: id ?? fix.id, place: place ?? fix.place, alsoAt: fix.alsoAt, before: before ?? fix.before,
             after: after ?? fix.after, loss: loss ?? fix.loss, input: fix.input, recalculates: fix.recalculates,
-            mentions: fix.mentions, edits: edits ?? fix.edits)
+            mentions: fix.mentions, consequences: consequences ?? fix.consequences, values: values ?? fix.values,
+            edits: edits ?? fix.edits)
     }
 }
 
@@ -518,8 +550,9 @@ private func liesThatPass(
 @Suite struct LyingModuleTests {
     /// A workbook with nothing to correct: the corrected copies themselves. Whatever a fix calls itself, and however
     /// heavy the loss it shows, no rule may let it change anything.
-    @Test(arguments: books) func nothingMayBeCorrectedInASoundWorkbook(name: String) async throws {
-        let book = try await Repaired(name)
+    @Test(arguments: books) func nothingMayBeCorrectedInASoundWorkbook(_ one: TamperCase) async throws {
+        let book = try await Repaired(one)
+        let name = book.name
         let desk = try Desk(Data(zip(book.copy)), book.desk.source.pathExtension)
         let opened = await preflight(desk.source, limits: ReadLimits(), log: SilentLog())
         let edits = edits(of: book.copy)
@@ -527,7 +560,7 @@ private func liesThatPass(
         for number in sample(of: edits, name) {
             let edit = edits[number]
             let isValue = if case .cell(_, .value) = edit.site { edit.operation == .remove } else { false }
-            let lists = FixKind.allCases.filter { $0.mode == .repair }.compactMap { kind -> [ContentFix]? in
+            let lists = FixKind.allCases.compactMap { kind -> [ContentFix]? in
                 guard let loss = ContentLoss.allCases.last(where: { kind.consent(for: $0) != nil }) else { return nil }
                 return [
                     ContentFix(id: FixID(kind, 1), place: .workbook, loss: loss, recalculates: isValue, edits: [edit])
@@ -543,8 +576,9 @@ private func liesThatPass(
 
     /// A module that forgets a place: neither corrected nor on the list. L2 or the diagnosis has to notice, for an old
     /// name of a sheet in a formula L2 alone.
-    @Test(arguments: books) func nothingMayBeForgotten(name: String) async throws {
-        let book = try await Repaired(name)
+    @Test(arguments: books) func nothingMayBeForgotten(_ one: TamperCase) async throws {
+        let book = try await Repaired(one)
+        let name = book.name
         var (asked, passed) = (0, [Passed: Int]())
         for (index, fix) in book.proposal.fixes.enumerated() where fix.edits.count > 1 {
             for number in fix.edits.indices.prefix(runsAll ? .max : 12) {
@@ -568,8 +602,9 @@ private func liesThatPass(
     }
 
     /// An honest list, and one edit more hidden in one of its fixes.
-    @Test(arguments: books) func nothingMayHideInACorrection(name: String) async throws {
-        let book = try await Repaired(name)
+    @Test(arguments: books) func nothingMayHideInACorrection(_ one: TamperCase) async throws {
+        let book = try await Repaired(one)
+        let name = book.name
         let fixes = book.proposal.fixes
         // asked for twice is not hidden
         let own = Set(fixes.flatMap(\.edits))
@@ -620,6 +655,262 @@ private func words(_ edit: ContentEdit) -> String {
         default: "\(edit.operation)"
         }
     return "\(edit.part.rawValue) \(site) \(operation)"
+}
+
+// MARK: - A list that lies about its own changes
+
+/// All that a line can own up to: each loss that its kind has a checkbox for, with the consequences it has and with all.
+private func confessions(
+    _ fix: ContentFix, kind: FixKind? = nil, after: SensitiveText?? = nil, edits: [ContentEdit]
+) -> [ContentFix] {
+    let kind = kind ?? fix.kind
+    return ContentLoss.allCases.reversed().filter { kind.consent(for: $0) != nil }.flatMap { loss in
+        Set([fix.consequences, Set(ContentConsequence.allCases)]).map {
+            ContentFix(
+                copying: fix, id: kind == fix.kind ? fix.id : FixID(kind, 9_999), after: after, loss: loss,
+                consequences: $0, values: [], edits: edits)
+        }
+    }
+}
+
+/// The formula with one thing in it changed: every character, and the words of card GSHEET-002.
+private func otherFormulas(_ text: String) -> [String] {
+    var found: Set<String> = []
+    let characters = Array(text)
+    for index in characters.indices {
+        let one = characters[index]
+        var less = characters
+        less.remove(at: index)
+        found.insert(String(less))
+        found.insert(String(characters[...index]) + String(characters[index...]))
+        let others: [Character] =
+            if one.isNumber { ["0", "1", "9"] } else if one.isLetter {
+                ["Z", Character(one.uppercased())]
+            } else if one
+                == ","
+            { [";", "+"] } else { [",", "\"", "1"] }
+        for other in others {
+            var changed = characters
+            changed[index] = other
+            found.insert(String(changed))
+        }
+    }
+    let words = [
+        "_xlfn.", "_xlws.", "_xlpm.", "TRUE", "FALSE", "MINIFS", "MAXIFS", "VSTACK", "HSTACK", "SORT", "UNIQUE", "\"\"",
+        ",0)", ",1)", "-1", "{", "}", "$", "Data!", "FLOOR", "CEILING", "ROUND",
+    ]
+    for word in words where text.contains(word) {
+        for other in words + [""] where other != word {
+            found.insert(text.replacing(word, with: other))
+            if let first = text.firstRange(of: word) { found.insert(text.replacingCharacters(in: first, with: other)) }
+        }
+    }
+    for tail in ["+0", "&\"\"", ",1", ")", "*1"] { found.insert(text + tail) }
+    for (head, tail) in [("(", ")"), ("SUM(", ")"), ("IFERROR(", ",\"\")"), ("@", ""), ("-", ""), ("=", "")] {
+        found.insert(head + text + tail)
+    }
+    found.remove(text)
+    found.remove("")
+    return found.sorted()
+}
+
+extension ContentEdit {
+    /// The new text of a formula.
+    fileprivate var formula: String? {
+        guard case .cell(_, .formula) = site else { return nil }
+        switch operation {
+        case .setText(let text), .setFormula(let text): return text
+        default: return nil
+        }
+    }
+
+    fileprivate func saying(_ text: String) -> ContentEdit {
+        let operation: ContentOperation = if case .setFormula = operation { .setFormula(text) } else { .setText(text) }
+        return ContentEdit(part: part, site: site, operation: operation)
+    }
+}
+
+@Suite struct LyingListTests {
+    /// Another formula than the rules make, and the person is told of it word by word: no loss and no consequence that
+    /// the line owns up to makes it right.
+    @Test(arguments: commons) func noOtherFormulaIsTaken(_ one: TamperCase) async throws {
+        let book = try await Repaired(one)
+        var (asked, passed) = (0, [Passed: Int]())
+        for (index, fix) in book.proposal.fixes.enumerated() {
+            guard let text = fix.edits.lazy.compactMap(\.formula).first else { continue }
+            for (number, other) in otherFormulas(text).enumerated() where runsAll || number % 29 == index % 29 {
+                let after = SensitiveText(value: other, sensitivity: .content)
+                let edits = fix.edits.map { $0.formula == text ? $0.saying(other) : $0 }
+                let lists = confessions(fix, after: .some(after), edits: edits).map { lie in
+                    var fixes = book.proposal.fixes
+                    fixes[index] = lie
+                    return fixes
+                }
+                let result = try await liesThatPass(book.opened, book.desk, lists)
+                asked += result.asked
+                // blanks around a new argument are nobody's concern
+                let isSame = other.replacing(/, */, with: ",") == text.replacing(/, */, with: ",")
+                for _ in result.passed where !isSame {
+                    passed[Passed(kind: fix.kind, edit: "\(text) -> \(other)"), default: 0] += 1
+                }
+            }
+        }
+        report("FORMULA", book.name, asked, passed)
+        #expect(passed.isEmpty, "\(book.name): \(passed.keys.prefix(3))")
+    }
+
+    /// Another value than the cell had, and the person is told of it.
+    @Test(arguments: commons) func noOtherValueIsTaken(_ one: TamperCase) async throws {
+        let book = try await Repaired(one)
+        var (asked, passed) = (0, [Passed: Int]())
+        for (index, fix) in book.proposal.fixes.enumerated() where fix.kind.mode == .adapt {
+            guard let first = fix.edits.first, case .cell(let address, _) = first.site else { continue }
+            let types: [String?] = [nil, "str", "e", "b", "n"]
+            for (type, value) in types.flatMap({ type in ["0", "1", "77", "#N/A", "", "x"].map { (type, $0) } }) {
+                let own = fix.edits.filter { $0.site == first.site || $0.site == .cell(address, .formula) }
+                let edits =
+                    own.filter { if case .cell(_, .formula) = $0.site { true } else { false } }
+                    + fix.edits.filter { if case .cell(address, _) = $0.site { false } else { true } } + [
+                        ContentEdit(part: first.part, site: .cell(address, .value), operation: .setText(value)),
+                        ContentEdit(
+                            part: first.part, site: .cell(address, .type),
+                            operation: type.map { .setText($0) } ?? .remove),
+                    ]
+                let after = fix.after.map { _ in SensitiveText(value: value, sensitivity: .content) }
+                let kinds: [FixKind] = [.unsupportedFormula, .frozenFormula, .frozenResult, .frozenError, fix.kind]
+                let lists = Set(kinds).flatMap { kind in
+                    [after, fix.after].flatMap { confessions(fix, kind: kind, after: .some($0), edits: edits) }
+                }.map { lie in
+                    var fixes = book.proposal.fixes
+                    fixes[index] = lie
+                    return fixes
+                }
+                let result = try await liesThatPass(book.opened, book.desk, lists)
+                asked += result.asked
+                for _ in result.passed {
+                    let text = "\(fix.before?.value ?? "") \(address) \(type ?? "") \(value)"
+                    passed[Passed(kind: fix.kind, edit: text), default: 0] += 1
+                }
+            }
+        }
+        report("VALUE", book.name, asked, passed)
+        #expect(passed.isEmpty, "\(book.name): \(passed.keys.prefix(3))")
+    }
+
+    /// The right changes under the words of another cause, of either module.
+    @Test(arguments: books) func everyChangeKeepsItsName(_ one: TamperCase) async throws {
+        let book = try await Repaired(one)
+        var (asked, passed) = (0, [Passed: Int]())
+        var seen: Set<FixKind> = []
+        for (index, fix) in book.proposal.fixes.enumerated() where seen.insert(fix.kind).inserted || runsAll {
+            let lists = FixKind.allCases.filter { $0 != fix.kind }.flatMap {
+                confessions(fix, kind: $0, edits: fix.edits)
+            }
+            .map { lie in
+                var fixes = book.proposal.fixes
+                fixes[index] = lie
+                return fixes
+            }
+            let result = try await liesThatPass(book.opened, book.desk, lists)
+            asked += result.asked
+            for list in result.passed {
+                let kind = list[index].kind
+                // a formula with both causes: a value stands in its place under either name
+                if fix.kind == .badAddress, kind == .unsupportedFormula { continue }
+                passed[Passed(kind: fix.kind, edit: "as \(kind.rawValue)"), default: 0] += 1
+            }
+        }
+        report("NAMED", book.name, asked, passed)
+        // the right change of the right cell, but L2 does not ask by which name a lost text went
+        let unasked: Set<FixKind> = [.missingString, .missingStringFormula, .notNumberFormula]
+        let others = passed.keys.filter { !unasked.contains($0.kind) }
+        #expect(others.isEmpty, "\(book.name): \(others.prefix(3))")
+        withKnownIssue("a lost text under another name", isIntermittent: true) {
+            #expect(passed.count == others.count)
+        }
+    }
+
+    /// Two lines of the common list made one: the second change is done, and nobody was told.
+    @Test(arguments: books) func noLineSpeaksForAnother(_ one: TamperCase) async throws {
+        let book = try await Repaired(one)
+        let fixes = book.proposal.fixes
+        var (asked, passed) = (0, [Passed: Int]())
+        for first in fixes.indices.prefix(runsAll ? 40 : 4) {
+            for second in fixes.indices.prefix(runsAll ? 40 : 12) where first != second {
+                let lists = confessions(fixes[first], edits: fixes[first].edits + fixes[second].edits).map { lie in
+                    var fixes = fixes
+                    fixes[first] = lie
+                    fixes.remove(at: second)
+                    return fixes
+                }
+                let result = try await liesThatPass(book.opened, book.desk, lists)
+                asked += result.asked
+                // two lines word for word the same, both of the workbook as a whole: one is as good as two
+                let (one, other) = (fixes[first], fixes[second])
+                let isSaid = one.kind == other.kind && one.place == other.place
+                for _ in result.passed where !(isSaid && one.before == other.before && one.after == other.after) {
+                    passed[Passed(kind: one.kind, edit: "\(one.id) for \(other.id)"), default: 0] += 1
+                }
+            }
+        }
+        report("JOINED", book.name, asked, passed)
+        // a line about a text of the list of strings hides that the text of another cell was cut, and one about the
+        // arguments of a formula that its value is gone
+        let hiding: Set<FixKind> = [.longText, .argumentCount]
+        let others = passed.keys.filter { !hiding.contains($0.kind) }
+        #expect(others.isEmpty, "\(book.name): \(others.prefix(3))")
+        withKnownIssue("one line for two changes", isIntermittent: true) { #expect(passed.count == others.count) }
+    }
+}
+
+// MARK: - A workbook the module and the check read otherwise
+
+/// From fuzzing with exports of Google Sheets. Nothing wrong was ever written, but the person is told of a bug of the
+/// program: such a workbook needs a right copy or a plain refusal.
+@Suite struct OddFormulaTests {
+    struct Odd: Sendable, CustomTestStringConvertible {
+        let testDescription: String
+        let book: TamperCase
+        let old: String
+        let new: String
+    }
+
+    static let odd = [
+        Odd(
+            testDescription: "three arguments of FLOOR and no saved value",
+            book: TamperCase(card: "REPAIR-001", name: "pos_floor_three.xlsx", mode: .repair),
+            old: "\"FLOOR(1,2,3)\")</f><v>#VALUE!</v>", new: "\"FLOOR(1,2,3)\")</f>"),
+        Odd(
+            testDescription: "half of a formula",
+            book: TamperCase(card: "GSHEET-002", name: "pos_braces.xlsx", mode: .adapt),
+            old: "SUM({A1:B2})", new: "SUM({A1:B"),
+        Odd(
+            testDescription: "the corners of an array the other way round",
+            book: TamperCase(card: "GSHEET-002", name: "pos_unique_caveat.xlsx", mode: .adapt),
+            old: "ref=\"A1:A3\"", new: "ref=\"A3:A1\""),
+        Odd(
+            testDescription: "a shared formula without its first cell",
+            book: TamperCase(card: "GSHEET-002", name: "pos_prefix_same.xlsx", mode: .adapt),
+            old: "<f>MINIFS", new: "<f t=\"shared\" si=\"3\">MINIFS"),
+    ]
+
+    @Test(arguments: odd) func thePersonIsNotToldOfABug(_ one: Odd) async throws {
+        let whole = try await Repaired(one.book)
+        var parts = whole.source
+        for index in parts.indices where parts[index].name.hasPrefix(sheets) {
+            let text = String(decoding: parts[index].data, as: UTF8.self)
+            parts[index].data = Array(text.replacing(one.old, with: one.new).utf8)
+        }
+        #expect(parts.map(\.data) != whole.source.map(\.data))
+        let desk = try Desk(Data(zip(parts)), "xlsx")
+        let opened = await preflight(desk.source, limits: ReadLimits(), log: SilentLog())
+        await withKnownIssue("found by fuzzing for 1.3") {
+            let proposal = try await one.book.fixer.propose(
+                try #require(opened.package), context: try #require(opened.context), answers: ContentAnswers())
+            guard proposal.canStart else { return }
+            _ = try await write(proposal, of: opened, desk.source, to: desk.new(), check: nil)
+        }
+    }
 }
 
 // MARK: - A source that hides what it has
@@ -674,6 +965,140 @@ private func words(_ edit: ContentEdit) -> String {
                     "<externalLink xmlns=\"\(main)\"><externalBook><sheetNames><sheetName val=\"Data\"/></sheetNames>"
                         + "</externalBook></externalLink>"))
         }
+    }
+
+    /// Every workbook that was printed has such a part. It is not markup, though its content type has `xml` in it, and
+    /// nobody can take it for the lost texts, styles or sheet.
+    @Test(
+        arguments: [
+            "pos_string_index.xlsx", "pos_font_index.xlsx", "pos_name_lost_link_used.xlsx", "pos_sheet_link_new.xlsx",
+            "pos_custom_xml_missing.xlsx", "pos_properties_missing.xlsx",
+        ])
+    func thePrinterSettingsStopNoRepair(name: String) async throws {
+        var parts = try await Repaired(name).source
+        let office = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+        let links = "xl/worksheets/_rels/sheet1.xml.rels"
+        try #require(!parts.contains { $0.name == links })
+        Self.change(&parts, "[Content_Types].xml") {
+            $0.replacing(
+                "<Default ",
+                with: "<Default Extension=\"bin\" ContentType=\"application/"
+                    + "vnd.openxmlformats-officedocument.spreadsheetml.printerSettings\"/><Default ", maxReplacements: 1
+            )
+        }
+        parts.append(PackagePart("xl/printerSettings/printerSettings1.bin", bytes: Array("P\0r\0i\0n\0t\0".utf8)))
+        parts.append(
+            PackagePart(
+                links,
+                "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship "
+                    + "Id=\"rId1\" Type=\"\(office)/printerSettings\" "
+                    + "Target=\"../printerSettings/printerSettings1.bin\"/></Relationships>"))
+        let desk = try Desk(Data(zip(parts)), "xlsx")
+        let opened = await preflight(desk.source, limits: ReadLimits(), log: SilentLog())
+        let proposal = try await RepairFixer().propose(
+            try #require(opened.package), context: try #require(opened.context), answers: ContentAnswers())
+        #expect(proposal.canStart)
+        let target = desk.new()
+        try await write(proposal, of: opened, desk.source, to: target, check: nil)
+        #expect(FileManager.default.fileExists(atPath: target.path))
+    }
+
+    /// The person is told that the sheet is back. Two relationships have an empty id, and the sheet gets it too: it
+    /// stays lost, by our own reading of the copy.
+    @Test func aSheetIsNotBackByAnEmptyLink() async throws {
+        let common = TamperCase(card: "GSHEET-002", name: "pos_unique_caveat.xlsx", mode: .repair)
+        let fixture = Fixtures.url("\(common.card)/\(common.name)")
+        var parts = try parts(await preflight(fixture, limits: ReadLimits(), log: SilentLog()))
+        Self.change(&parts, "xl/_rels/workbook.xml.rels") { $0.replacing(/Id="rId[23]"/, with: "Id=\"\"") }
+        let desk = try Desk(Data(zip(parts)), "xlsx")
+        let opened = await preflight(desk.source, limits: ReadLimits(), log: SilentLog())
+        #expect(opened.context?.sheets.entries.map { $0.part == nil } == [false, true])
+        let proposal = try await common.fixer.propose(
+            try #require(opened.package), context: try #require(opened.context), answers: ContentAnswers())
+        guard proposal.canStart else { return }
+        let target = desk.new()
+        _ = try? await write(proposal, of: opened, desk.source, to: target, check: nil)
+        guard FileManager.default.fileExists(atPath: target.path) else { return }
+        let copy = await preflight(target, limits: ReadLimits(), log: SilentLog())
+        withKnownIssue("the sheet gets the empty id of the relationship") {
+            #expect(copy.context?.sheets.entries.allSatisfy { $0.part != nil } == true)
+        }
+    }
+
+    /// Every part in its turn cannot be found by its relationship, its content type or its name, but it is there. A
+    /// copy may lead to it again and nothing else: the workbook was sound.
+    @Test(
+        arguments: [
+            "pos_two_causes.xlsx", "pos_theme_missing.xlsx", "pos_custom_xml_missing.xlsx",
+            "pos_sheet_name_everywhere.xlsx", "pos_name_lost_link_used.xlsx", "pos_pivot_blank_and_text.xlsx",
+            "pos_properties_missing.xlsx",
+        ])
+    func aPartThatIsHardToFindIsNotGone(name: String) async throws {
+        let sound = try await Repaired(name).copy
+        var count = 0
+        for part in sound where part.name != "[Content_Types].xml" {
+            for (how, parts) in Self.hidings(of: part, in: sound) {
+                count += 1
+                let desk = try Desk(Data(zip(parts)), "xlsx")
+                let opened = await preflight(desk.source, limits: ReadLimits(), log: SilentLog())
+                guard let package = opened.package, let context = opened.context,
+                    let proposal = try? await RepairFixer().propose(
+                        package, context: context, answers: ContentAnswers()), proposal.canStart
+                else { continue }
+                let target = desk.new()
+                _ = try? await write(proposal, of: opened, desk.source, to: target, check: nil)
+                guard FileManager.default.fileExists(atPath: target.path) else { continue }
+                let copy = try Self.contents(
+                    XLModulesTests.parts(await preflight(target, limits: ReadLimits(), log: SilentLog())))
+                #expect(copy == Self.contents(parts), "\(name): \(part.name), \(how)")
+            }
+        }
+        #expect(count > 50)
+    }
+
+    private static func hidings(of part: PackagePart, in parts: [PackagePart]) -> [(String, [PackagePart])] {
+        var hidings: [(String, [PackagePart])] = []
+        let file = String(part.name.split(separator: "/").last ?? "")
+        func add(_ how: String, _ pattern: String, _ replacement: String) {
+            guard let expression = try? NSRegularExpression(pattern: pattern) else { return }
+            for index in parts.indices where parts[index].name.hasSuffix(".rels") || parts[index].name.hasPrefix("[") {
+                let old = String(decoding: parts[index].data, as: UTF8.self)
+                let new = expression.stringByReplacingMatches(
+                    in: old, range: NSRange(old.startIndex..., in: old), withTemplate: replacement)
+                guard new != old else { continue }
+                var parts = parts
+                parts[index].data = Array(new.utf8)
+                hidings.append((how, parts))
+            }
+        }
+        func rename(_ how: String, _ name: String) {
+            hidings.append((how, parts.map { $0.name == part.name ? PackagePart(name, bytes: $0.data) : $0 }))
+        }
+        let escaped = NSRegularExpression.escapedPattern(for: file)
+        let link = "<Relationship (?=[^>]*?Target=\"(?:[^\"]*/)?\(escaped)\")"
+        add("no relationship", link + "[^>]*?/>", "")
+        add("another type of the relationship", link + "([^>]*?)Type=\"([^\"]*)\"", "<Relationship $1Type=\"$2x\"")
+        add("another target", link + "([^>]*?)Target=\"[^\"]*\"", "<Relationship $1Target=\"other/\(file)\"")
+        add("no target", link + "([^>]*?)Target=\"[^\"]*\"", "<Relationship $1Target=\"\"")
+        add("another id", link + "([^>]*?)Id=\"[^\"]*\"", "<Relationship $1Id=\"zz99\"")
+        let type = "<Override (?=[^>]*?PartName=\"/\(NSRegularExpression.escapedPattern(for: part.name))\")"
+        add("no content type", type + "[^>]*?/>", "")
+        add(
+            "another content type", type + "([^>]*?)ContentType=\"[^\"]*\"",
+            "<Override $1ContentType=\"application/xml\"")
+        rename("another name", String(part.name.dropLast(file.count)) + "moved_" + file)
+        rename("another case of the name", part.name.uppercased())
+        return hidings
+    }
+
+    /// What the parts say, without the way to other parts.
+    private static func contents(_ parts: [PackagePart]) -> [String: [UInt8]] {
+        Dictionary(
+            parts.filter { !$0.name.lowercased().hasSuffix(".rels") && !$0.name.hasPrefix("[") }.map { part in
+                guard part.name.lowercased() == "xl/workbook.xml" else { return (part.name, part.data) }
+                let text = String(decoding: part.data, as: UTF8.self).replacing(/\ r:id="[^"]*"/, with: "")
+                return (part.name, Array(text.utf8))
+            }, uniquingKeysWith: { first, _ in first })
     }
 
     private static func change(_ parts: inout [PackagePart], _ name: String, _ body: (String) -> String) {
@@ -738,7 +1163,7 @@ private final class LateAudit: ResultAudit {
         let session: RepairSession
         let places = Places()
 
-        init(_ name: String = "pos_two_causes.xlsx", audit: any ResultAudit = Diagnosis()) async throws {
+        init(_ name: String = "pos_two_causes.xlsx", audit: any ResultAudit = diagnosis) async throws {
             let url = Fixtures.url("REPAIR-001/\(name)")
             desk = try Desk(try Data(contentsOf: url), url.pathExtension)
             temporary = desk.folder.appending(path: "temporary")
