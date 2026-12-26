@@ -868,8 +868,12 @@ final class ContentRules {
                     guard link.id == id, leads(value) else { return false }
                     given.append(id)
                 } else {
-                    guard name == XMLName(nil, "Id"), link.part == orphans[0], link.id.isEmpty else { return false }
-                    given.removeAll(where: \.isEmpty)
+                    // it had none, or another one has the same and nobody asks by it
+                    guard name == XMLName(nil, "Id"), link.part == orphans[0], Self.isGoodID(value),
+                        !links.contains(where: { $0.id == value }),
+                        link.id.isEmpty || links.count(where: { $0.id == link.id }) > 1 && isUnused(link.id)
+                    else { return false }
+                    given.removeAll { $0 == link.id }
                     given.append(value)
                 }
                 isLinkDone = true

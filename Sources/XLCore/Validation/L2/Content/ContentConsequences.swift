@@ -26,6 +26,9 @@ struct ContentConsequences {
         try check(source.workbook ?? .contentTypes, &failures) { () throws(SheetFormError) in
             try ContentLinks(fixes, books, source).failures(changed: changed)
         }
+        try check(source.workbook ?? .contentTypes, &failures) { () throws(SheetFormError) in
+            try ContentCells(fixes, source).failures(changed: changed)
+        }
         try mentions(&failures)
         return failures
     }

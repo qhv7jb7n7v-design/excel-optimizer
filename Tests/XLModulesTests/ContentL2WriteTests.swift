@@ -70,8 +70,7 @@ private struct NoAudit: ResultAudit {
         }
     }
 
-    /// Relationships we read otherwise than the module: the place is not where the list has it. There is no copy, and
-    /// the file is to blame.
+    /// Relationships that are not what they have to be: there is no copy.
     @Test(arguments: [
         (
             "A-09/pos_pivot_dates_number.xlsx", "xl/worksheets/_rels/sheet2.xml.rels",
@@ -98,10 +97,8 @@ private struct NoAudit: ResultAudit {
         let book = FileManager.default.temporaryDirectory.appending(path: "xlopt-l2-\(UUID().uuidString).xlsx")
         defer { try? FileManager.default.removeItem(at: book) }
         try Data(zip(parts)).write(to: book)
-        let failures = try #require(try await write(book)).report.failures
-        #expect(!failures.isEmpty)
-        #expect(
-            failures.allSatisfy { $0.reason == .unreadable && $0.part == PartName(zipEntryName: links) }, "\(failures)")
+        // the module leaves them to the person; what the check says of them is in `ContentRulesTests`
+        #expect(try await write(book) == nil)
     }
 
     /// The same over folders of real books: `XLOPT_REPAIR_BOOKS=folder:folder`.

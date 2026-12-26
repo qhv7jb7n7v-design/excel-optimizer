@@ -190,8 +190,8 @@ final class ContentLines {
             fixes[number].edits.allSatisfy({ if case .cell(first, _) = $0.site { $0.part == part } else { false } })
         {
             isFound[number] = true
-            isFalse[number] =
-                isFalse[number] || !fixes[number].alsoAt.isEmpty
+            isElsewhere[number] =
+                !fixes[number].alsoAt.isEmpty
                 || !isNamed(fixes[number].place, .cells(sheet: sheet, area, 1...1))
             return
         }

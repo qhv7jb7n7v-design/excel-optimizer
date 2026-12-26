@@ -457,6 +457,9 @@ private struct Case {
         #expect(try await result(sheet: ("rId2", "rId2"), own: ("", "rId2")) == [])
         #expect(try await result(sheet: ("", "rId9"), own: ("", "rId9")) == [])
         #expect(try await result(sheet: ("rId2", "rId2"), own: ("", "rId2"), styles: ("", "rId9")) == [])
+        // the styles have the same id and keep it, unless the sheet asks by it
+        #expect(try await result(sheet: ("rId2", "rId2"), own: ("rId3", "rId2")) == [])
+        #expect(try await !result(sheet: ("rId3", "rId2"), own: ("rId3", "rId2")).isEmpty)
         // both are called nothing, as before
         #expect(try await result(sheet: ("rId2", ""), own: ("", "")).contains(.otherText))
         #expect(try await result(sheet: ("rId2", ""), own: ("", ""), styles: ("", "")).contains(.otherText))
@@ -469,6 +472,122 @@ private struct Case {
         #expect(try await !result(sheet: ("rId2", "rId2"), own: ("", "rId2"), styles: ("rId3", "rId9")).isEmpty)
         // it leads to something else
         #expect(try await result(sheet: ("rId2", "rId2"), own: ("", "rId2"), root: "chartsheet").contains(.otherText))
+    }
+
+    // MARK: whose cell it is
+
+    /// A new formula or a value in its place, in a cell the list calls A1.
+    private struct Swap {
+        let kind: FixKind
+        /// What stands inside `<c>`; "@" is where the attributes of the formula go.
+        let old: String
+        let new: String
+        let type: String
+        let loss: ContentLoss
+        let edits: [(CellField, ContentOperation)]
+
+        static let all = [
+            Swap(
+                kind: .badAddress, old: "<f@>SUM($f5a$5)</f><v>1</v>", new: "<v>1</v>", type: "", loss: .formula,
+                edits: [(.formula, .remove)]),
+            Swap(
+                kind: .argumentCount, old: "<f@>FLOOR(B1,1,0)</f><v>1</v>",
+                new: "<f@>_xlfn.FLOOR.MATH(B1,1,0)</f>", type: "", loss: .formula,
+                edits: [(.formula, .setFormula("_xlfn.FLOOR.MATH(B1,1,0)")), (.value, .remove)]),
+            Swap(
+                kind: .notNumberFormula, old: "<f@>B1/B2</f><v>NaN</v>", new: "<f@>B1/B2</f>", type: "",
+                loss: .none, edits: [(.value, .remove)]),
+            Swap(
+                kind: .missingStringFormula, old: "<f@>B1</f><v>7</v>", new: "<f@>B1</f>", type: " t=\"s\"",
+                loss: .none, edits: [(.value, .remove)]),
+        ]
+
+        func cell(_ address: String, _ mark: String, isNew: Bool) -> String {
+            // the type goes with the value
+            "<c r=\"\(address)\"\(isNew ? "" : type)>\((isNew ? new : old).replacing("@", with: mark))</c>"
+        }
+
+        /// The module says `said`, and `rows` are those of the book before and after.
+        func reasons(said: CellAddress, before: String, after: String) async throws -> [ContentL2Failure.Reason] {
+            let fix = Case.fix(kind, loss, recalculates: kind != .badAddress)
+            let edits = edits.map { field, operation in
+                ContentEdit(
+                    part: PartName(zipEntryName: Case.sheet), site: .cell(said, field), operation: operation)
+            }
+            func list(_ place: ContentPlace, _ before: SensitiveText?, _ after: SensitiveText?) -> [ContentFix] {
+                [
+                    ContentFix(
+                        id: fix.id, place: place, before: before, after: after, loss: loss,
+                        recalculates: fix.recalculates, edits: edits)
+                ]
+            }
+            // the place and the texts of the same cell in a sheet that is in order
+            let calculation = "<calcPr calcId=\"191029\"/>"
+            let full = "<calcPr calcId=\"191029\" fullCalcOnLoad=\"1\"/>"
+            func books(_ old: String, _ new: String) throws -> PairedBooks {
+                try PairFiles.books(
+                    Case.parts(rows: old, calculation: calculation),
+                    Case.parts(rows: new, calculation: fix.recalculates ? full : calculation))
+            }
+            let name = said.description
+            let row = "<row r=\"\(said.row)\">"
+            let clean = try books(
+                row + cell(name, "", isNew: false) + "</row>", row + cell(name, "", isNew: true) + "</row>")
+            let line = try #require(try await withTrueLines(list(.workbook, nil, nil), in: clean).first)
+            #expect(try await ContentL2.check([line], in: clean).passed, "\(kind)")
+            return try await ContentL2.check([line], in: try books(before, after)).failures.map(\.reason)
+        }
+    }
+
+    /// The formula of a group stands in a cell its own area does not begin with, and the list names the area.
+    @Test func groupsWithAnOddArea() async throws {
+        let (first, second) = try (
+            #require(CellAddress(row: 1, column: 1)), #require(CellAddress(row: 2, column: 1))
+        )
+        for swap in Swap.all {
+            for area in ["A1", "A1:A2", "B2", "A2:A1"] {
+                for type in ["array", "shared", "dataTable"] {
+                    let mark = " t=\"\(type)\" ref=\"\(area)\"\(type == "shared" ? " si=\"0\"" : "")"
+                    let one = "<row r=\"1\"><c r=\"A1\"><v>5</v></c></row><row r=\"2\">"
+                    let (old, new) = (
+                        one + swap.cell("A2", mark, isNew: false) + "</row>",
+                        one + swap.cell("A2", mark, isNew: true) + "</row>"
+                    )
+                    // the list names the first cell of the area, and another one changes
+                    #expect(
+                        try await !swap.reasons(said: first, before: old, after: new).isEmpty, "\(swap.kind) \(mark)")
+                    // the right cell, but the formula or its value is not of this cell alone
+                    if [.badAddress, .argumentCount].contains(swap.kind) {
+                        #expect(
+                            try await !swap.reasons(said: second, before: old, after: new).isEmpty,
+                            "\(swap.kind) \(mark)")
+                    }
+                }
+            }
+        }
+    }
+
+    /// The address stands twice, or in a row of another number: nobody can say which cell the list means.
+    @Test func cellsThatAreNotTheOnlyOnes() async throws {
+        let address = try #require(CellAddress(row: 1, column: 1))
+        for swap in Swap.all {
+            let (old, new) = (swap.cell("A1", "", isNew: false), swap.cell("A1", "", isNew: true))
+            let other = "<c r=\"A1\"><v>5</v></c>"
+            func row(_ number: Int, _ cells: String...) -> String { "<row r=\"\(number)\">\(cells.joined())</row>" }
+            for (before, after) in [
+                (row(1, old, old), row(1, new, old)), (row(1, old, old), row(1, old, new)),
+                (row(1, old, old), row(1, new, new)), (row(1, other, old), row(1, other, new)),
+                (row(1, old, other), row(1, new, other)), (row(1, other) + row(1, old), row(1, other) + row(1, new)),
+                (row(1, old) + row(1, other), row(1, new) + row(1, other)),
+                (row(1, old) + row(1, old), row(1, new) + row(1, new)),
+                (row(1, other) + row(2, old), row(1, other) + row(2, new)), (row(2, old), row(2, new)),
+                (row(1, old) + row(2, other), row(1, new) + row(2, other)),
+            ] {
+                #expect(
+                    try await !swap.reasons(said: address, before: before, after: after).isEmpty,
+                    "\(swap.kind) \(before)")
+            }
+        }
     }
 
     // MARK: a new name of a sheet
@@ -1059,6 +1178,42 @@ private struct Case {
     }
 
     // MARK: the package
+
+    /// Relationships another reader may understand otherwise: the place is not where the list has it, and the file is
+    /// to blame.
+    @Test func damagedRelationships() async throws {
+        let cell = "<c r=\"A1\" t=\"s\"><v>5</v></c>"
+        var parts = Case.parts(rows: "<row r=\"1\">\(cell)</row>")
+        func books() throws -> PairedBooks {
+            try PairFiles.books(
+                parts,
+                parts.map { part in
+                    var part = part
+                    if part.name == Case.sheet {
+                        part.data = Array(
+                            String(decoding: part.data, as: UTF8.self).replacing(cell, with: "<c r=\"A1\"/>").utf8)
+                    }
+                    return part
+                })
+        }
+        let fix = Case.fix(.missingString, .alreadyLost, try Case.cell(1, .content, .remove))
+        let list = try await withTrueLines([fix], in: books())
+        #expect(try await ContentL2.check(list, in: books()).passed)
+        let links = try #require(parts.firstIndex { $0.name == Case.links })
+        parts[links].data = Array(
+            String(decoding: parts[links].data, as: UTF8.self).replacing(
+                "openxmlformats.org/officeDocument/2006/relationships/worksheet",
+                with: "openxMlformats.org/officeDocument/2006/relationships/worksheet"
+            ).utf8)
+        // for this module the part is no sheet
+        let other = list.map {
+            ContentFix(
+                id: $0.id, place: .part(PartName(zipEntryName: Case.sheet)), before: $0.before, after: $0.after,
+                loss: $0.loss, edits: $0.edits)
+        }
+        let failures = try await ContentL2.check(other, in: books()).failures
+        #expect(failures.map(\.reason) == [.unreadable] && failures.first?.part == PartName(zipEntryName: Case.links))
+    }
 
     @Test func extraParts() async throws {
         let parts = Case.parts(more: [PackagePart("docProps/app.xml", "<a/>")])
