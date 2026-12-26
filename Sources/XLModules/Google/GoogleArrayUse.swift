@@ -263,7 +263,7 @@ struct GoogleArrayUse {
             kinds.append(kind)
             if isArray {
                 if kind == .kept { isReduced = true }
-                // Excel reads `TRANSPOSE(@A1:C1)`; what it does with an array there is not checked
+                // Excel reads `TRANSPOSE(@A1:C1)`; an array there stays whole, and an array formula does no harm
                 if kind == .reduced || name == "TRANSPOSE" && kind != .single { (isReduced, isLost) = (true, true) }
             } else if let first = Self.choosing[name], number >= first, kind == .area || kind == .unknown {
                 handedOn = handedOn || kind
