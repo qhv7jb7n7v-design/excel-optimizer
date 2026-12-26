@@ -422,7 +422,7 @@ extension [String: [UInt8]] {
         try await propose(try await book(Self.rows[0], rename: true)) { package, context in
             let task = Task {
                 withUnsafeCurrentTask { $0?.cancel() }
-                return try PrinterSettingsProposal.make(
+                return try await PrinterSettingsProposal.make(
                     package, context: context, overrides: [:], declined: [],
                     factory: FindingFactory(module: MetadataOptimizer.moduleID))
             }

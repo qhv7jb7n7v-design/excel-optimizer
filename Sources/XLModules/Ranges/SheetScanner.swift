@@ -606,6 +606,11 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
     }
 
     private func startElement(_ element: borrowing XMLStartElement) -> XMLDirective {
+        // cells should name none, but L1 looks there too
+        for (_, id) in element.attributes(in: .officeRelationships)
+        where !id.isEmpty && (element.name == nil || element.name != ids.hyperlink) {
+            if scan.relationships.insert(id).inserted { hold(id) }
+        }
         let directive = hot.pointee.inSheetData ? startInSheetData(element) : startOutside(element)
         return hot.pointee.isOverLimit ? .stop : directive
     }

@@ -94,7 +94,9 @@ struct BookUse: Sendable {
 
         var (mentions, main) = try await UseScanner.scan(search, workbook: workbook, from: package, context: context)
         var obstacles: Set<Obstacle> = []
-        if context.graph.relationships.contains(where: { $0.kind.rawValue == "revisionHeaders" }) {
+        if context.graph.relationships.contains(where: { $0.kind.rawValue == "revisionHeaders" })
+            || mentions.hasHistory
+        {
             obstacles.insert(.sharedWorkbookHistory)
         }
         var unreadable = mentions.unreadable
@@ -116,6 +118,12 @@ struct BookUse: Sendable {
                 break
             }
             bookLinks.append(link)
+        }
+        // a link that is not in the list: it may have lost its place there
+        if main != nil, linkCount <= Int(LinkUse.limit),
+            !mentions.linkParts.isSubset(of: Set(bookLinks.map(\.part)))
+        {
+            obstacles.insert(.linkListBroken)
         }
         if !unreadable.isEmpty { obstacles.insert(.unreadablePart) }
 

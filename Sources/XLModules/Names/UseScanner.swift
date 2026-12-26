@@ -49,6 +49,8 @@ struct BookMentions: Sendable {
     var unreadable: [PartName] = []
     /// The parts that are what an external link leads to, by their own root.
     var linkParts: Set<PartName> = []
+    /// A part of the journal of a shared workbook, by its own root.
+    var hasHistory = false
     /// Parts besides the sheets of the workbook that hold texts of cells, by their own root: the relationship to them
     /// may be wrong.
     var cellParts: [PartName] = []
@@ -131,6 +133,7 @@ enum UseScanner {
                 mentions.unreadable.append(part)
                 continue
             }
+            if read.isHistory { mentions.hasHistory = true }
             if read.isLinkPart { mentions.linkParts.insert(part) }
             if read.holdsCells { mentions.cellParts.append(part) }
             for use in read.words { mentions.add(use) }
@@ -157,7 +160,7 @@ enum UseScanner {
 
         try addLocations(to: &mentions, search, package, context)
         if let names = search.names {
-            try addQueries(to: &mentions, names, package, context, others.filter(MentionParts.isCustomXML))
+            try addQueries(to: &mentions, names, package, context, others)
             try addMacros(to: &mentions, names, package, context)
         }
         let controls = controls(context)
@@ -291,10 +294,11 @@ enum UseScanner {
 
     private static func addQueries(
         to mentions: inout BookMentions, _ names: NameTable, _ package: any ReadOnlyPackage,
-        _ context: AnalysisContext, _ customXML: [PartName]
+        _ context: AnalysisContext, _ others: [PartName]
     ) throws {
         let collector = WordCollector(WordSearch(names: names, hasLinks: false))
-        // whatever they are called there; another program may keep them outside `customXml`: the relationship tells
+        // whatever they are called there. Another program may keep them outside `customXml`, and the relationship to
+        // them may be lost: the root of every part tells
         let linked = Set(
             context.graph.relationships.compactMap { relationship -> PartName? in
                 guard relationship.kind.rawValue == "customXml", case .part(let part) = relationship.target else {
@@ -302,7 +306,7 @@ enum UseScanner {
                 }
                 return part
             })
-        for part in linked.union(customXML).sorted() {
+        for part in linked.union(others).sorted() {
             try Task.checkCancellation()
             switch MashupReader.read(part, in: package, limits: context.limits, budget: context.budget) {
             case .absent: break
@@ -426,6 +430,7 @@ private struct PartUse: Sendable {
     /// The texts Excel names the ranges of queries by.
     var queryTables: Set<Int> = []
     var isLinkPart = false
+    var isHistory = false
     var holdsCells = false
 }
 
@@ -444,6 +449,7 @@ private final class PartPass: XMLTagHandler, XMLEventHandler {
     private static let queryTable = main("queryTable")
     private static let externalLink = main("externalLink")
     private static let sharedStrings = main("sst")
+    private static let history = ["headers", "revisions"].map(main)
     private static let worksheet = main("worksheet")
     /// Their `name` is the heading of a column and only looks like the name of a range (NAME-001, 2.2).
     private static let columns = ["tableColumn", "queryTableField", "cacheField"].map(main)
@@ -458,13 +464,15 @@ private final class PartPass: XMLTagHandler, XMLEventHandler {
             name, guid, relationshipID, vml, definedName, externalReference, sheet, customView, queryTable,
             customProperties, linkTarget, worksheet,
         ]
-        return XMLVocabulary((FormulaPlaces.names + own + columns + silent).filter { seen.insert($0).inserted })
+        return XMLVocabulary(
+            (FormulaPlaces.names + own + columns + silent + history).filter { seen.insert($0).inserted })
     }()
     private static let tracked = FormulaPlaces.texts + [externalReference]
     private static let places = FormulaPlaces.Lookup(vocabulary)
     private static func id(_ name: XMLName) -> XMLNameID? { vocabulary.id(of: name) }
     private static let columnIDs = Set(columns.compactMap(id))
     private static let silentIDs = Set(UseScanner.silentRoots.compactMap(id))
+    private static let historyIDs = Set(history.compactMap(id))
     private static let cellRootIDs = Set([sharedStrings, worksheet].compactMap(id))
     private static let propertyIDs = Set(UseScanner.propertyRoots.compactMap(id))
     private static let ids = (
@@ -589,6 +597,7 @@ private final class PartPass: XMLTagHandler, XMLEventHandler {
             isVML = name == Self.ids.vml
             isCustomProperties = name == Self.ids.customProperties
             isSilent = Self.propertyIDs.contains(name)
+            use.isHistory = Self.historyIDs.contains(name)
             use.holdsCells = Self.cellRootIDs.contains(name)
             if !isSilent, Self.silentIDs.contains(name) {
                 use.isLinkPart = name == Self.ids.externalLink

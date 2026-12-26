@@ -545,6 +545,22 @@
         }
       }
     },
+    "finding.META-001.lostReference": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some part of the workbook names a link that is not in the file, and it may have led to %1$@: the thumbnail is not removed."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Какая-то часть книги ссылается на связь, которой в файле нет, и она могла вести на %1$@: миниатюра не удаляется."
+          }
+        }
+      }
+    },
     "finding.META-001.notThumbnail": {
       "localizations": {
         "en": {
@@ -1997,6 +2013,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "подтверждение не получено"
+          }
+        }
+      }
+    },
+    "md.optimize.printer.lostReference": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a link in the workbook is lost and may have led to them"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "в книге потеряна связь, которая могла вести на них"
           }
         }
       }
