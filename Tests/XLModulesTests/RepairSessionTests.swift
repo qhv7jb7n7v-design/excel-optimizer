@@ -428,6 +428,29 @@ private func givingUpWork(byDiscard: Bool) async throws -> Duration {
         #expect(progress.temporaryFiles.last == .some(nil))
     }
 
+    /// At the end of the process somebody may still write into the folder.
+    @Test func aClosedWorkspaceIsEmptiedUnderTheHandsOfAWriter() async throws {
+        let desk = try Desk()
+        let folder = try desk.workspace.makeFolder()
+        let isOver = Mutex(false)
+        let writer = Task.detached {
+            var number = 0
+            while !isOver.withLock({ $0 }) {
+                number += 1
+                try? Data("a".utf8).write(to: folder.url.appending(path: "\(number)"))
+            }
+        }
+        while try FileManager.default.contentsOfDirectory(atPath: folder.url.path).count < 50 { usleep(100) }
+        desk.workspace.close()
+        #expect(desk.leftovers.isEmpty)
+        usleep(20_000)
+        isOver.withLock { $0 = true }
+        await writer.value
+        #expect(throws: ContentError.self) { try desk.workspace.makeFolder() }
+        #expect(desk.leftovers.isEmpty)
+        folder.remove()
+    }
+
     @Test func aDroppedSessionLeavesNoFile() async throws {
         let desk = try Desk()
         do {

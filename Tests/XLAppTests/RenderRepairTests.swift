@@ -82,12 +82,37 @@ import XLReport
     func otherStates(language: ReportLanguage) throws {
         let many = RepairSamples.many
         let states: [(String, RepairState)] = [
-            ("cannot", .blocked(RepairSamples.blocked)), ("listing", .listing),
+            ("cannot", .blocked(RepairSamples.blocked)), ("not-linked", .blocked(RepairSamples.notLinked)),
+            ("listing", .listing),
             ("working", .working(many, RepairProgress(phase: .fixing, fraction: 0.6))),
             ("stopped", .failed(many, .auditFailed([]))), ("noList", .failed(nil, .proposalFailed(nil))),
         ]
         for (name, state) in states {
             try RepairMoment(try RepairSamples.input(state, language: language), language).draw(name, expanded: true)
+        }
+    }
+
+    /// The question before the way out. SwiftUI shows it in a window of its own, which a hidden window never opens, so
+    /// this is the same system alert with the same words and buttons.
+    @Test(arguments: ReportLanguage.allCases)
+    func leaving(language: ReportLanguage) throws {
+        let words = Localizer(language: language)
+        for dark in [false, true] {
+            let alert = NSAlert()
+            alert.messageText = words.t(.repairLeaveTitle)
+            alert.informativeText = words.t(.repairLeaveText)
+            alert.addButton(withTitle: words.t(.simpleAnother)).hasDestructiveAction = true
+            alert.addButton(withTitle: words.t(.optimizeConfirmCancel))
+            alert.window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+            alert.layout()
+            let content = try #require(alert.window.contentView)
+            // the window draws its background elsewhere
+            let background = NSBox(frame: content.bounds)
+            (background.boxType, background.borderWidth) = (.custom, 0)
+            background.fillColor = .windowBackgroundColor
+            content.addSubview(background, positioned: .below, relativeTo: nil)
+            _ = try png(of: content, "repair-leave-\(language.rawValue)-\(dark ? "dark" : "light")")
+            for button in alert.buttons { #expect(button.frame.width >= button.intrinsicContentSize.width) }
         }
     }
 

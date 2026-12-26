@@ -82,6 +82,10 @@ public actor RepairSession: ContentRepairing {
         RepairWorkspace.removeLeftovers(in: FileManager.default.temporaryDirectory)
     }
 
+    /// Removes the corrected files of this process at once, also under the hands of whoever still works on one. For the
+    /// very end of the process: no session can make a file after it.
+    public static func removeAllFiles() { RepairWorkspace.shared.close() }
+
     // MARK: ContentRepairing
 
     /// Also refuses a list that cannot be written (`invalidFix`), before the first checkbox. A list with causes that

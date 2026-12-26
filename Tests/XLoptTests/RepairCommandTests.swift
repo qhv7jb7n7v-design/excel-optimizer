@@ -328,6 +328,26 @@ private func codes(_ url: URL) async -> [AuditFailure] {
         }
     }
 
+    @Test(
+        arguments: [
+            ([.unreadable, .unreadable], "unchecked", "unreadable, unreadable"),
+            ([.unreadable, .undeclared], "unknown", "unreadable, undeclared"),
+        ] as [([ContentL2Failure.Reason], String, String)])
+    func anUnreadableFileIsNotABugOfOurs(_ reasons: [ContentL2Failure.Reason], key: String, details: String) async {
+        for language in ReportLanguage.allCases {
+            let messages = Messages(language)
+            var command = RepairCommand(
+                options: RepairOptions(file: twoCauses), messages: messages, diagnostics: { _ in })
+            command.makeSession = { _, _, _, _ in FailedCheck(reasons: reasons) }
+            let outcome = await command.run()
+            #expect(outcome.exitCode == ExitCode.validationFailed)
+            #expect(
+                outcome.errors == [
+                    messages.error("ui.repair.failed.\(key)"), messages.error("cli.repair.error.details", [details]),
+                ])
+        }
+    }
+
     @Test func aRefusalOfTheDiagnosisIsSaidInWords() {
         let failure = AuditFailure.causeRemains(FindingCode(rawValue: "A-09.longText"), count: 2)
         let command = OptimizeCommand(
@@ -341,13 +361,32 @@ private func codes(_ url: URL) async -> [AuditFailure] {
     }
 }
 
+/// Finds what it is told to.
+private struct FailedCheck: ContentRepairing {
+    let reasons: [ContentL2Failure.Reason]
+
+    func proposal(_ answers: ContentAnswers) async throws(ContentError) -> ContentProposal {
+        let failures = reasons.map { ContentL2Failure(reason: $0) }
+        throw .contentCheckFailed(ContentL2Report(checkedParts: 1, differences: 0, failures: failures))
+    }
+
+    func repair(
+        _ answers: ContentAnswers, accepted: Set<ConsentKind>, granted: Set<WriteConfirmation>,
+        progress: any RepairProgressReceiver
+    ) async throws(ContentError) -> RepairedBook {
+        throw .cancelled
+    }
+
+    func discard() async {}
+}
+
 // MARK: - Signals, each in a process of its own (see `InterruptTests`)
 
 private let isWatched = Atomic(false)
 
-private func interrupt() {
+private func interrupt(by number: Int32 = SIGINT) {
     while !isWatched.load(ordering: .acquiring) { sched_yield() }
-    kill(getpid(), SIGINT)
+    kill(getpid(), number)
     while !Task.isCancelled { sched_yield() }
 }
 
@@ -382,10 +421,64 @@ private struct StopAtFixing: RepairProgressReceiver {
     func temporaryFile(_ url: URL?) { base.temporaryFile(url) }
 }
 
-private func command(_ folder: URL) -> RepairCommand {
-    RepairCommand(
-        options: RepairOptions(file: twoCauses, acceptsAll: true, out: folder.appending(path: "out.xlsx").path),
-        messages: Messages(.en), diagnostics: { _ in })
+/// Every phase of both writes, as one row of names.
+private let phases = RepairPhase.allCases.map { "repair-\($0)" } + ExecutionPhase.allCases.map { "write-\($0)" }
+
+/// Sends the signals at a phase, after it has told the test which folders the process has made. With two signals the
+/// phase never ends: only the second one can end the process.
+private struct SignalAtPhase: RepairProgressReceiver, ExecutionProgress {
+    let repair: any RepairProgressReceiver
+    let write: any ExecutionProgress
+    let phase: String
+    let signals: [Int32]
+    let folder: URL
+
+    private func reach(_ name: String) {
+        guard name == phase, !Task.isCancelled else { return }
+        let temporary = FileManager.default.temporaryDirectory
+        let own = (try? FileManager.default.contentsOfDirectory(atPath: temporary.path)) ?? []
+        let mine = own.filter { $0.hasPrefix("sheetslim-repair-\(getpid())-") }.map {
+            temporary.appending(path: $0).path
+        }
+        try? Data(mine.joined(separator: "\n").utf8).write(to: folder.appending(path: "folders.txt"))
+        guard let first = signals.first else { return }
+        interrupt(by: first)
+        for number in signals.dropFirst() {
+            kill(getpid(), number)
+            while true { usleep(1_000) }
+        }
+    }
+
+    func report(_ progress: RepairProgress) {
+        repair.report(progress)
+        reach("repair-\(progress.phase)")
+    }
+    func report(_ phase: ExecutionPhase, done: Int64, total: Int64) {
+        write.report(phase, done: done, total: total)
+        reach("write-\(phase)")
+    }
+    func temporaryFile(_ url: URL?) {}
+}
+
+private struct RepairPart: RepairProgressReceiver {
+    let base: any RepairProgressReceiver
+    let stop: SignalAtPhase
+    func report(_ progress: RepairProgress) { stop.report(progress) }
+    func temporaryFile(_ url: URL?) { base.temporaryFile(url) }
+}
+
+private struct WritePart: ExecutionProgress {
+    let base: any ExecutionProgress
+    let stop: SignalAtPhase
+    func report(_ phase: ExecutionPhase, done: Int64, total: Int64) { stop.report(phase, done: done, total: total) }
+    func temporaryFile(_ url: URL?) { base.temporaryFile(url) }
+}
+
+private func command(_ folder: URL, adapts: Bool = false) -> RepairCommand {
+    let book = adapts ? fixture("GSHEET-002/pos_prefix_same.xlsx") : twoCauses
+    var options = RepairOptions(file: book, acceptsAll: true, out: folder.appending(path: "out.xlsx").path)
+    options.mode = adapts ? .adapt : .repair
+    return RepairCommand(options: options, messages: Messages(.en), diagnostics: { _ in })
 }
 
 private func finish(_ command: RepairCommand) async -> Never {
@@ -393,6 +486,7 @@ private func finish(_ command: RepairCommand) async -> Never {
     let sources = Interrupts.cancel(task)
     isWatched.store(true, ordering: .releasing)
     let outcome = await task.value
+    Interrupts.cleanUp()
     withExtendedLifetime(sources) { exit(Interrupts.exitCode(of: outcome)) }
 }
 
@@ -420,6 +514,54 @@ private func finish(_ command: RepairCommand) async -> Never {
         #expect(corrected.path.contains("/sheetslim-repair-"))
         #expect(!FileManager.default.fileExists(atPath: corrected.deletingLastPathComponent().path))
         #expect(names(in: folder) == ["files.txt"])
+    }
+
+    /// The corrected workbook is a copy of somebody's data: it does not outlive the process, whichever signal ends it
+    /// and whenever.
+    @Test(arguments: [[SIGINT], [SIGTERM], [SIGINT, SIGINT], [SIGTERM, SIGTERM]], phases)
+    func noSignalLeavesTheCorrectedWorkbook(signals: [Int32], phase: String) async throws {
+        try await nothingIsLeft(signals, phase, adapts: false)
+    }
+
+    /// `xlopt adapt` cleans up after itself just as well.
+    @Test(arguments: [[SIGINT], [SIGTERM, SIGTERM]], phases)
+    func noSignalLeavesTheAdaptedWorkbook(signals: [Int32], phase: String) async throws {
+        try await nothingIsLeft(signals, phase, adapts: true)
+    }
+
+    private func nothingIsLeft(_ signals: [Int32], _ phase: String, adapts: Bool) async throws {
+        // the second write asks the known answer instead, and does not come to this phase
+        guard phase != "write-verifyingSource" else { return }
+        let folder = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        // the copy is there after the last phase, whatever the first signal says
+        let isLate = phase == "write-committing" && signals.count == 1
+        let result = await #expect(processExitsWith: .exitCode(isLate ? 0 : 128 + (signals.last ?? 0))) {
+            [
+                signals = signals as [Int32], phase = phase as String, path = folder.path as String,
+                adapts = adapts as Bool
+            ] in
+            let folder = URL(filePath: path)
+            @Sendable func stop(
+                _ repair: any RepairProgressReceiver, _ write: any ExecutionProgress
+            ) -> SignalAtPhase {
+                SignalAtPhase(repair: repair, write: write, phase: phase, signals: signals, folder: folder)
+            }
+            var command = command(folder, adapts: adapts)
+            command.repairProgress = { RepairPart(base: $0, stop: stop($0, NoExecutionProgress())) }
+            command.write = { book, selection, granted, target, progress async throws(ExecutionError) in
+                try await book.optimization.execute(
+                    selection, granted: granted, to: target,
+                    progress: WritePart(base: progress, stop: stop(NoRepairProgress(), progress)))
+            }
+            await finish(command)
+        }
+        #expect(result != nil)
+        let folders = try String(contentsOf: folder.appending(path: "folders.txt"), encoding: .utf8)
+            .split(separator: "\n").map(String.init)
+        #expect(folders.count == 1)
+        for made in folders { #expect(!FileManager.default.fileExists(atPath: made), "\(made)") }
+        #expect(names(in: folder) == ["folders.txt"] + (isLate ? ["out.xlsx"] : []))
     }
 
     @Test func aSignalDuringTheRepairLeavesNothing() async throws {

@@ -242,6 +242,73 @@ private struct Case {
         #expect(try await result([stray]) == [.heavierLoss])
     }
 
+    /// Binary parts of ordinary workbooks, whose types have "xml" inside, are no place to look for what is lost.
+    @Test func binaryNeighbours() async throws {
+        let kind = "application/vnd.openxmlformats-officedocument."
+        func type(_ part: String, _ type: String) -> String {
+            "<Override PartName=\"/\(part)\" ContentType=\"\(type)\"/>"
+        }
+        var binaries = [
+            PackagePart("xl/printerSettings/printerSettings1.bin", "P\0r\0i\0n\0t\0"),
+            PackagePart("xl/embeddings/oleObject1.bin", ""),
+            PackagePart("xl/embeddings/Microsoft_Excel_Sheet1.xlsx", ""),
+        ]
+        binaries[1].data = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]
+        binaries[2].data = zip([PackagePart("a.xml", "<sst/>")])
+        let types =
+            type(binaries[0].name, kind + "spreadsheetml.printerSettings")
+            + type(binaries[1].name, kind + "oleObject") + type(binaries[2].name, kind + "spreadsheetml.sheet")
+
+        let cell = "<c r=\"A1\" t=\"s\"><v>5</v></c>"
+        let string = try await Case.check(
+            Case.parts(rows: "<row r=\"1\">\(cell)</row>", more: binaries, types: types),
+            [Case.fix(.missingString, .alreadyLost, try Case.cell(1, .content, .remove))],
+            [(Case.sheet, cell, "<c r=\"A1\"/>")])
+        #expect(string == [])
+
+        let link = Case.link("rId9", "theme", "theme/theme1.xml")
+        let edit = Case.node(Case.links, [NodeStep("Relationship", 4)], .remove)
+        let theme = try await Case.check(
+            Case.parts(more: binaries, links: link, types: types), [Case.fix(.themeLost, .alreadyLost, edit)],
+            [(Case.links, link, "")])
+        #expect(theme == [])
+
+        let names = "<definedNames><definedName name=\"Value\">[1]Data!$A$1</definedName></definedNames>"
+        let name = Case.node(
+            Case.book, [NodeStep("definedNames", 1), NodeStep("definedName", 0)], .setText("#REF!"))
+        let book = try await Case.check(
+            Case.parts(names: names, more: binaries, types: types),
+            [Case.fix(.nameLostLink, .alreadyLost, name)], [(Case.book, "[1]Data!$A$1", "#REF!")])
+        #expect(book == [])
+
+        // markup by its type, with a parameter
+        let broken = PackagePart("xl/a.bin", "text")
+        let unread = try await Case.check(
+            Case.parts(more: [broken], links: link, types: type(broken.name, "Application/XML; charset=utf-8")),
+            [Case.fix(.themeLost, .alreadyLost, edit)], [(Case.links, link, "")])
+        #expect(unread == [.heavierLoss])
+    }
+
+    /// The data of a person has the name and the root it likes. What another relationship leads to is not lost.
+    @Test func strayCustomData() async throws {
+        func result(_ path: String, type: String? = nil, more: String = "") async throws -> [ContentL2Failure.Reason] {
+            let link = Case.link("rId9", "customXml", "../customXml/item1.xml")
+            let types = type.map { "<Override PartName=\"/\(path)\" ContentType=\"\($0)\"/>" } ?? ""
+            let edit = Case.node(Case.links, [NodeStep("Relationship", 4)], .remove)
+            return try await Case.check(
+                Case.parts(more: [PackagePart(path, "<mine/>")], links: link + more, types: types),
+                [Case.fix(.customPartLost, .alreadyLost, edit)], [(Case.links, link, "")])
+        }
+        #expect(try await result("customXml/data.xml") == [.heavierLoss])
+        #expect(try await result("other/data.bin", type: "application/vnd.acme+xml") == [.heavierLoss])
+        #expect(
+            try await result("customXml/data.xml", more: Case.link("rId10", "customXml", "../customXml/data.xml")) == []
+        )
+        #expect(
+            try await result(
+                "xl/a.xml", type: "application/vnd.openxmlformats-officedocument.spreadsheetml.comments+xml") == [])
+    }
+
     @Test func strayParts() async throws {
         func theme(_ more: PackagePart...) async throws -> [ContentL2Failure.Reason] {
             let link = Case.link("rId9", "theme", "theme/theme9.xml")

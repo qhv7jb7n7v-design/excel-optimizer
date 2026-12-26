@@ -77,7 +77,7 @@ struct SimpleWords {
     (view as? NSScrollView) ?? view.subviews.lazy.compactMap { scroller(in: $0) }.first
 }
 
-@MainActor private func png(of view: NSView, _ name: String) throws -> Data {
+@MainActor func png(of view: NSView, _ name: String) throws -> Data {
     view.layoutSubtreeIfNeeded()
     RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
     let picture = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))

@@ -452,6 +452,7 @@ public struct ContentPresenter: Sendable {
                 return stopped
             }
             reason = failures.presentation(error: failure).body
+        case .contentCheckFailed(let report) where report.isOnlyUnreadable: reason = string(.repairFailedUnchecked)
         case .contentCheckFailed(let report):
             let culprit = report.failures.lazy.compactMap(\.culprit).first
             let question = questions.first { $0.changes.contains { $0.id == culprit } }

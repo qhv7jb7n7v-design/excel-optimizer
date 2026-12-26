@@ -14,6 +14,7 @@ package final class RepairWorkspace: Sendable {
     let folder: URL
     private let parent: URL
     private let count = Mutex(0)
+    private let isClosed = Atomic(false)
 
     init(in parent: URL, processID: Int32 = ProcessInfo.processInfo.processIdentifier) {
         self.parent = parent
@@ -33,10 +34,29 @@ package final class RepairWorkspace: Sendable {
                 return code
             }
             count += 1
+            // `close` may have come and gone while the folders were made
+            guard !isClosed.load(ordering: .sequentiallyConsistent) else {
+                count -= 1
+                try? FileManager.default.removeItem(at: folder)
+                return ECANCELED
+            }
             return nil
         }
         if let code { throw .execution(.io(errno: code)) }
         return RepairFolder(own, of: self)
+    }
+
+    /// The process ends: everything goes, whoever still uses it, and nothing comes after. Waits for nobody, not even
+    /// for the lock: work that is given up may hold it.
+    func close() {
+        isClosed.store(true, ordering: .sequentiallyConsistent)
+        // whoever still writes may put a file into a folder that is being emptied
+        for _ in 0..<20 {
+            try? FileManager.default.removeItem(at: folder)
+            var status = stat()
+            if lstat(folder.path, &status) != 0 { return }
+            usleep(5_000)
+        }
     }
 
     fileprivate func remove(_ own: URL) {

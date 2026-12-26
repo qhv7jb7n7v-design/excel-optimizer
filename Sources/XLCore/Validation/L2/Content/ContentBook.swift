@@ -220,7 +220,9 @@ final class ContentBook {
             case .externalLink: listedLinks
             case .table: tables.map(\.part)
             case .worksheet: worksheets
-            case .customXML: linked(["customXml"], by: links)
+            // whatever a relationship of any part leads to is told by it
+            case .customXML:
+                parts.values.compactMap(Self.owner(of:)).flatMap(relationships(of:)).compactMap(\.part)
             case .properties:
                 linked(
                     ["core-properties", "extended-properties", "custom-properties", "thumbnail"],
