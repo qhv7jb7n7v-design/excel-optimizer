@@ -30,6 +30,8 @@ final class ContentLines {
 
         fileprivate func isSaid(by shown: SensitiveText?) -> Bool {
             guard let shown else { return !isNeeded }
+            // an attribute that is not there is shown as nothing
+            if truths.isEmpty, !isNeeded, shown.value.isEmpty { return true }
             return truths.contains { isSameText($0, shown.value) } || isTrue(shown.value)
         }
     }
@@ -203,7 +205,9 @@ final class ContentLines {
     /// `site`: not inside of a cell.
     func node(_ number: Int, _ site: ContentRules.Site) {
         let (kind, element, edit) = (fixes[number].kind, site.element, site.edit)
-        let spots = spots(kind, site)
+        let isString = kind == .longText && edit.part == source.related("sharedStrings")
+        // the place of a text of the list is the cells that show it
+        let spots = isString ? nil : spots(kind, site)
         if let spots, places[number]?.others.contains(where: { $0 == spots }) != true {
             places[number, default: Places()].others.append(spots)
         }
@@ -216,13 +220,10 @@ final class ContentLines {
         switch kind {
         // `whole` knows what is shown
         case .longText, .nameWithoutSheet, .totalsRow:
-            if kind == .longText, edit.part == source.related("sharedStrings"), case .node(let path) = edit.site,
-                let step = path.first
-            {
-                places[number]?.others = []
+            if isString, case .node(let path) = edit.site, let step = path.first {
                 // one line shows one text
                 if let other = places[number]?.string, other != step.index { places[number]?.isNowhere = true }
-                places[number]?.string = step.index
+                places[number, default: Places()].string = step.index
             }
         case .longSheetName:
             if spots != nil, let value { note(number, before: .name(value.old ?? ""), after: .name(value.new ?? "")) }
@@ -250,11 +251,8 @@ final class ContentLines {
             guard isOfWorkbook, element.name == "sheet" else { return nil }
             return sheets { $0.index == Self.index(site) }
         case .lostSheetLink:
-            var id = element.attribute("Id") ?? ContentBook.relationship(of: element)
-            if case .insert(let new, _) = site.edit.operation {
-                id = new.attributes.first { $0.name == XMLName(nil, "Id") }?.value
-            }
-            return sheets { $0.relationship == id }
+            // `ContentRules` lets one sheet back at a time
+            return sheets { $0.part == nil }
         case .mergeOverlap where element.name == "mergeCells": return nil
         default: break
         }
@@ -401,6 +399,8 @@ final class ContentLines {
         for (number, own) in places {
             var own = own
             if let string = own.string {
+                // the text of another cell needs a line of its own
+                if !own.cells.isEmpty || !own.others.isEmpty { own.isNowhere = true }
                 own.cells = users[string] ?? [:]
                 // no cell shows it
                 if own.cells.isEmpty, let part = source.related("sharedStrings") { own.others = [[.part(part)]] }

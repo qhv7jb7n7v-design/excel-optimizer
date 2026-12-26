@@ -23,6 +23,9 @@ struct ContentConsequences {
             if Task.isCancelled { throw CancellationError() }
             try check(part, &failures) { () throws(SheetFormError) in try ties(part) }
         }
+        try check(source.workbook ?? .contentTypes, &failures) { () throws(SheetFormError) in
+            try ContentLinks(fixes, books, source).failures(changed: changed)
+        }
         try mentions(&failures)
         return failures
     }

@@ -415,7 +415,10 @@ private struct ContentCheck {
         refs = withoutRepeats(refs)
         if let old = change.old, let new = change.new {
             if old.formula != nil, new.formula == nil { lostFormulas += 1 }
-            if old.formula != nil, new.formula != nil, old.value != nil, new.value == nil {
+            // an error without its word is no value either, and Excel has to find one
+            if old.formula != nil, new.formula != nil, new.value == nil,
+                old.value != nil || refs.contains(where: { fixes[Int($0.fix)].recalculates })
+            {
                 clearedValues += 1
                 for ref in refs { isClearing[Int(ref.fix)] = true }
                 if !refs.contains(where: { fixes[Int($0.fix)].recalculates }) {
@@ -446,7 +449,10 @@ private struct ContentCheck {
             }
         }
         let clears = refs.contains { ref in
-            guard fixes[Int(ref.fix)].recalculates, case .cell(_, let field) = edit(ref).site else { return false }
+            guard fixes[Int(ref.fix)].recalculates, case .cell(_, let field) = edit(ref).site,
+                // without a value there is nothing to take away, and the type stays with the cell
+                change.old?.value != nil
+            else { return false }
             return field == .formula || field == .value
         }
         do throws(ElementShape.Misfit) {
@@ -462,6 +468,9 @@ private struct ContentCheck {
         for (fix, own) in Dictionary(grouping: all, by: \.fix) {
             let isTold = own.contains { if case .cell = edit($0).site { true } else { false } }
             lines.cell(Int(fix), address, of: part, change.old, new, isTold: isTold)
+        }
+        if let old = change.old, !rules.isReasonTold(old, new, all.map { fixes[Int($0.fix)].kind }) {
+            fail(.otherText, part, first.fix)
         }
         var children: [Int: [ObservedElement]] = [:]
         for (fix, own) in Dictionary(grouping: refs, by: \.fix) {

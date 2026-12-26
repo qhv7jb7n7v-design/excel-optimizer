@@ -117,6 +117,8 @@ final class ContentBook {
             if count == 0 { break }
             bytes += buffer[..<count]
         }
+        // many programs end a part with a new line
+        while let last = bytes.last, XMLText.isBlank(last) { bytes.removeLast() }
         guard let tree = ElementTree(bytes, around: []), let top = tree.tops.first else { return nil }
         return ObservedElement(tree: tree, node: top)
     }
@@ -252,7 +254,9 @@ final class ContentBook {
             guard element.name == "sheet" else { return nil }
             let id = Self.relationship(of: element)
             return Sheet(
-                name: element.attribute("name") ?? "", relationship: id, part: id.flatMap { byId[$0]?.part },
+                name: element.attribute("name") ?? "", relationship: id,
+                // whatever we would find by an empty id, Excel need not
+                part: id.flatMap { $0.isEmpty ? nil : byId[$0]?.part },
                 index: index)
         }
     }()
