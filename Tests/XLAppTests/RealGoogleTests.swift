@@ -130,8 +130,8 @@ extension RealRepairTests {
         /// What an adapted formula shows otherwise is said at its checkbox, whatever its kind; and the values of real
         /// books look as in their cells.
         @Test func whatDiffersIsSaid() async throws {
-            func choice(_ book: String) async throws -> RepairChoiceScreen {
-                let walk = try await RepairWalk("GSHEET-002/\(book).xlsx")
+            func choice(_ book: String, edit: ((String) -> String)? = nil) async throws -> RepairChoiceScreen {
+                let walk = try await RepairWalk("GSHEET-002/\(book).xlsx", edit: edit)
                 let repair = try #require(walk.session?.repair ?? walk.session?.adaptation)
                 let screen = ContentPresenter(language: .ru, mode: .adapt).screen(
                     repair.input(fileName: "Book.xlsx", causes: []))
@@ -147,6 +147,13 @@ extension RealRepairTests {
             #expect(empty.text.hasSuffix(russian(.googleQPlaces)))
             let sorted = try await choice("pos_sort_forms").rows.flatMap(\.list.rows).flatMap(\.consequences)
             #expect(sorted.contains(russian(.googleAtFixedArea)))
+            // one of the formulas is an array: nothing differs but that it does not grow
+            let arrays = try await choice("pos_prefix_same") {
+                $0.replacing(#"<c r="A1"><f>"#, with: #"<c r="A1"><f t="array" ref="A1">"#)
+            }
+            let same = try #require(arrays.rows.first { $0.id == .record })
+            #expect(same.list.rows.contains { $0.consequences == [russian(.googleAtFixedArea)] })
+            #expect(!same.list.isInSight && same.text == russian(.googleQRecordText))
             let frozen = try await choice("pos_frozen_values")
             let list = try #require(frozen.rows.first { $0.id == .formulaToValue }?.list)
             // a number and a text

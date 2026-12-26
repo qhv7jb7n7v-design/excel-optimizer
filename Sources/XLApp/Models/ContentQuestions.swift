@@ -80,7 +80,10 @@ public enum ContentQuestions {
         _ consent: ContentConsent, _ fixes: [ContentFix], hasMacros: Bool
     ) -> [RepairAddition] {
         var additions: [RepairAddition] = []
-        if fixes.contains(where: { !$0.consequences.isEmpty }) { additions.append(.places) }
+        // An array that does not grow did not grow before either: that is no other result, and `.record` promises the same.
+        // The list says it at the cells.
+        let same: Set<ContentConsequence> = consent.kind == .record ? [.fixedArea] : []
+        if fixes.contains(where: { !$0.consequences.isSubset(of: same) }) { additions.append(.places) }
         if ContentWording.needsNewExcel(fixes) { additions.append(.newExcel) }
         if consent.recalculates, consent.kind != .recalculate { additions.append(.recalculates) }
         let references = fixes.reduce(0) { $0 + $1.renamedReferences }

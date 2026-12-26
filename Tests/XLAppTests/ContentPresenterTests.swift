@@ -149,6 +149,26 @@ import XLCore
         #expect(try !row(2, at: 9).text.contains(places))
     }
 
+    /// "The values stay the same" and "where the result may differ" do not stand together.
+    @Test(arguments: ReportLanguage.allCases)
+    func whatStaysTheSameDoesNotDiffer(_ language: ReportLanguage) throws {
+        func row(_ consequence: ContentConsequence) throws -> RepairRow {
+            let fixes = (0..<2).map {
+                ContentFix(
+                    id: FixID(.functionPrefix, $0 + 1), place: RepairSamples.cell($0 + 1, 1),
+                    before: RepairSamples.content("UNIQUE(A1)"), after: RepairSamples.content("_xlfn.UNIQUE(A1)"),
+                    loss: .none, consequences: [consequence], edits: [])
+            }
+            let input = try RepairSamples.input(.choosing(ContentProposal(fixes: fixes)), accepted: [])
+            return try #require(try choice(input, language).rows.first)
+        }
+        let array = try row(.fixedArea)
+        #expect(array.id == .record && array.text == words(.googleQRecordText, language))
+        #expect(array.list.rows.allSatisfy { $0.consequences == [words(.googleAtFixedArea, language)] })
+        // no fix has it, but if one does, the checkbox does not hide it
+        #expect(try row(.blankIsZero).text.hasSuffix(words(.googleQPlaces, language)))
+    }
+
     /// "Will be" is what the cell shows. What a number is, only the format of the cell knows, and the screen says so.
     @Test func aValueLooksAsInTheCell() throws {
         let text = { ContentValue.text(RepairSamples.content($0)) }
