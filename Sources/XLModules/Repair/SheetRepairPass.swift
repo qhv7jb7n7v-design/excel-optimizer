@@ -91,6 +91,10 @@ final class SheetRepairPass: RepairPass {
     private(set) var cells: [CellAddress: RepairCell] = [:]
     /// Cells of the watched ones that the sheet has twice.
     private(set) var repeated: Set<CellAddress> = []
+    /// There is a list of rows to put a cell into.
+    private(set) var hasData = false
+    /// A cell inside another one, or an address or a number of a row that is none.
+    private(set) var isMalformed = false
     /// `tablePart/@r:id`.
     private(set) var tableLinks: Set<String> = []
 
@@ -178,6 +182,7 @@ final class SheetRepairPass: RepairPass {
             area = Self.firstArea(element.text(names.id("@sqref")))
             hasRules = false
         case "autoFilter": area = element.text(names.id("@ref")).flatMap(KeepAreas.area)
+        case "sheetData": hasData = true
         case "mergeCells": mergeCount = (element.text(names.id("@count")), site(), 0)
         default: break
         }
@@ -352,6 +357,7 @@ final class SheetRepairPass: RepairPass {
         if depth == 2 {
             openRow(element, key)
         } else if self.key(at: 2) == "row" {
+            if depth > 3, key == "c" || key == "row" { isMalformed = true }
             if depth == 3 { openCell(element, key) }
             if key == "f" { return openFormula(element, depth: depth) }
             if key == "v", depth == 4, address != nil {
@@ -371,8 +377,13 @@ final class SheetRepairPass: RepairPass {
         columns.removeAll(keepingCapacity: true)
         column = 0
         (isRowWrong, isRowClear) = (false, true)
-        guard key == "row" else { return }
-        row = ids.address.flatMap { element.integer($0).value } ?? lastRow + 1
+        guard key == "row" else {
+            if key == "c" { isMalformed = true }
+            return
+        }
+        let written = ids.address.map { element.integer($0) } ?? .absent
+        if written == .invalid { isMalformed = true }
+        row = written.value ?? lastRow + 1
         if row <= lastRow, readsOrder { leave("cellOrder", Self.wholeRow(row)) }
         lastRow = min(max(lastRow, row), XMLCellAddress.maxRow)
         if !arrays.isEmpty { arrays.removeAll { $0.lastRow < row } }
@@ -405,6 +416,7 @@ final class SheetRepairPass: RepairPass {
             return
         }
         let written = ids.address.map { element.cellAddress($0) } ?? .absent
+        if written == .invalid { isMalformed = true }
         let last = column
         column = written.value?.column ?? column + 1
         if readsOrder {

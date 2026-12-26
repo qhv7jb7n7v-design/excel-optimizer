@@ -33,6 +33,15 @@ struct RepairFound {
         for draft in drafts { add(draft) }
     }
 
+    /// Some cell has no formula any more.
+    var losesFormula: Bool {
+        drafts.contains { draft in
+            draft.edits.contains { edit in
+                if case .cell(_, .formula) = edit.site, edit.operation == .remove { true } else { false }
+            }
+        }
+    }
+
     mutating func addToFront(_ draft: RepairDraft) {
         editCount += draft.edits.count
         drafts.insert(draft, at: 0)

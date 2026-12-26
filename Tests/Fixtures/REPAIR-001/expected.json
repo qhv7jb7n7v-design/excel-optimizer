@@ -1820,6 +1820,22 @@
   "removed": [],
   "warnings": []
  },
+ "neg_custom_xml_elsewhere.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [
+   {
+    "at": "rId35",
+    "cause": "32",
+    "part": "xl/_rels/workbook.xml.rels",
+    "why": "elsewhere"
+   }
+  ],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
  "neg_floor_four.xlsx": {
   "changed": {},
   "copy": false,
@@ -1896,6 +1912,22 @@
   "removed": [],
   "warnings": []
  },
+ "neg_font_elsewhere.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [
+   {
+    "at": "",
+    "cause": "K4",
+    "part": "xl/styles.xml",
+    "why": "elsewhere"
+   }
+  ],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
  "neg_format_two_ways.xlsx": {
   "changed": {},
   "copy": false,
@@ -1933,6 +1965,22 @@
   "removed": [],
   "warnings": []
  },
+ "neg_link_not_listed.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [
+   {
+    "at": "name Value",
+    "cause": "37",
+    "part": "xl/workbook.xml",
+    "why": "elsewhere"
+   }
+  ],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
  "neg_link_with_space.xlsx": {
   "changed": {},
   "copy": false,
@@ -1945,6 +1993,23 @@
     "why": "spaceInPartName"
    }
   ],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "neg_links_other_namespace.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [
+   {
+    "at": "Data",
+    "cause": "33",
+    "part": "xl/workbook.xml",
+    "why": "otherNames"
+   }
+  ],
+  "note": "a relationship written there would be none",
   "recalculate": false,
   "removed": [],
   "warnings": []
@@ -2137,6 +2202,32 @@
   "removed": [],
   "warnings": []
  },
+ "neg_properties_elsewhere.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [
+   {
+    "after": "",
+    "at": "Data!A6:B6",
+    "before": "A6:B6",
+    "cause": "22",
+    "loss": "none",
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "left": [
+   {
+    "at": "rId3",
+    "cause": "32",
+    "part": "_rels/.rels",
+    "why": "elsewhere"
+   }
+  ],
+  "note": "under another name",
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
  "neg_properties_missing.xlsx": {
   "changed": {},
   "copy": false,
@@ -2176,12 +2267,62 @@
   "removed": [],
   "warnings": []
  },
+ "neg_rule_format_elsewhere.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [
+   {
+    "at": "Data",
+    "cause": "1",
+    "part": "xl/worksheets/sheet1.xml",
+    "why": "elsewhere"
+   }
+  ],
+  "note": "other styles nothing leads to",
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
  "neg_shared_text.xlsx": {
   "changed": {},
   "copy": false,
   "edits": [],
   "left": [],
   "note": "! in a text and Sheet!#REF! do no harm in a shared formula",
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "neg_sheet_link_other_type.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [
+   {
+    "at": "Second",
+    "cause": "33",
+    "part": "xl/workbook.xml",
+    "why": "ambiguous"
+   }
+  ],
+  "note": "another sheet under the type of any XML",
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "neg_sheet_link_twice.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [
+   {
+    "at": "Second",
+    "cause": "33",
+    "part": "xl/workbook.xml",
+    "why": "twoLinks"
+   }
+  ],
   "recalculate": false,
   "removed": [],
   "warnings": []
@@ -2308,6 +2449,142 @@
   "removed": [],
   "warnings": []
  },
+ "neg_strings_by_root.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [
+   {
+    "at": "Data",
+    "cause": "K1",
+    "part": "xl/worksheets/sheet1.xml",
+    "why": "elsewhere"
+   }
+  ],
+  "note": "nothing leads to the part, its type is that of any XML and its name says nothing",
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "neg_strings_no_link.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [
+   {
+    "at": "Data",
+    "cause": "K1",
+    "part": "xl/worksheets/sheet1.xml",
+    "why": "elsewhere"
+   }
+  ],
+  "note": "the list of strings is in the file",
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "neg_strings_one_unknown.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [
+   {
+    "at": "Data",
+    "cause": "K1",
+    "part": "xl/worksheets/sheet1.xml",
+    "why": "otherNames"
+   }
+  ],
+  "note": "the list of strings is in the file",
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "neg_strings_other_link.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [
+   {
+    "at": "Data",
+    "cause": "K1",
+    "part": "xl/worksheets/sheet1.xml",
+    "why": "elsewhere"
+   }
+  ],
+  "note": "the list of strings is in the file",
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "neg_strings_other_name.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [
+   {
+    "at": "Data",
+    "cause": "K1",
+    "part": "xl/worksheets/sheet1.xml",
+    "why": "elsewhere"
+   }
+  ],
+  "note": "the list of strings is in the file",
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "neg_strings_other_root.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [
+   {
+    "at": "Data",
+    "cause": "K1",
+    "part": "xl/worksheets/sheet1.xml",
+    "why": "otherNames"
+   }
+  ],
+  "note": "the list of strings is in the file",
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "neg_strings_two_lists.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [
+   {
+    "at": "Data",
+    "cause": "K1",
+    "part": "xl/worksheets/sheet1.xml",
+    "why": "elsewhere"
+   }
+  ],
+  "note": "the list of strings is in the file",
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "neg_strings_unreadable.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [
+   {
+    "at": "Data",
+    "cause": "K1",
+    "part": "xl/worksheets/sheet1.xml",
+    "why": "unreadable"
+   }
+  ],
+  "note": "the first tag is past the 64 KB that are looked into",
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
  "neg_styles_missing.xlsx": {
   "changed": {},
   "copy": false,
@@ -2330,6 +2607,22 @@
   "edits": [],
   "left": [],
   "note": "XFE1 is no cell: nothing to repair",
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "neg_theme_elsewhere.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [
+   {
+    "at": "rId30",
+    "cause": "32",
+    "part": "xl/_rels/workbook.xml.rels",
+    "why": "elsewhere"
+   }
+  ],
   "recalculate": false,
   "removed": [],
   "warnings": []
@@ -2687,6 +2980,39 @@
    }
   ],
   "left": [],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "pos_custom_xml_second.xlsx": {
+  "changed": {
+   "xl/_rels/workbook.xml.rels": {
+    "compare": "bytes",
+    "sha256": "4eab28b1caf7e7b1cb950e9aea71864158d809343f3d98ee9a8de61e0678c9c7",
+    "size": 843,
+    "splices": [
+     {
+      "length": 143,
+      "new": "",
+      "offset": 827,
+      "old": "<Relationship Id=\"rId35\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/customXml\" Target=\"../customXml/item2.xml\"/>"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "",
+    "at": "rId35",
+    "before": "../customXml/item2.xml",
+    "cause": "32",
+    "loss": "alreadyLost",
+    "part": "xl/_rels/workbook.xml.rels"
+   }
+  ],
+  "left": [],
+  "note": "the first one has its own link",
   "recalculate": false,
   "removed": [],
   "warnings": []
@@ -3571,6 +3897,39 @@
    }
   ],
   "left": [],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "pos_name_lost_second_link.xlsx": {
+  "changed": {
+   "xl/workbook.xml": {
+    "compare": "bytes",
+    "sha256": "5bca015f7af6c45d733282cacbe9296d9a7b4e9312caa3b55ff5fa151936dc61",
+    "size": 661,
+    "splices": [
+     {
+      "length": 12,
+      "new": "#REF!",
+      "offset": 591,
+      "old": "[2]Data!$A$1"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "#REF!",
+    "at": "name Value",
+    "before": "[2]Data!$A$1",
+    "cause": "37",
+    "loss": "alreadyLost",
+    "part": "xl/workbook.xml"
+   }
+  ],
+  "left": [],
+  "note": "the first link has its part and its number",
   "recalculate": false,
   "removed": [],
   "warnings": []

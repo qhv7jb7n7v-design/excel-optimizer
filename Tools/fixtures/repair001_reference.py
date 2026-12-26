@@ -21,6 +21,8 @@ Where the card leaves a choice, this file makes one and the fixtures state it:
 - a text cut right behind a space gets xml:space="preserve"; a space at its start is no reason, it was there before;
 - after a cut of formatted text, runs wholly behind the cut go away: empty ones could be cause 24;
 - the cells of causes 14 and K1 lose t together with v: it describes a value that is no longer there;
+- what is said to be gone is looked for in every part of the file: by its name, its type and its root, whatever leads
+  to it; if something may be it, or cannot be read, the cause stays (see "gone");
 - a lost string in a heading of a table is one edit, K2: the name of the column takes the cell.
 """
 import collections
@@ -41,6 +43,16 @@ MC = "http://schemas.openxmlformats.org/markup-compatibility/2006"
 WORKSHEET_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"
 PROPERTIES = ("core-properties", "extended-properties", "custom-properties", "thumbnail")
 TYPES = "[Content_Types].xml"
+RELATIONSHIPS = "http://schemas.openxmlformats.org/package/2006/relationships"
+# kind of the relationship: root, end of the content type, usual name without its number
+SIGNS = {
+    "sharedStrings": ("sst", "sharedStrings+xml", "sharedStrings"), "styles": ("styleSheet", ".styles+xml", "styles"),
+    "theme": ("theme", ".theme+xml", "theme"), "externalLink": ("externalLink", "externalLink+xml", "externalLink"),
+    "worksheet": ("worksheet", ".worksheet+xml", None), "customXml": (None, None, None),
+    "core-properties": ("coreProperties", "core-properties+xml", "core"),
+    "extended-properties": ("Properties", "extended-properties+xml", "app"),
+    "custom-properties": ("Properties", "custom-properties+xml", "custom"), "thumbnail": (None, None, "thumbnail"),
+}
 
 
 # ------------------------------------------------------------------ XML with positions
@@ -490,6 +502,7 @@ class Repair:
         self.removed = []
         self.recalculate = self.formula_gone = False
         self.trees = {}
+        self.leads, self.no_list = None, False
         self.run()
 
     # parts
@@ -546,6 +559,8 @@ class Repair:
         """Id: (kind, the part or None, node, the name as written)."""
         root = self.tree(self.rels_of(part) if part else "_rels/.rels")
         out = {}
+        if root and root.uri != RELATIONSHIPS:
+            return out
         for node in root.named("Relationship") if root else ():
             if (node.get("TargetMode") or "").lower() == "external":
                 continue
@@ -569,6 +584,55 @@ class Repair:
             if (node.get("PartName") or "").lstrip("/").lower() == name.lower():
                 self.splice(TYPES, [(node.start, node.end, "")])
                 return
+
+    def trash(self, part):
+        data = self.parts[part]
+        return re.fullmatch(r"\[trash\]/[0-9a-fA-F]{4}\.dat", part) and data[:4] == b"\xff" * 4 and not any(data[4:])
+
+    def root_of(self, part):
+        """The local name of the first tag; None: no XML; False: nobody can tell."""
+        text = re.sub(r"^\ufeff?\s*(<\?.*?\?>\s*|<!--.*?-->\s*)*", "", self.parts[part][:65536].decode("utf-8", "replace"), flags=re.S)
+        m = re.match(r"<(?:[^\s<>/!:]+:)?([^\s<>/!:]+)[\s/>]", text)
+        kind = self.content_type(part) or ""
+        return m[1] if m else None if kind and not kind.endswith(("/xml", "+xml")) else False
+
+    def gone(self, kind, used=(), target=None):
+        """None: no part of the file may be what is lost. Else why the cause stays."""
+        if self.leads is None:
+            self.leads, stack = collections.defaultdict(set), [""]
+            while stack:
+                for k, part, _, _ in self.links(stack.pop()).values():
+                    if part and part not in self.leads:
+                        stack.append(part)
+                    if part:
+                        self.leads[part].add(k)
+        root, ending, stem = SIGNS[kind]
+        unread = False
+        for part in self.parts:
+            if part in used or self.trash(part):
+                continue
+            top, type_, name = self.root_of(part), (self.content_type(part) or "").lower(), posixpath.basename(unquote(part)).lower()
+            alone = part not in self.leads and not name.endswith(".rels") and part != TYPES
+            plain = re.sub(r"[0-9]*(\.[^.]*)?$", "", name)
+            likes = [ending and type_.endswith(ending.lower()), stem and plain == stem.lower() and not name.endswith(".rels"),
+                     target and alone and name == posixpath.basename(unquote(target)).lower()]
+            if root == "Properties":
+                other = {"extended-properties": "custom-properties", "custom-properties": "extended-properties"}[kind]
+                likes.append(top == root and other not in self.leads.get(part, ()))
+            elif root:
+                likes.append(top == root)
+            elif kind == "customXml":
+                likes.append(alone and top != "datastoreItem" and "customxmlproperties" not in type_
+                             and ("customxml/" in part.lower() or type_ in ("", "application/xml", "text/xml")))
+            else:
+                likes.append(alone and type_.startswith("image/"))
+            if any(likes):
+                return "elsewhere"
+            unread = unread or top is False
+        return "unreadable" if unread else None
+
+    def linked(self, kind):
+        return [t for p in ["", *self.parts] for k, t, _, _ in self.links(p).values() if k == kind and t]
 
     # the order of the card: the package, the rest, the diagnosis again
 
@@ -637,10 +701,18 @@ class Repair:
                 lost.append((node, name, identifier, found))
         self.lost_ids = {i for _, _, i, _ in lost}
         orphans = [p for p in self.parts if self.content_type(p) == WORKSHEET_TYPE and p not in owned]
+        others = [p for p in self.parts if p not in owned and p not in orphans and self.root_of(p) == "worksheet"]
+        top = self.tree(self.rels_of(self.book))
+        for node in nodes:
+            if [n.get("Id") for n in top.named("Relationship")].count(node.related()[1]) > 1:
+                self.leave(33, self.book, node.get("name"), "twoLinks")
         for node, name, identifier, found in lost:
             sheet = node.get("name")
-            if len(lost) != 1 or len(orphans) != 1:
-                self.leave(33, self.book, sheet, "noSheetPart" if not orphans else "ambiguous")
+            if len(lost) != 1 or len(orphans) != 1 or others:
+                self.leave(33, self.book, sheet, "noSheetPart" if not orphans + others else "ambiguous")
+                continue
+            if not found and top.uri != RELATIONSHIPS:
+                self.leave(33, self.book, sheet, "otherNames")
                 continue
             part = orphans[0]
             if " " in part:
@@ -679,7 +751,10 @@ class Repair:
                     continue
                 if kind in PROPERTIES:
                     continue
-                if kind in ("theme", "customXml"):
+                why = self.gone(kind, self.linked(kind), written) if kind in ("theme", "customXml") else None
+                if why:
+                    self.leave(32, rels, identifier, why)
+                elif kind in ("theme", "customXml"):
                     pieces.append((node.start, node.end, ""))
                     gone.append(written)
                     self.edit(32, "alreadyLost", rels, identifier, node.get("Target"), "")
@@ -698,7 +773,9 @@ class Repair:
             source = posixpath.join(posixpath.dirname(folder), name[:-5]) if name != ".rels" else ""
             pieces, gone = [], []
             for identifier, (kind, part, node, written) in self.links(source).items():
-                if kind in PROPERTIES and not part:
+                if kind in PROPERTIES and not part and (why := self.gone(kind, self.linked(kind), written)):
+                    self.leave(32, rels, identifier, why)
+                elif kind in PROPERTIES and not part:
                     pieces.append((node.start, node.end, ""))
                     gone.append(written)
                     self.edit(32, "none", rels, identifier, node.get("Target"), "")
@@ -787,12 +864,15 @@ class Repair:
             for i, xf in enumerate(groups[name].named("xf") if name in groups else ()):
                 for kind, key in (("fonts", "fontId"), ("fills", "fillId"), ("borders", "borderId")):
                     if number(xf.get(key)) >= max(1, sizes[kind]):
+                        if why := self.gone("styles", [part]):
+                            self.leave("K4", part, "", why)
+                            continue
                         at = xf.attributes[key]
                         pieces.append((at[1], at[2], "0"))
                         self.edit("K4", "noticeable", part, f"{name} {i} {key}", at[0], "0")
         self.splice(part, pieces)
         self.reorder(part, moves)
-        if self.forms or "cellStyleXfs" in groups:
+        if (self.forms or "cellStyleXfs" in groups) and not any(x["cause"] == "K4" for x in self.left):
             for name, item in (("fonts", "<font/>"), ("fills", '<fill><patternFill patternType="none"/></fill>'),
                                ("borders", "<border/>")):
                 if not sizes[name]:
@@ -964,6 +1044,7 @@ class Repair:
         holder = root.kid("definedNames")
         nodes = holder.named("definedName") if holder else []
         pieces, texts = [], {n: n.text for n in nodes}
+        listed = [self.links(self.book).get(n.related()[1]) for n in root.all("externalReference")]
         for node in nodes:
             name, text, at = node.get("name") or "", texts[node], "name " + (node.get("name") or "")
 
@@ -973,6 +1054,9 @@ class Repair:
                 else:
                     pieces.append((node.open_end, node.close_start, new))
             dead = 2 if not text else 15 if bad_address(text) else 37 if lost_link(text, links) else None
+            if dead == 37 and (why := self.gone("externalLink", [x[1] for x in listed if x and x[1] and x[0] == "externalLink"])):
+                self.leave(37, self.book, at, why)
+                continue
             if dead:
                 self.edit(dead, "alreadyLost", self.book, at, text, "#REF!")
                 write("#REF!")
@@ -1068,6 +1152,8 @@ class Repair:
             self.unknown_strings = bool(part)
             return
         self.unknown_strings = False
+        if root.local != "sst" or any(n.uri != MAIN or n.local not in ("si", "extLst") for n in [*root.kids]) or root.uri != MAIN:
+            self.no_list = "otherNames"
         pieces, long = [], {}
         for i, item in enumerate(root.named("si")):
             runs = item.named("r")
@@ -1213,6 +1299,9 @@ class Repair:
                 form = rule.get("dxfId")
                 if (form is not None and self.dxfs is not None and rule.get("type") not in ("colorScale", "dataBar", "iconSet")
                         and number(form, -1) >= self.dxfs):
+                    if why := self.gone("styles", [self.target(self.book, "styles")]):
+                        self.leave(1, part, name, why)
+                        continue
                     at = rule.attributes["dxfId"]
                     pieces.append((at[3], at[4], ""))
                     self.edit(1, "alreadyLost", part, where, f'dxfId="{form}"', "")
@@ -1312,7 +1401,14 @@ class Repair:
             if text is not None and units(whole := "".join(t.text for t in texts_of(text))) > 32767:
                 self.edit(12, "data", part, where, whole, cut(whole, 32767))
                 pieces += shortened(text, 32767)
-            if kind == "s" and value and not self.unknown_strings and number(value, -1) >= len(self.texts):
+            is_lost = kind == "s" and value and not self.unknown_strings and (self.no_list or number(value, -1) >= len(self.texts))
+            if is_lost and not self.no_list:
+                part_of_strings = self.target(self.book, "sharedStrings")
+                self.no_list = self.gone("sharedStrings", [part_of_strings] if part_of_strings else []) or False
+            if is_lost and self.no_list:
+                self.leave("K1", part, name, self.no_list)
+                continue
+            if is_lost:
                 if f is None and cell.get("r") in headings:
                     continue            # K2 writes the whole cell
                 if place and any(b[0][0] <= place[0] <= b[-1][0] and b[0][1] <= place[1] <= b[-1][1] for b in arrays):
@@ -1373,6 +1469,9 @@ class Repair:
         return [(f"{letters_of(ends[0][0] + i)}{ends[0][1]}", c.get("name") or "") for i, c in enumerate(root.all("tableColumn"))]
 
     def headings(self, name, part, table):
+        if self.tree(part).kid("sheetData") is None:
+            self.leave("K2", part, name, "noCells")
+            return
         for ref, wanted in self.heading_cells(table):
             at, line = address(ref)
             data = self.tree(part).kid("sheetData")

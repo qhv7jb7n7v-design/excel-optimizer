@@ -14,7 +14,8 @@ extension RepairRun {
         let taken = take(Self.rulesOfNames, of: main)
         guard hasLostNames || !taken.isEmpty else { return }
         let links = try await FormulaSearch.load(from: package, context: context).links
-        let pass = NamePass(part: main, links: links ?? [])
+        let reason = hasLostNames ? try whyLinksMayBeThere() : nil
+        let pass = NamePass(part: main, links: links ?? [], reason: reason)
         guard try read(main, pass) else {
             for cause in taken.values { leaveAll(cause, .unreadable) }
             if hasLostNames { found.leave(.lostLinks, .unreadable, [.part(main)]) }
@@ -25,6 +26,44 @@ extension RepairRun {
         for (code, reason, name) in pass.leftovers { found.leave(code, reason, [.name(name)]) }
         if hasLostNames, pass.lostCount == 0 { found.leave(.lostLinks, .ambiguous, [.part(main)]) }
         settle(taken, seen: pass.seen)
+    }
+
+    /// The parts of other workbooks that no number leads to may be the ones a name means. nil: there are none, and the
+    /// list of links has nothing we do not understand.
+    private func whyLinksMayBeThere() throws -> ContentLeftover.Reason? {
+        guard let main = context.format.mainPart else { return .ambiguous }
+        let pass = LinkListPass()
+        guard try read(main, pass) else { return .unreadable }
+        var used: Set<PartName> = []
+        for id in pass.ids {
+            guard let id, let relationship = context.graph.relationship(from: main, id: id) else { return .ambiguous }
+            switch relationship.target {
+            case .part(let part) where relationship.kind.rawValue == "externalLink": used.insert(part)
+            case .missingPart: break
+            default: return .ambiguous
+            }
+        }
+        guard pass.isClear else { return .ambiguous }
+        return try search.look(for: .link, besides: used).reason
+    }
+}
+
+/// The list of other workbooks.
+private final class LinkListPass: RepairPass {
+    private static let shared = RepairNames(["workbook", "externalReferences", "externalReference", "@r:id"])
+    private(set) var ids: [String?] = []
+    private(set) var isClear = true
+
+    init() { super.init(Self.shared) }
+
+    override func opened(_ element: borrowing XMLStartElement, _ key: String) -> XMLDirective {
+        switch element.depth {
+        case 0: return .proceed
+        case 1: return key == "externalReferences" ? .proceed : .skipChildren
+        default:
+            if key == "externalReference" { ids.append(element.text(names.id("@r:id"))) } else { isClear = false }
+            return .skipChildren
+        }
     }
 }
 
@@ -52,6 +91,8 @@ private final class NamePass: RepairPass {
 
     private let part: PartName
     private let links: [Bool]
+    /// Why a link that no number leads to is not lost for sure.
+    private let reason: ContentLeftover.Reason?
     private var name = ""
     private var body = ""
     private var number = -1
@@ -66,14 +107,15 @@ private final class NamePass: RepairPass {
     /// Names with a lost link or a lost column.
     private(set) var lostCount = 0
 
-    init(part: PartName, links: [Bool]) {
+    init(part: PartName, links: [Bool], reason: ContentLeftover.Reason?) {
         self.part = part
+        self.reason = reason
         self.links = links
         super.init(Self.shared)
     }
 
     override func opened(_ element: borrowing XMLStartElement, _ key: String) -> XMLDirective {
-        guard key == "definedName" else { return .proceed }
+        guard key == "definedName", element.depth == 2, self.key(at: 1) == "definedNames" else { return .proceed }
         name = element.text(names.id("@name")) ?? ""
         body = ""
         number += 1
@@ -93,7 +135,7 @@ private final class NamePass: RepairPass {
     override func read(_ text: String, _ key: String, depth: Int) { body = text }
 
     override func closed(_ key: String, depth: Int) {
-        guard key == "definedName" else { return }
+        guard key == "definedName", depth == 2, self.key(at: 1) == "definedNames" else { return }
         let formula = OpeningFormula(body)
         let seed = FormulaJudge.seed(of: body)
         let hasLostLink = seed.links.contains { FormulaSearch.isLost($0, links) }
@@ -105,10 +147,14 @@ private final class NamePass: RepairPass {
         ] where isHit { seen[rule, default: 0] += 1 }
 
         // what the name meant is lost already: nothing else in it matters
-        if body.isEmpty {
+        if body.isEmpty, childCount > 0 {
+            leave(.opening("emptyName"), .ambiguous)
+        } else if body.isEmpty {
             replace(.emptyName, with: "#REF!", loss: .alreadyLost)
         } else if formula.hasBadAddress {
             replace(.nameLostSheet, with: "#REF!", loss: .alreadyLost)
+        } else if hasLostLink, let reason {
+            leave(.lostLinks, reason)
         } else if hasLostLink {
             replace(.nameLostLink, with: "#REF!", loss: .alreadyLost)
         } else {
@@ -177,7 +223,7 @@ private final class NameWords: RepairPass {
     }
 
     override func opened(_ element: borrowing XMLStartElement, _ key: String) -> XMLDirective {
-        guard key == "definedName" else { return .proceed }
+        guard key == "definedName", element.depth == 2, self.key(at: 1) == "definedNames" else { return .proceed }
         number += 1
         let name = SheetRenames.fold(element.text(names.id("@name")) ?? "")
         if let sheet = element.text(names.id("@localSheetId")), wanted.contains(where: { $0.key == name }) {

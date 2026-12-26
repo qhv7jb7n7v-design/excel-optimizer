@@ -24,10 +24,12 @@ struct RepairRun {
     /// With a sheet that was found again it is not the context of the caller.
     var context: AnalysisContext
     var found = RepairFound()
+    /// Of everything the repair says is gone.
+    let search: PackageSearch
     /// What the rules of A-09 found, by rule and part, as long as nobody took it.
     var causes: [Cause] = []
-    /// Links to properties of the document that are not there; no edits: the link cannot be taken away.
-    var lostProperties: [(place: ContentPlace, edits: [ContentEdit]?)] = []
+    /// Links to properties of the document that are not there; no edits: the link cannot be taken away, for a reason.
+    var lostProperties: [(place: ContentPlace, edits: [ContentEdit]?, reason: ContentLeftover.Reason)] = []
 
     struct Cause {
         let rule: String
@@ -39,11 +41,13 @@ struct RepairRun {
     init(package: any ReadOnlyPackage, context: AnalysisContext) {
         self.package = package
         self.context = context
+        search = PackageSearch(package, context)
     }
 
     mutating func proposal(_ answers: ContentAnswers) async throws -> ContentProposal {
         try repairPackage()
-        causes = try await OpeningAnalyzer().analyze(package, context: context).report.entries.map {
+        let report = try await OpeningAnalyzer().analyze(package, context: context).report
+        causes = report.entries.map {
             Cause(rule: $0.rule.rawValue, part: $0.part, count: $0.count, first: $0.first)
         }
         let others = try await otherCauses()
@@ -55,7 +59,33 @@ struct RepairRun {
         for cause in causes { leaveAll(cause) }
         for cause in others.cells { found.leave(cause.code, .notSupported, places(cause.addresses, on: cause.part)) }
         repairLostProperties()
+        // the diagnosis says of the copy that it cannot tell, and there would be none
+        if report.isPartial, !found.drafts.isEmpty { try await leaveUnread() }
         return found.proposal()
+    }
+
+    /// The parts nobody could look into: they may have a cause.
+    private mutating func leaveUnread() async throws {
+        let code = FindingCode.opening("damagedPart")
+        let before = found.leftovers.count
+        for part in try await PlaceScanner.load(from: package, context: context) where part.facts == nil {
+            found.leave(code, .unreadable, [place(of: part.part)])
+        }
+        for part in Set(context.sheets.entries.filter { $0.kind == .worksheet }.compactMap(\.part)).sorted() {
+            do {
+                if try await SheetScanner.scan(part, of: package, context: context).opening != nil { continue }
+            } catch let error as PartReadError {
+                if case .io = error { throw error }
+            } catch is AnalysisMemoError {
+            }
+            found.leave(code, .unreadable, [place(of: part)])
+        }
+        let isChainUnread = try await CalcChainOpening.load(from: package, context: context).isUnread
+        // the core takes the chain away together with a formula
+        let chain = context.format.mainPart.flatMap { context.graph.parts(of: $0, "calcChain").first }
+        if isChainUnread, let chain, !found.losesFormula { found.leave(code, .unreadable, [.part(chain)]) }
+        guard !isChainUnread, found.leftovers.count == before, let main = context.format.mainPart else { return }
+        found.leave(code, .unreadable, [.part(main)])
     }
 
     // MARK: causes
