@@ -84,6 +84,11 @@ enum FormatReferenceResolver {
         }
         if names.usesXLM { return .blocked(.init(reason: .xlm, sheet: nil)) }
 
+        // a sheet that lost its place in the workbook may have such formulas too
+        let orphans = try await OrphanParts.load(from: package, context: context)
+        if let sheet = orphans.first(root: ["worksheet", "macrosheet"]) {
+            return .blocked(.init(reason: .unreadablePart, sheet: sheet))
+        }
         var parts: [PartName] = []
         var unknown: [PartName] = []
         for entry in context.sheets.entries {

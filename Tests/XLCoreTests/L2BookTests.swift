@@ -1032,14 +1032,22 @@ private func expected(_ card: String) throws -> [String: Expected] {
         ("xl/media/image1.svg", ""), ("customXml/item1.xml", ""),
     ])
     func dataOfTheUserMentionsNothing(_ name: String, _ text: String) async throws {
+        let part = PartName(rawValue: "/\(name)")
         let parts = try changed(
             parts(), "[Content_Types].xml", "</Types>",
             #"<Default Extension="svg" ContentType="image/svg+xml"/></Types>"#)
-        try await withBook(parts + [PackagePart(name, text)]) { book in
-            let report = try await book.write(
-                try book.plan(
-                    names: ["Dead"], links: [1], forgotten: text.isEmpty ? [PartName(rawValue: "/\(name)")] : []))
-            #expect(report.differences == [])
+        let linked = try changed(
+            parts, "xl/_rels/workbook.xml.rels", "</Relationships>",
+            "<Relationship Id=\"rIdData\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/"
+                + "relationships/\(name.hasSuffix("svg") ? "image" : "customXml")\" Target=\"/\(name)\"/>"
+                + "</Relationships>")
+        // of a part nothing leads to nobody knows whose data it is
+        for (parts, isRefused) in [(linked, false), (parts, text.contains("Dead</"))] {
+            try await withBook(parts + [PackagePart(name, text)]) { book in
+                let report = try await book.write(
+                    try book.plan(names: ["Dead"], links: [1], forgotten: text.isEmpty ? [part] : []))
+                #expect(report.differences.isEmpty != isRefused)
+            }
         }
     }
 

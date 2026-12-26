@@ -28,14 +28,22 @@ enum RemovablePart {
         if type == printerSettingsType, all("printerSettings") {
             let isData =
                 startsAsWorkbookXML(part, package) || startsAsPicture(part, package) || startsAsObject(part, package)
-            return isData ? nil : .printerSettings
+            guard !isData else { return nil }
+            // the sheet itself may name it by a relationship that is gone
+            let isWanted = incoming.compactMap(\.source).contains { namesLostRelationship($0, graph, package, limits) }
+            return isWanted ? nil : .printerSettings
         }
         // the thumbnail of the package, not of a part
         if type.hasPrefix("image/"),
             incoming.allSatisfy({ $0.kind.rawValue == "pkg:metadata/thumbnail" && $0.source == nil }),
             witness.agrees(part, is: "metadata/thumbnail", contentType: type, ofPackage: true)
         {
-            return startsAsPicture(part, package) && !isFalseBitmap(part, package) ? .thumbnail : nil
+            guard startsAsPicture(part, package), !isFalseBitmap(part, package) else { return nil }
+            // a picture of a drawing may be the same part, and only its relationship is gone
+            let isWanted =
+                graph.relationships.contains { isPicture($0, called: part) }
+                || package.index.parts.contains { namesLostRelationship($0, graph, package, limits) }
+            return isWanted ? nil : .thumbnail
         }
         return nil
     }
@@ -58,7 +66,51 @@ enum RemovablePart {
             let owner = only.source, workbooks == [owner.asciiLowercased],
             witness.agrees(part, is: "externalLink", contentType: externalLinkType)
         else { return false }
-        return root(of: part, package, limits) == RootHandler.externalLink
+        // a link nothing leads to may have lost its place in the list, and the numbers in formulas say another thing
+        let hasLost = package.index.parts.contains {
+            graph.incoming(to: $0).isEmpty
+                && graph.contentTypes.contentType(of: $0)?.lowercased() == externalLinkType
+        }
+        return !hasLost && root(of: part, package, limits) == RootHandler.externalLink
+    }
+
+    // MARK: relationships that are gone
+
+    private static func isPicture(_ relationship: Relationship, called part: PartName) -> Bool {
+        guard relationship.kind.rawValue == "image", case .external(let address) = relationship.target else {
+            return false
+        }
+        let name = part.asciiLowercased.split(separator: "/").last.map { "/" + $0 } ?? ""
+        return ("/" + address.lowercased().replacing("\\", with: "/")).hasSuffix(name)
+    }
+
+    /// Whether the part names a relationship its `.rels` does not have. True also for XML that cannot be read.
+    private static func namesLostRelationship(
+        _ part: PartName, _ graph: PackageGraph, _ package: ZipPackage, _ limits: ReadLimits
+    ) -> Bool {
+        guard part.relationshipsSource == nil, part.asciiLowercased != PartName.contentTypes.asciiLowercased,
+            startsAsTag(part, package)
+        else { return false }
+        let handler = LostRelationshipHandler(Set(graph.relationships(from: part).map(\.id)))
+        do throws(PartReadError) {
+            _ = try XMLReader(vocabulary: LostRelationshipHandler.vocabulary, limits: limits)
+                .parse(try package.stream(part), handler: handler)
+        } catch {
+            return !isDrawingWithDTD(part, package)
+        }
+        return handler.isFound
+    }
+
+    private static func startsAsTag(_ part: PartName, _ package: ZipPackage) -> Bool {
+        guard let head = head(part, package) else { return true }
+        let blank: Set<UInt8> = [0x00, 0x09, 0x0A, 0x0D, 0x20, 0xEF, 0xBB, 0xBF, 0xFE, 0xFF]
+        return head.first { !blank.contains($0) } == 0x3C
+    }
+
+    /// An SVG of another program: a picture, and no part of a workbook has a DTD.
+    private static func isDrawingWithDTD(_ part: PartName, _ package: ZipPackage) -> Bool {
+        let text = String(decoding: (head(part, package) ?? []).filter { $0 != 0 }, as: UTF8.self)
+        return text.contains("<!DOCTYPE svg")
     }
 
     // MARK: the first bytes
@@ -146,6 +198,26 @@ enum RemovablePart {
         } catch {
             return nil
         }
+    }
+}
+
+/// An id in the namespace of relationships, or `o:relid`, that is not among the known ones. Hyperlinks lead to no part.
+private final class LostRelationshipHandler: XMLEventHandler {
+    private static let hyperlink = XMLName(.spreadsheetML, "hyperlink")
+    static let vocabulary = XMLVocabulary([hyperlink])
+    private let hyperlinkID = vocabulary.id(of: hyperlink)
+    private let known: Set<String>
+    private(set) var isFound = false
+
+    init(_ known: Set<String>) { self.known = known }
+
+    func start(_ element: borrowing XMLStartElement) -> XMLDirective {
+        if let name = element.name, name == hyperlinkID { return .proceed }
+        let ids =
+            element.attributes(in: .officeRelationships).map(\.value)
+            + element.attributes(in: .vmlOffice).filter { $0.localName == "relid" }.map(\.value)
+        if ids.contains(where: { !$0.isEmpty && !known.contains($0) }) { isFound = true }
+        return isFound ? .stop : .proceed
     }
 }
 

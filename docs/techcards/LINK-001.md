@@ -68,7 +68,7 @@ LINK-001 отвечает на вопрос «почему книга проси
 
 ### 2.4. Блокеры
 
-Общие (П-1); `sharedWorkbookHistory` (журнал хранит `[N]`); `unreadablePart`; `linkListBroken` — `externalReference` без части или связи. Номер больше числа связей — находка A-02, сам по себе не мешает.
+Общие (П-1); `sharedWorkbookHistory` (журнал хранит `[N]`); `unreadablePart`; `linkListBroken` — `externalReference` без части или связи либо часть с корнем `externalLink`, которой нет в списке. Номер больше числа связей — находка A-02, сам по себе не мешает.
 
 ## 3. Какие данные читать
 
