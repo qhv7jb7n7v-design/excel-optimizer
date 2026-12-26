@@ -462,6 +462,21 @@ private func harmlessFix(_ context: AnalysisContext) throws -> ContentProposal {
         #expect(try desk.data(desk.target) == desk.data(try #require(progress.temporaryFiles.last ?? nil)))
     }
 
+    /// The first write has compressed the corrected parts with the same codec: once is enough.
+    @Test func aCorrectedPartIsNotCompressedAgain() async throws {
+        let desk = try Desk()
+        let session = try await desk.session()
+        let book = try await session.repairAll()
+        let estimate = try await book.optimization.estimateAll()
+        let log = Set(await book.optimization.compressionLog.filter { $0.action == .recompressIfSmaller }.map(\.part))
+        let corrected = Set(book.report.fixes.flatMap(\.edits).map(\.part.asciiLowercased))
+        #expect(!corrected.isEmpty && !log.isEmpty)
+        #expect(log.isDisjoint(with: corrected))
+        for part in estimate.parts where corrected.contains(part.part.asciiLowercased) {
+            #expect(part.kind != .recompressed)
+        }
+    }
+
     /// NAME-001 may take a name away that was corrected a moment ago.
     @Test func aCorrectedNameMayBeRemovedAsUnused() async throws {
         let desk = try Desk("A-09/pos_name_lo_address.xlsx")

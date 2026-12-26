@@ -39,6 +39,8 @@ public actor OptimizationSession {
     private let sourceURL: URL
     private let origin: SourceOrigin?
     private let audit: (any ResultAudit)?
+    /// Parts that our codec has written (`DryRun`).
+    private let settled: [String: PartFigure]
     private let beforeEstimate: @Sendable () async -> Void
 
     private struct Loaded: Sendable {
@@ -94,13 +96,15 @@ public actor OptimizationSession {
     /// `beforeEstimate` runs inside the estimate's task, before every dry run: tests hold the estimate there.
     init(
         preflight: PreflightResult, optimizers: [any Optimizer], sourceURL: URL, origin: SourceOrigin? = nil,
-        audit: (any ResultAudit)? = nil, beforeEstimate: @escaping @Sendable () async -> Void
+        audit: (any ResultAudit)? = nil, settled: [String: PartFigure] = [:],
+        beforeEstimate: @escaping @Sendable () async -> Void
     ) {
         self.preflight = preflight
         self.optimizers = optimizers
         self.sourceURL = sourceURL
         self.origin = origin
         self.audit = audit
+        self.settled = settled
         self.beforeEstimate = beforeEstimate
     }
 
@@ -398,12 +402,15 @@ public actor OptimizationSession {
         if let loading { return await loading.value }
         let preflight = preflight
         let optimizers = optimizers
-        let task = Task { await Self.build(preflight: preflight, optimizers: optimizers) }
+        let settled = settled
+        let task = Task { await Self.build(preflight: preflight, optimizers: optimizers, settled: settled) }
         loading = task
         return await task.value
     }
 
-    private static func build(preflight: PreflightResult, optimizers: [any Optimizer]) async -> Loaded {
+    private static func build(
+        preflight: PreflightResult, optimizers: [any Optimizer], settled: [String: PartFigure]
+    ) async -> Loaded {
         var opportunities: [OptimizationOpportunity] = []
         var findings: [Finding] = []
         var examples: [OpportunityID: [OperationExample]] = [:]
@@ -433,7 +440,7 @@ public actor OptimizationSession {
         var unavailable: ExecutionError? = problem.map { .plan($0) }
         if let planner {
             do throws(ExecutionError) {
-                dryRun = try DryRun(source: preflight, planner: planner)
+                dryRun = try DryRun(source: preflight, planner: planner, settled: settled)
             } catch {
                 unavailable = error
             }

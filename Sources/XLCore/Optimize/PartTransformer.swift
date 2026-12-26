@@ -148,19 +148,22 @@ final class PartTransformer {
     ///   - package: the source, opened for these reads without the limit of compression ratio (Р-4: what
     ///     `SourceIntegrity` verified is read again).
     ///   - xmlLimits: limits of the XML parser that locates the cuts (analysis limits).
+    ///   - known: what our codec makes of the unchanged parts, as far as that is known, by `asciiLowercased` part name.
+    ///     A part that would be kept as it is after all is not compressed to find that out.
     ///   - window: how many parts are compressed at once at most.
     ///   - bufferLimit: parts above it are streamed.
     convenience init(
-        plan: ExecutionPlan, package: ZipPackage, xmlLimits: ReadLimits, writer: ZipWriter, window: Int = 4,
-        bufferLimit: Int64 = Deflater.bufferLimit
+        plan: ExecutionPlan, package: ZipPackage, xmlLimits: ReadLimits, writer: ZipWriter,
+        known: [String: PartFigure] = [:], window: Int = 4, bufferLimit: Int64 = Deflater.bufferLimit
     ) throws(ExecutionError) {
         var actions: [Int: ZipEntryAction] = [:]
         var jobs: [Int: PartJob] = [:]
+        var kept: Set<Int> = []
         for change in plan.changes {
             guard let entry = writer.entry(of: change.part), let part = package.index.entries[entry].part else {
                 throw .partNotInSource(change.part)
             }
-            guard actions[entry] == nil else {
+            guard actions[entry] == nil, !kept.contains(entry) else {
                 throw .plan(
                     .invalidOpportunity(
                         change.contributions.first?.opportunity ?? OpportunityID(rawValue: ""), .duplicatePart))
@@ -175,6 +178,13 @@ final class PartTransformer {
                 actions[entry] = .delete
                 continue
             case .recompressIfSmaller:
+                if let figure = known[part.asciiLowercased],
+                    writer.keepsSource(
+                        entry, compressed: UInt64(clamping: figure.compressed), uncompressed: figure.uncompressed)
+                {
+                    kept.insert(entry)
+                    continue
+                }
                 actions[entry] = .replace(onlyIfSmaller: true)
             case .edit(let list):
                 actions[entry] = .replace(onlyIfSmaller: false)

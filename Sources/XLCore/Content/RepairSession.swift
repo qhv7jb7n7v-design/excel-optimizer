@@ -273,7 +273,8 @@ public actor RepairSession: ContentRepairing {
         }
         guard opened.policy.writeBlockers.isEmpty else { throw .execution(.blocked(opened.policy.writeBlockers)) }
         let optimization = OptimizationSession(
-            preflight: opened, optimizers: optimizers, sourceURL: file, origin: corrected.origin, audit: audit)
+            preflight: opened, optimizers: optimizers, sourceURL: file, origin: corrected.origin, audit: audit,
+            settled: Self.settled(request.plan, from: source, in: opened), beforeEstimate: {})
         progress.report(.measuring, 0)
         // the file that will be optimized is the file that was checked; the second write uses the same answer
         let integrity: SourceIntegrityReport
@@ -291,6 +292,24 @@ public actor RepairSession: ContentRepairing {
             askedToRecalculate: request.plan.asksToRecalculate,
             removedCalculationChain: !request.plan.removedParts.isEmpty, l1: corrected.l1, l2: corrected.l2)
         return (RepairedBook(report: report, optimization: optimization, preflight: opened), identity)
+    }
+
+    /// The corrected parts are compressed by the codec of the second write already. Not one that the correction moved
+    /// over the limit between the two codecs.
+    private static func settled(
+        _ plan: ContentPlan, from source: PreflightResult, in corrected: PreflightResult
+    ) -> [String: PartFigure] {
+        var figures: [String: PartFigure] = [:]
+        for part in plan.parts.map(\.part) {
+            guard let before = source.context?.index.entry(for: part),
+                let now = corrected.context?.index.entry(for: part),
+                Deflater.codec(forUncompressed: before.uncompressedSize)
+                    == Deflater.codec(forUncompressed: now.uncompressedSize)
+            else { continue }
+            figures[part.asciiLowercased] = PartFigure(
+                compressed: now.compressedSize, crc32: now.crc32, uncompressed: UInt64(clamping: now.uncompressedSize))
+        }
+        return figures
     }
 
     @concurrent private static func open(_ file: URL, like source: PreflightResult) async -> PreflightResult {

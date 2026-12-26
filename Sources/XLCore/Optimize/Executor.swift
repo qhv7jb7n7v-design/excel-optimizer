@@ -183,7 +183,7 @@ public enum Executor {
         let tools = pipeline.makeTools()
         let transformer = try PartTransformer(
             plan: plan, package: tools.reader, xmlLimits: context.limits, writer: tools.writer,
-            bufferLimit: hooks.bufferLimit)
+            known: knownOriginals, bufferLimit: hooks.bufferLimit)
         let written = try await pipeline.write(transformer, with: tools.writer, to: file, copy, progress: progress)
         let wrote = clock.now
         try checkCancellation()
