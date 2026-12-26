@@ -45,14 +45,38 @@ private struct Expected {
     }
 
     /// What the check of the copy says of the answer, when it knows the cells only.
-    var proof: GoogleLoss? {
+    var proof: ContentLoss? {
         guard case .change(let change) = answer else { return nil }
         return switch (change.result, saved) {
-        case (.formula(let new), _): GoogleFormulaCheck.loss(from: formula, to: new)
-        case (.savedValue, let saved?): GoogleFormulaCheck.loss(from: formula, saved: saved, to: saved)
+        case (.formula(let new), _): GoogleFormulaCheck.rewrite(from: formula, to: new)?.loss
+        case (.savedValue, let saved?):
+            GoogleFormulaCheck.loss(from: formula, saved: saved.checked, to: saved.checked)
         case (.savedError(let error), let saved?):
-            GoogleFormulaCheck.loss(from: formula, saved: saved, to: .error(error))
+            GoogleFormulaCheck.loss(from: formula, saved: saved.checked, to: .error(error))
         default: nil
+        }
+    }
+}
+
+// the module and the check have types of their own
+extension GoogleSaved {
+    fileprivate var checked: GoogleFormulaCheck.Saved {
+        switch self {
+        case .number(let text): .number(text)
+        case .text(let text): .text(text)
+        case .boolean(let value): .boolean(value)
+        case .error(let text): .error(text)
+        }
+    }
+}
+
+extension GoogleLoss {
+    fileprivate var checked: ContentLoss {
+        switch self {
+        case .none: .none
+        case .noticeable: .noticeable
+        case .formula: .formula
+        case .data: .data
         }
     }
 }
@@ -73,7 +97,7 @@ private func fixtures() throws -> [String: Any] {
                 let answer = GoogleFormulaAdapter.answer(to: want.formula, saved: want.saved, isGroup: want.isGroup)
                 #expect(answer == want.answer, "\(name): \(want.formula)")
                 if case .change(let change) = want.answer {
-                    #expect(want.proof == change.loss, "\(name): \(want.formula)")
+                    #expect(want.proof == change.loss.checked, "\(name): \(want.formula)")
                 }
                 count += 1
             }
@@ -87,7 +111,7 @@ private func fixtures() throws -> [String: Any] {
         for pair in damaged {
             let before = try #require(pair["before"])
             let after = try #require(pair["after"])
-            #expect(GoogleFormulaCheck.loss(from: before, to: after) == nil, "\(before) → \(after)")
+            #expect(GoogleFormulaCheck.rewrite(from: before, to: after)?.loss == nil, "\(before) → \(after)")
         }
     }
 
@@ -108,7 +132,9 @@ private func fixtures() throws -> [String: Any] {
     @Test func valuesTheCheckRefuses() {
         let frozen = "IFERROR(__xludf.DUMMYFUNCTION(\"QUERY(A1)\"),2.0)"
         let rest = "IFERROR(__xludf.DUMMYFUNCTION(\"\"\"COMPUTED_VALUE\"\"\"),\"#N/A\")"
-        func loss(_ formula: String, _ saved: GoogleSaved, _ new: GoogleSaved) -> GoogleLoss? {
+        func loss(
+            _ formula: String, _ saved: GoogleFormulaCheck.Saved, _ new: GoogleFormulaCheck.Saved
+        ) -> ContentLoss? {
             GoogleFormulaCheck.loss(from: formula, saved: saved, to: new)
         }
         #expect(loss(frozen, .number("2"), .number("2")) == .formula)
@@ -117,10 +143,14 @@ private func fixtures() throws -> [String: Any] {
         #expect(loss(frozen, .text("2.0"), .text("2.0")) == nil)
         #expect(loss(rest, .text("#N/A"), .error("#N/A")) == .data)
         #expect(loss(rest, .text("#N/A"), .error("#REF!")) == nil)
-        #expect(loss(rest, .text("#N/A"), .text("#N/A")) == GoogleLoss.none)
+        #expect(loss(rest, .text("#N/A"), .text("#N/A")) == ContentLoss.none)
         #expect(loss("INDEX(A1:A3)", .number("1"), .number("1")) == .formula)
         #expect(loss("INDEX(A1:A3)", .error("#REF!"), .error("#REF!")) == nil)
         #expect(loss("INDEX(A1:A3)", .text("#REF!"), .error("#REF!")) == nil)
+        // Excel calculates it as it is
+        for formula in ["SUM(A1:A3)", "INDEX(A1:A3,1)", "ROUND(A1,2)", "SUM({1,2})", "A1", "SUM("] {
+            #expect(loss(formula, .number("1"), .number("1")) == nil, "\(formula)")
+        }
     }
 
     /// Nothing in a workbook may end the app, or take long.
@@ -134,9 +164,11 @@ private func fixtures() throws -> [String: Any] {
         for formula in cases {
             let answer = GoogleFormulaAdapter.answer(to: formula, saved: .number("1"))
             if case .change(let change) = answer, case .formula(let new) = change.result {
-                #expect(GoogleFormulaCheck.loss(from: formula, to: new) == change.loss, "\(formula.prefix(40))")
+                #expect(
+                    GoogleFormulaCheck.rewrite(from: formula, to: new)?.loss == change.loss.checked,
+                    "\(formula.prefix(40))")
             }
-            _ = GoogleFormulaCheck.loss(from: formula, to: formula)
+            _ = GoogleFormulaCheck.rewrite(from: formula, to: formula)?.loss
         }
         let long = Array(repeating: "LAMBDA(a,a+ROUND(a))(1)", count: 5_000).joined(separator: "+")
         guard case .change(let change) = GoogleFormulaAdapter.answer(to: long, saved: nil),
@@ -145,7 +177,7 @@ private func fixtures() throws -> [String: Any] {
             Issue.record("no formula")
             return
         }
-        #expect(GoogleFormulaCheck.loss(from: long, to: new) == GoogleLoss.none)
+        #expect(GoogleFormulaCheck.rewrite(from: long, to: new)?.loss == ContentLoss.none)
     }
 
     /// The two halves were written apart: they have to agree on formulas nobody chose, and the check has to notice a
@@ -165,7 +197,8 @@ private func fixtures() throws -> [String: Any] {
                 continue
             }
             changed += 1
-            #expect(GoogleFormulaCheck.loss(from: formula, to: new) == change.loss, "\(formula) → \(new)")
+            #expect(
+                GoogleFormulaCheck.rewrite(from: formula, to: new)?.loss == change.loss.checked, "\(formula) → \(new)")
             let left = GoogleForms.verdict(FormulaLexer.tokens(of: new), Array(new.utf8), isExport: true).marks
             #expect(left.isDisjoint(with: .wontOpen), "\(new)")
             // a second run has nothing to do
@@ -178,7 +211,7 @@ private func fixtures() throws -> [String: Any] {
             var bytes = Array(new.utf8)
             bytes.removeSubrange(token.range)
             let damaged = String(decoding: bytes, as: UTF8.self)
-            #expect(GoogleFormulaCheck.loss(from: formula, to: damaged) == nil, "\(formula) → \(damaged)")
+            #expect(GoogleFormulaCheck.rewrite(from: formula, to: damaged)?.loss == nil, "\(formula) → \(damaged)")
         }
         #expect(changed > 1_000 && kept > 200)
     }
@@ -227,7 +260,7 @@ private func fixtures() throws -> [String: Any] {
             let want = try Expected(json, isGroup: json["group"] as? Bool ?? false)
             let answer = GoogleFormulaAdapter.answer(to: want.formula, saved: want.saved, isGroup: want.isGroup)
             var isRight = answer == want.answer
-            if case .change(let change) = answer, want.proof != change.loss { isRight = false }
+            if case .change(let change) = answer, want.proof != change.loss.checked { isRight = false }
             count += 1
             if !isRight { differences += 1 }
         }

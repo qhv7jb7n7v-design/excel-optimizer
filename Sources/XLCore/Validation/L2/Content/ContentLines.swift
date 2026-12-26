@@ -50,9 +50,10 @@ final class ContentLines {
         var area: CellArea
         var count: Int
 
-        init(_ area: CellArea) {
+        init(_ area: CellArea, count: Int? = nil) {
             self.area = area
-            count = (area.lastRow - area.firstRow + 1) * (area.lastColumn - area.firstColumn + 1)
+            self.count =
+                count ?? (area.lastRow - area.firstRow + 1) * (area.lastColumn - area.firstColumn + 1)
         }
 
         mutating func add(_ other: Cells) {
@@ -123,6 +124,7 @@ final class ContentLines {
         let kind = fixes[number].kind
         // the line of a new name is about the sheet, wherever the name was written
         guard kind != .longSheetName else { return }
+        if kind.mode == .adapt { return google(number, address, of: part, old, new) }
         add(
             CellArea(
                 firstRow: address.row, firstColumn: address.column, lastRow: address.row, lastColumn: address.column),
@@ -149,12 +151,42 @@ final class ContentLines {
         case .badAddress: note(number, before: .shown(old?.formula?.text), after: .shown(new.value))
         case .argumentCount: note(number, before: .shown(old?.formula?.text), after: .shown(new.formula?.text))
         case .missingString, .missingStringFormula: note(number, before: .known(old?.value), after: .nothing)
-        default:
-            guard kind.mode == .adapt else { return note(number, before: .nothing, after: .nothing) }
-            note(
-                number, before: .shown(old?.formula?.text ?? old?.value),
-                after: .shown(new.formula?.text ?? inline ?? new.value))
+        default: note(number, before: .nothing, after: .nothing)
         }
+    }
+
+    /// The line of a formula is about all of its cells, though one edit in the first of them may change it.
+    private func google(
+        _ number: Int, _ address: CellAddress, of part: PartName, _ old: ObservedCell?, _ new: ObservedCell
+    ) {
+        let formula = old?.formula
+        let isShared = formula?.attributes["t"] == "shared"
+        let group = isShared ? source.sharedFormula(at: address, of: part) : nil
+        let array = formula?.attributes["t"] == "array" ? formula?.attributes["ref"].flatMap(ContentBook.area) : nil
+        var cells = Cells(
+            CellArea(
+                firstRow: address.row, firstColumn: address.column, lastRow: address.row, lastColumn: address.column))
+        if let array {
+            cells = Cells(
+                CellArea(
+                    firstRow: array.first.row, firstColumn: array.first.column, lastRow: array.last.row,
+                    lastColumn: array.last.column))
+        } else if let group, new.formula != nil {
+            cells = Cells(group.area, count: group.count)
+        }
+        add(cells, of: part, to: number)
+
+        // hundreds of cells that never had a formula: the kind says it all
+        guard fixes[number].kind != .frozenResult else { return note(number, before: .nothing, after: .nothing) }
+        let text = group?.text ?? formula?.text
+        var before = Text.shown(text)
+        if let text, let stand = GoogleFormulaCheck.standIn(text), !stand.isRest {
+            before = Text(truths: [stand.source, text], isNeeded: true)
+        }
+        var after = Text.shown(new.formula?.text)
+        // every cell has a value of its own, and there is not one text for them
+        if new.formula == nil, array == nil, (group?.count ?? 1) == 1 { after = Self.shown(new) }
+        note(number, before: before, after: after)
     }
 
     /// A cell that is no text of its own: the number, the word of an error, TRUE.
@@ -176,12 +208,13 @@ final class ContentLines {
         note(number, before: .nothing, after: .nothing)
     }
 
-    private func add(_ area: CellArea, of part: PartName, to number: Int) {
+    private func add(_ area: CellArea, of part: PartName, to number: Int) { add(Cells(area), of: part, to: number) }
+
+    private func add(_ cells: Cells, of part: PartName, to number: Int) {
         guard let sheet = sheet(of: part) else {
             places[number, default: Places()].isNowhere = true
             return
         }
-        let cells = Cells(area)
         // half a million fixes of one cell each need no table
         if fixes[number].edits.count <= 4, places[number] == nil, truth == nil,
             case .cell(let first, _)? = fixes[number].edits.first?.site,
@@ -190,7 +223,7 @@ final class ContentLines {
             isFound[number] = true
             isFalse[number] =
                 isFalse[number] || !fixes[number].alsoAt.isEmpty
-                || !isNamed(fixes[number].place, .cells(sheet: sheet, area, 1...1))
+                || !isNamed(fixes[number].place, .cells(sheet: sheet, cells.area, cells.count...cells.count))
             return
         }
         if places[number, default: Places()].cells[sheet]?.add(cells) == nil {

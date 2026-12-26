@@ -20,7 +20,7 @@ GSHEET-002 отвечает на вопрос «таблицу скачали и
 
 Главное свойство (проверяется тестом): **меняются только ячейки из подтверждённого списка; каждая новая формула получена по строке таблицы из п. 2, и L2 своим кодом возвращает её к исходной; программа ничего не вычисляет – значения берутся сохранённые**.
 
-Код – `Sources/XLModules/Google/`: прямая замена `GoogleFormulaAdapter`, обратная проверка `GoogleFormulaCheck` со своим разбором и своей таблицей. Эталон – `Tools/fixtures/make_gsheet002_reference.py`, книги «до» и «после» с ответами, написанными руками, – `python3 -I Tools/fixtures/make_gsheet002_fixtures.py check Tests/Fixtures/GSHEET-002`, 52/52.
+Код – `Sources/XLModules/Google/`: прямая замена `GoogleFormulaAdapter`. Обратная проверка – в L2, `Sources/XLCore/Validation/L2/Content/`: `GoogleFormulaCheck` со своим разбором и своей таблицей выводит потерю из двух формул, `GoogleFormulas` сам ищет общие формулы, макросы, имена и вопросы к самой формуле (`ISFORMULA`, `FORMULATEXT`). Значение вместо живой формулы L2 пропускает, только если Excel её не понимает или считает иначе. Команда – `xlopt adapt`; `--accept all` не включает `formula-rewritten`, `formula-to-value` и `error-value`. Эталон – `Tools/fixtures/make_gsheet002_reference.py`, книги «до» и «после» с ответами, написанными руками, – `python3 -I Tools/fixtures/make_gsheet002_fixtures.py check Tests/Fixtures/GSHEET-002`, 52/52.
 
 > Основания. **Excel** – проверено 23–25.12.2026 в Excel 16.118 для Mac, русский; в скобках – номер книги опыта (п. 11). **Файл** – видно в выгрузке. **MS**, **G** – справка Microsoft и Google по ссылке. **†** – по памяти, не сверено. Потери – по шкале [ADR-0015](../adr/0015-content-changes.md): `none`, `alreadyLost`, `noticeable`, `formula`, `data`.
 

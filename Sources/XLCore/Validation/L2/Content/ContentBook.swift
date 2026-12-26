@@ -225,9 +225,14 @@ final class ContentBook {
                 linked(
                     ["core-properties", "extended-properties", "custom-properties", "thumbnail"],
                     by: relationships(of: nil))
+            // nothing here reads any
+            case .macros: []
             }
         return Set(parts)
     }
+
+    /// nil: something in the archive cannot be read.
+    var markup: [PartName]? { strays.markup }
 
     // MARK: the workbook
 
@@ -372,6 +377,16 @@ final class ContentBook {
             return nil
         }
         return (first, last)
+    }
+
+    private var groups: [PartName: SharedFormulas?] = [:]
+
+    /// The shared formula of this cell; nil: it has none, or the sheet cannot be read.
+    func sharedFormula(at address: CellAddress, of sheet: PartName) -> SharedFormulas.Group? {
+        if let known = groups[sheet] { return known?.group(of: address) }
+        let own = SharedFormulas.read(sheet, self)
+        groups[sheet] = .some(own)
+        return own?.group(of: address)
     }
 
     /// The cell of the source; nil: there is none, or the sheet cannot be read.

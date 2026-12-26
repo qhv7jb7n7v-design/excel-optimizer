@@ -1,25 +1,53 @@
-// The way back, for the check of the copy (L2, ADR-0015 section 4): was the new formula made from the old one by a rule
-// of card GSHEET-002, and what is lost by it? Both formulas are read side by side. Nothing of `GoogleRewrite`, its
-// tables or `FormulaLexer` is used, so a mistake there does not repeat itself here. The file depends on the types of
-// `GoogleAdaptation.swift` only and may move to the core with them.
-
+/// The way back, for the check of a copy adapted from Google Sheets (ADR-0015, item 4): was the new formula made from
+/// the old one by a rule of card GSHEET-002, and what is lost by it? Both formulas are read side by side. Nothing of the
+/// module, its tables or the lexer is used, so a mistake there does not repeat itself here.
 enum GoogleFormulaCheck {
-    /// The loss of a replacement; nil: the new formula is none of the old one, or was left half done.
-    static func loss(from old: String, to new: String) -> GoogleLoss? {
+    /// The saved value of a cell with a formula.
+    enum Saved: Equatable {
+        case number(String)
+        case text(String)
+        case boolean(Bool)
+        case error(String)
+    }
+
+    /// What was done to a formula, the mildest first: the last one gives the line its kind.
+    enum Step: Int, Comparable {
+        case prefix, argument, order, braces
+
+        static func < (a: Step, b: Step) -> Bool { a.rawValue < b.rawValue }
+    }
+
+    /// `step` nil: the two are the same.
+    struct Rewrite: Equatable {
+        let loss: ContentLoss
+        let step: Step?
+    }
+
+    /// `IFERROR(__xludf.DUMMYFUNCTION("source"),constant)`: what Google writes for a formula Excel has no function for.
+    struct StandIn: Equatable {
+        /// The formula as it was in Google.
+        let source: String
+        /// Another cell of a result: there never was a formula in it.
+        let isRest: Bool
+        let constant: Saved
+    }
+
+    /// nil: the new formula is none of the old one, or was left half done.
+    static func rewrite(from old: String, to new: String) -> Rewrite? {
         guard let old = GoogleFormulaReader.read(old), let new = GoogleFormulaReader.read(new) else { return nil }
         var match = GoogleFormulaMatch()
-        return match.same(old, new, []) ? match.loss : nil
+        return match.same(old, new, []) ? Rewrite(loss: match.loss, step: match.step) : nil
     }
 
     /// The loss of a formula that became a value.
     ///
-    /// The caller has to know that no name and no macro is called `DUMMYFUNCTION`, and that no formula asks this cell
-    /// whether it holds one (`ISFORMULA`, `FORMULATEXT`).
-    static func loss(from old: String, saved: GoogleSaved, to new: GoogleSaved) -> GoogleLoss? {
+    /// Of a stand-in the caller has to know that no name and no macro is called `DUMMYFUNCTION`, and that no formula
+    /// asks this cell whether it holds one: `FrozenFormulas`.
+    static func loss(from old: String, saved: Saved, to new: Saved) -> ContentLoss? {
         guard let stand = standIn(old) else {
-            // the value of a living formula: only as it was, and an error is none
+            // the value of a living formula: only as it was, an error is none, and Excel has to have a reason
             if case .error = saved { return nil }
-            return saved == new ? .formula : nil
+            return saved == new && isForeign(old) ? .formula : nil
         }
         switch (stand.constant, saved) {
         case (.number(let a), .number(let b)): guard let a = Double(a), a == Double(b) else { return nil }
@@ -30,29 +58,37 @@ enum GoogleFormulaCheck {
             return text == error && known.contains(text) ? .data : nil
         }
         guard saved == new else { return nil }
-        return stand.isRest ? GoogleLoss.none : .formula
+        return stand.isRest ? ContentLoss.none : .formula
+    }
+
+    /// Something in the formula is not written the way Excel wants it.
+    private static func isForeign(_ formula: String) -> Bool {
+        GoogleFormulaReader.read(formula).map(GoogleFormulaMatch.isForeign) ?? false
     }
 
     /// `IFERROR(__xludf.DUMMYFUNCTION("…"),constant)`, byte for byte.
-    private static func standIn(_ formula: String) -> (isRest: Bool, constant: GoogleSaved)? {
+    static func standIn(_ formula: String) -> StandIn? {
         let head = "IFERROR(__xludf.DUMMYFUNCTION(\""
         guard formula.hasPrefix(head), formula.hasSuffix(")") else { return nil }
         let rest = Array(formula.utf8.dropFirst(head.utf8.count).dropLast())
         guard let quote = closingQuote(rest, from: 0), rest[quote...].starts(with: "\"),".utf8) else { return nil }
-        let isRest = rest[..<quote].elementsEqual("\"\"COMPUTED_VALUE\"\"".utf8)
+        let source = String(decoding: rest[..<quote], as: UTF8.self).replacing("\"\"", with: "\"")
+        func found(_ constant: Saved) -> StandIn {
+            StandIn(source: source, isRest: source == "\"COMPUTED_VALUE\"", constant: constant)
+        }
         let constant = Array(rest[(quote + 3)...])
         if constant.first == UInt8(ascii: "\"") {
             guard closingQuote(constant, from: 1) == constant.count - 1 else { return nil }
             let text = String(decoding: constant[1..<(constant.count - 1)], as: UTF8.self)
-            return (isRest, .text(text.replacing("\"\"", with: "\"")))
+            return found(.text(text.replacing("\"\"", with: "\"")))
         }
         let text = String(decoding: constant, as: UTF8.self)
-        if text == "TRUE" || text == "FALSE" { return (isRest, .boolean(text == "TRUE")) }
+        if text == "TRUE" || text == "FALSE" { return found(.boolean(text == "TRUE")) }
         // `Double` would also read `nan`, `0x1p3` and `infinity`
         guard text.utf8.allSatisfy({ "0123456789.+-Ee".utf8.contains($0) }), Double(text)?.isFinite == true else {
             return nil
         }
-        return (isRest, .number(text))
+        return found(.number(text))
     }
 
     private static func closingQuote(_ bytes: [UInt8], from start: Int) -> Int? {
@@ -187,7 +223,8 @@ private struct GoogleFormulaReader {
 }
 
 private struct GoogleFormulaMatch {
-    private(set) var loss = GoogleLoss.none
+    private(set) var loss = ContentLoss.none
+    private(set) var step: GoogleFormulaCheck.Step?
 
     private typealias Node = GoogleFormulaNode
     private typealias Argument = [GoogleFormulaNode]
@@ -211,8 +248,9 @@ private struct GoogleFormulaMatch {
         Set(text.split { $0 == " " || $0 == "\n" }.map(String.init))
     }
 
-    private mutating func add(_ loss: GoogleLoss) -> Bool {
+    private mutating func add(_ loss: ContentLoss, _ step: GoogleFormulaCheck.Step) -> Bool {
         self.loss = max(self.loss, loss)
+        self.step = max(self.step ?? step, step)
         return true
     }
 
@@ -224,7 +262,9 @@ private struct GoogleFormulaMatch {
             switch node {
             case .word(let text):
                 guard case .word(let changed) = new[next] else { return false }
-                guard changed == (scope.contains(text.lowercased()) ? "_xlpm." + text : text) else { return false }
+                let isParameter = scope.contains(text.lowercased())
+                guard changed == (isParameter ? "_xlpm." + text : text) else { return false }
+                if isParameter { _ = add(.none, .prefix) }
             case .other: guard new[next] == node else { return false }
             case .parentheses(let items):
                 guard case .parentheses(let changed) = new[next], same(items, changed, scope) else { return false }
@@ -244,7 +284,7 @@ private struct GoogleFormulaMatch {
                     let end = next + rows[0][0].count
                     guard end <= new.count, Array(new[next..<end]) == rows[0][0] else { return false }
                     next = end
-                    _ = add(.formula)
+                    _ = add(.formula, .braces)
                     continue
                 }
             }
@@ -257,6 +297,24 @@ private struct GoogleFormulaMatch {
         guard old.count == new.count else { return false }
         for (a, b) in zip(old, new) where !same(a, b, scope) { return false }
         return true
+    }
+
+    /// Whether Excel would not take it as it is, or would answer otherwise than Google did: only then a value may stand
+    /// in its place.
+    static func isForeign(_ nodes: [GoogleFormulaNode]) -> Bool {
+        nodes.contains { node in
+            switch node {
+            case .word, .other: return false
+            case .parentheses(let items): return items.contains(where: isForeign)
+            case .braces(let rows): return hasReferences(rows)
+            case .call(let name, let arguments):
+                let name = name.uppercased()
+                let single = ["INDEX", "ROUND", "ROUNDUP", "ROUNDDOWN", "CEILING", "FLOOR", "IFERROR"]
+                return closing.contains(name) || plain.contains(name) || noticeable.contains(name)
+                    || ["TEXT", "_XLFN.LAMBDA", "_XLFN.LET"].contains(name)
+                    || arguments.count == 1 && single.contains(name) || arguments.contains(where: isForeign)
+            }
+        }
     }
 
     // MARK: calls
@@ -272,7 +330,7 @@ private struct GoogleFormulaMatch {
         }
         if Self.plain.contains(name) || Self.noticeable.contains(name) {
             guard new.name == "_xlfn." + old.name else { return false }
-            if Self.noticeable.contains(name) { _ = add(.noticeable) }
+            _ = add(Self.noticeable.contains(name) ? .noticeable : .none, .prefix)
         } else {
             guard new.name == old.name else { return false }
             if name.hasPrefix("_XLFN.") { name = String(name.dropFirst(6)) }
@@ -281,7 +339,7 @@ private struct GoogleFormulaMatch {
             return sameNames(isLet: name == "LET", old.arguments, new.arguments, scope)
         }
         if old.arguments.count == 1, !Self.trimmed(old.arguments[0]).isEmpty {
-            let missing: (argument: Argument, loss: GoogleLoss)? =
+            let missing: (argument: Argument, loss: ContentLoss)? =
                 switch name {
                 case "ROUND", "ROUNDUP", "ROUNDDOWN": ([.word("0")], .none)
                 case "CEILING", "FLOOR": ([.word("1")], .none)
@@ -289,7 +347,7 @@ private struct GoogleFormulaMatch {
                 default: nil
                 }
             if let missing {
-                return new.arguments.count == 2 && new.arguments[1] == missing.argument && add(missing.loss)
+                return new.arguments.count == 2 && new.arguments[1] == missing.argument && add(missing.loss, .argument)
                     && same(old.arguments[0], new.arguments[0], scope)
             }
             if name == "INDEX" { return false }
@@ -298,7 +356,7 @@ private struct GoogleFormulaMatch {
     }
 
     private mutating func sameSort(_ old: [Argument], _ new: [Argument], _ scope: Set<String>) -> Bool {
-        guard old.count % 2 == 1, let source = new.first, same(old[0], source, scope), add(.noticeable) else {
+        guard old.count % 2 == 1, let source = new.first, same(old[0], source, scope), add(.noticeable, .prefix) else {
             return false
         }
         if old.count == 1 { return new.count == 1 }
@@ -318,11 +376,11 @@ private struct GoogleFormulaMatch {
         }
         if columns.count > 1 {
             return Self.trimmed(new[1]) == [.braces([columns])] && Self.trimmed(new[2]) == [.braces([signs])]
-                && add(.formula)
+                && add(.formula, .order)
         }
         guard new[1] == old[1] else { return false }
         if signs[0].count == 1 { return new[2] == old[2] }
-        return Self.trimmed(new[2]) == signs[0] && add(.formula)
+        return Self.trimmed(new[2]) == signs[0] && add(.formula, .order)
     }
 
     /// `LAMBDA(a, b, body)` and `LET(name, value, …, body)`.
@@ -339,7 +397,10 @@ private struct GoogleFormulaMatch {
             let expected = old[index].map { $0 == .word(name) ? Node.word(isWritten ? name : "_xlpm." + name) : $0 }
             guard new[index] == expected else { return false }
             if isLet, !same(old[index + 1], new[index + 1], scope) { return false }
-            if !isWritten { scope.insert(name.lowercased()) }
+            if !isWritten {
+                scope.insert(name.lowercased())
+                _ = add(.none, .prefix)
+            }
         }
         return same(body, changed, scope)
     }
@@ -389,7 +450,7 @@ private struct GoogleFormulaMatch {
         func isRow(_ items: [Argument], _ row: [Argument]) -> Bool {
             items.map(Self.trimmed) == row.map(Self.trimmed)
         }
-        if rows.count == 1 { return name == "_xlfn.HSTACK" && isRow(arguments, rows[0]) && add(.formula) }
+        if rows.count == 1 { return name == "_xlfn.HSTACK" && isRow(arguments, rows[0]) && add(.formula, .braces) }
         guard name == "_xlfn.VSTACK", arguments.count == rows.count else { return false }
         for (argument, row) in zip(arguments, rows) {
             if row.count == 1 {
@@ -400,7 +461,7 @@ private struct GoogleFormulaMatch {
                 }
             }
         }
-        return add(.formula)
+        return add(.formula, .braces)
     }
 
     private static func trimmed(_ nodes: Argument) -> Argument {

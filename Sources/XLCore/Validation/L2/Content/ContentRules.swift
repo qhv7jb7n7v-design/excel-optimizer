@@ -104,6 +104,9 @@ final class ContentRules {
                 changesFormulaAlone(edits) || old?.value != nil && new.value == nil && clearsValue(edits)
             else { return .wrong }
             return .loses(.formula)
+        case .functionPrefix, .missingArgument, .sortOrder, .arrayLiteral, .unsupportedFormula, .frozenResult,
+            .frozenFormula, .frozenError:
+            return google(fix, edits, at: address, of: sheet, old, new)
         default: break
         }
         // the rest: no rule of its own, so the place decides
@@ -126,6 +129,59 @@ final class ContentRules {
         if old.formula != nil { return Self.unproven(fix, isSameText(old.value, new.value) ? .formula : .data) }
         if isLost, Self.isEmpty(new) { return .loses(.alreadyLost) }
         return Self.unproven(fix, .data)
+    }
+
+    /// Card GSHEET-002. The kind is a matter of the check too: the words of the checkbox depend on it.
+    private func google(
+        _ fix: ContentFix, _ edits: [ContentEdit], at address: CellAddress, of sheet: PartName, _ old: ObservedCell?,
+        _ new: ObservedCell
+    ) -> Verdict {
+        guard let old, let before = old.formula,
+            ["normal", "array", "shared"].contains(before.attributes["t"] ?? "normal")
+        else { return .wrong }
+        let group = before.attributes["t"] == "shared" ? source.sharedFormula(at: address, of: sheet) : nil
+        guard before.attributes["t"] != "shared" || group != nil else { return .wrong }
+        if let after = new.formula {
+            guard changesFormulaAlone(edits), before.attributes == after.attributes,
+                let rewrite = GoogleFormulaCheck.rewrite(from: before.text, to: after.text), let step = rewrite.step
+            else { return .wrong }
+            // the ranges of the other cells may be of another size: `{$A$1:A1;B1}`
+            if step == .braces, group.map({ $0.count > 1 }) == true { return .wrong }
+            let kind: FixKind =
+                switch step {
+                case .prefix: .functionPrefix
+                case .argument: .missingArgument
+                case .order: .sortOrder
+                case .braces: .arrayLiteral
+                }
+            return kind == fix.kind ? .loses(rewrite.loss) : .wrong
+        }
+        let text = group?.text ?? before.text
+        let stand = GoogleFormulaCheck.standIn(text)
+        // Google writes no stand-in for more than one cell
+        guard stand == nil || Self.isPlain(before), let saved = Self.saved(old), let value = Self.saved(new),
+            let loss = GoogleFormulaCheck.loss(from: text, saved: saved, to: value)
+        else { return .wrong }
+        let isError = if case .error = value { true } else { false }
+        let kind: FixKind =
+            switch stand {
+            case nil: .unsupportedFormula
+            case _? where isError: .frozenError
+            case let stand?: stand.isRest ? .frozenResult : .frozenFormula
+            }
+        return kind == fix.kind ? .loses(loss) : .wrong
+    }
+
+    /// The text of a formula stands in the cell itself.
+    private static func saved(_ cell: ObservedCell) -> GoogleFormulaCheck.Saved? {
+        guard let value = cell.value, cell.inline == nil else { return nil }
+        return switch cell.type {
+        case nil, "n": isNumber(cell) ? .number(value) : nil
+        case "str": .text(value)
+        case "b": .boolean(ContentBook.isTrue(WrittenText.trimmed(value)))
+        case "e": .error(value)
+        default: nil
+        }
     }
 
     private func isHeading(_ edits: [ContentEdit]) -> Bool {

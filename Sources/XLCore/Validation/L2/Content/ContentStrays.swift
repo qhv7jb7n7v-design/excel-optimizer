@@ -8,7 +8,7 @@ import XLPackage
 final class ContentStrays {
     /// What a rule may call lost.
     enum Kind {
-        case sharedStrings, styles, theme, externalLink, table, worksheet, customXML, properties
+        case sharedStrings, styles, theme, externalLink, table, worksheet, customXML, properties, macros
 
         /// Local names: in another namespace the content is still there.
         fileprivate var roots: Set<String> {
@@ -21,6 +21,7 @@ final class ContentStrays {
             case .worksheet: ["worksheet"]
             case .customXML: []
             case .properties: ["coreProperties", "Properties"]
+            case .macros: ["macrosheet"]
             }
         }
 
@@ -34,6 +35,7 @@ final class ContentStrays {
             case .worksheet: ["worksheet+xml"]
             case .customXML: []
             case .properties: ["core-properties+xml", "extended-properties+xml", "custom-properties+xml"]
+            case .macros: ["vbaproject", "macrosheet+xml"]
             }
         }
 
@@ -48,6 +50,7 @@ final class ContentStrays {
             case .worksheet: []
             case .customXML: ["item"]
             case .properties: ["core", "app", "custom", "thumbnail"]
+            case .macros: ["vbaproject"]
             }
         }
     }
@@ -87,6 +90,19 @@ final class ContentStrays {
                 part: part, file: file, name: String(name), type: type,
                 root: Self.root(of: part, in: package, isMarkup: isMarkup))
         }
+    }
+
+    /// All parts that begin with an element, whatever leads to them; nil: one cannot be read.
+    var markup: [PartName]? {
+        var parts: [PartName] = []
+        for entry in entries {
+            switch entry.root {
+            case .unreadable: return nil
+            case .element: if let part = entry.part { parts.append(part) }
+            case .other: break
+            }
+        }
+        return parts
     }
 
     /// Whether there may be one besides these, which are accounted for.

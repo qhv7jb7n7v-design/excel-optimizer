@@ -82,8 +82,10 @@ struct GoogleAsked: Sendable {
             return
         }
         let bytes = Array(formula.utf8)
+        let hasParameters = outline.calls.contains { $0.name == "LAMBDA" || $0.name == "LET" }
         for call in outline.calls where call.name == "ISFORMULA" || call.name == "FORMULATEXT" {
-            guard isFixed, call.arguments.count == 1, let argument = call.arguments.first,
+            // `x1` may be a parameter, and then it is not the cell X1
+            guard isFixed, !hasParameters, call.arguments.count == 1, let argument = call.arguments.first,
                 let (sheet, area) = Self.reference(outline.tokens[argument], bytes)
             else {
                 isAnywhere = true

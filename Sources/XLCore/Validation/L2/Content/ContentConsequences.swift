@@ -24,6 +24,9 @@ struct ContentConsequences {
             try check(part, &failures) { () throws(SheetFormError) in try ties(part) }
         }
         try mentions(&failures)
+        try check(source.workbook ?? .contentTypes, &failures) { () throws(SheetFormError) in
+            try FrozenFormulas(source).failures(of: fixes)
+        }
         return failures
     }
 
