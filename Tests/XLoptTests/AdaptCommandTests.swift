@@ -190,6 +190,26 @@ private func names(in folder: URL) -> [String] {
         #expect(text(outcome).contains("the cell holds no answer: Sheet “Sheet1”, A1:A3"))
     }
 
+    /// A sheet that is not read to the end, and cells of a sheet that is: one code, words of their own.
+    @Test func whatWasNotReadIsNamed() {
+        let sheet = SheetKey.part(PartName(rawValue: "xl/worksheets/sheet1.xml"))
+        let name = SensitiveText(value: "Prices", sensitivity: .userName)
+        for (place, key) in [
+            (ContentPlace.sheet(sheet, name: name), "sheet"),
+            (
+                .cells(
+                    sheet: sheet, name: name, range: CellArea(firstRow: 1, firstColumn: 1, lastRow: 3, lastColumn: 1),
+                    count: 3), "cells"
+            ),
+        ] {
+            let keys = RepairWords.keys(
+                ContentLeftover(
+                    cause: FindingCode(rawValue: "GSHEET-002.unreadableSheet"), reason: .unreadable, place: place))
+            #expect(keys.title == "ui.google.cant.\(key).title" && keys.advice == "ui.google.cant.\(key).advice")
+            #expect(Localizer(language: .ru).string(keys.advice) != keys.advice)
+        }
+    }
+
     @Test(arguments: ["en", "ru"]) func theHelpNamesEveryKind(language: String) async {
         let help = text(await run(["--help", "--lang", language]))
         for kind in ConsentKind.allCases {

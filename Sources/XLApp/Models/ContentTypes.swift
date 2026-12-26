@@ -547,6 +547,10 @@ extension ContentMention.Kind {
     }
 }
 
+extension ContentPlace {
+    fileprivate var isOfCells: Bool { if case .cells = self { true } else { false } }
+}
+
 extension ContentLeftover {
     /// The module that has left it is known by the code of the cause.
     var mode: ContentMode { cause.rawValue.hasPrefix("GSHEET-") ? .adapt : .repair }
@@ -556,6 +560,8 @@ extension ContentLeftover {
     public var words: (title: UIKey?, advice: UIKey) {
         switch (cause.rawValue, reason) {
         case (_, .noSavedValue) where mode == .adapt: (.googleCantNoValueTitle, .googleCantNoValueAdvice)
+        // the sheet is read, a group of its formulas is not understood
+        case (_, .unreadable) where mode == .adapt && place.isOfCells: (.googleCantCellsTitle, .googleCantCellsAdvice)
         case (_, .unreadable) where mode == .adapt: (.googleCantSheetTitle, .googleCantSheetAdvice)
         case _ where mode == .adapt: (.googleCantOutsideTitle, .googleCantOutsideAdvice)
         case ("A-09.lostString", .notLinked): (.repairCantNotLinkedTexts, .repairCantNotLinkedAdvice)

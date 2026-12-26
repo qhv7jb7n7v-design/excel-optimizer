@@ -43,6 +43,8 @@ public enum UIKey: String, CaseIterable, Sendable {
     case googleAtNumbersInText = "ui.google.at.numbersInText"
     case googleAtTextOrder = "ui.google.at.textOrder"
     case googleCancelled = "ui.google.cancelled"
+    case googleCantCellsAdvice = "ui.google.cant.cells.advice"
+    case googleCantCellsTitle = "ui.google.cant.cells.title"
     case googleCantLead = "ui.google.cant.lead"
     case googleCantNext = "ui.google.cant.next"
     case googleCantNoValueAdvice = "ui.google.cant.noValue.advice"

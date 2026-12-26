@@ -53,10 +53,12 @@ struct RepairWords {
     static func keys(_ leftover: ContentLeftover) -> (title: String?, advice: String) {
         if leftover.cause.rawValue.hasPrefix("GSHEET-") {
             let name =
-                switch leftover.reason {
-                case .noSavedValue: "noValue"
-                case .unreadable: "sheet"
-                case .notSupported, .ambiguous, .unknownMention, .notLinked: "outside"
+                switch (leftover.reason, leftover.place) {
+                case (.noSavedValue, _): "noValue"
+                // the sheet is read, a group of its formulas is not understood
+                case (.unreadable, .cells): "cells"
+                case (.unreadable, _): "sheet"
+                case (.notSupported, _), (.ambiguous, _), (.unknownMention, _), (.notLinked, _): "outside"
                 }
             return ("ui.google.cant.\(name).title", "ui.google.cant.\(name).advice")
         }

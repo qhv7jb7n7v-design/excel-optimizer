@@ -310,6 +310,25 @@ import XLCore
         #expect(screen.ours == nil && screen.next == words(.repairCantNext, .en))
     }
 
+    /// A sheet that is not read to the end, and cells of a sheet that is: two troubles with one code.
+    @Test(arguments: ReportLanguage.allCases)
+    func whatOfGoogleWasNotReadIsNamed(language: ReportLanguage) throws {
+        let list = ContentProposal(
+            fixes: [],
+            leftovers: [
+                RepairSamples.leftover(
+                    "GSHEET-002.unreadableSheet", .unreadable,
+                    at: .sheet(RepairSamples.sheet, name: RepairSamples.name("Prices"))),
+                RepairSamples.leftover("GSHEET-002.unreadableSheet", .unreadable, at: RepairSamples.cell(2, 4, to: 9)),
+            ])
+        let shown = try cannot(RepairSamples.input(.blocked(list)), language).obstacles
+        try #require(shown.count == 2)
+        #expect(shown[0].title.hasPrefix(words(.googleCantSheetTitle, language) + ": "))
+        #expect(shown[0].text == words(.googleCantSheetAdvice, language))
+        #expect(shown[1].title.hasPrefix(words(.googleCantCellsTitle, language) + ": "))
+        #expect(shown[1].title.contains("D2:D9") && shown[1].text == words(.googleCantCellsAdvice, language))
+    }
+
     /// A cause the screens have no words for: those of "Problems", with our reason before its advice.
     @Test func aCauseWithoutWordsOfItsOwn() throws {
         func screen(_ code: String) throws -> SimpleItem {

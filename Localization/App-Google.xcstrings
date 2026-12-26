@@ -225,6 +225,38 @@
         }
       }
     },
+    "ui.google.cant.cells.advice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In Google Sheets, type the formulas in these cells again or put their values there. Then download the workbook again."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В таблице Google введите формулы в эти ячейки заново или оставьте вместо них значения. Потом скачайте книгу снова."
+          }
+        }
+      }
+    },
+    "ui.google.cant.cells.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We could not make out the formulas in these cells"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось разобрать формулы в этих ячейках"
+          }
+        }
+      }
+    },
     "ui.google.cant.lead": {
       "localizations": {
         "en": {
