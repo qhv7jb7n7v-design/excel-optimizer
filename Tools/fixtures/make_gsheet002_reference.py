@@ -315,15 +315,18 @@ PARTLY = {name: rule for names, rule in {
 DYNAMIC = set("""SORT SORTBY UNIQUE FILTER SEQUENCE RANDARRAY VSTACK HSTACK TAKE DROP CHOOSECOLS CHOOSEROWS TOCOL TOROW WRAPROWS
 WRAPCOLS EXPAND TEXTSPLIT MAP BYROW BYCOL SCAN MAKEARRAY""".split())
 ARRAYS = DYNAMIC | set("TRANSPOSE MMULT MINVERSE MUNIT FREQUENCY LINEST LOGEST TREND GROWTH MODE.MULT".split())
-ONE, OPEN, RANGE, ARRAY, CUT = range(5)
+ONE, OPEN, RANGE, ARRAY, NAMED, KEPT, CUT = range(7)
+KEEPING = set("""ABS ROUND ROUNDUP ROUNDDOWN INT TRUNC MOD SIGN SQRT POWER EXP LN LOG LOG10 CEILING FLOOR LEN LEFT RIGHT MID UPPER LOWER
+TRIM SUBSTITUTE FIND SEARCH VALUE EXACT TEXT YEAR MONTH DAY WEEKDAY HOUR MINUTE DATE ISNUMBER ISTEXT ISBLANK ISERROR ISNA N COUNTIF
+COUNTIFS SUMIF SUMIFS""".split())
 
 
 class Arrays:
     """What a formula hands on, and whether Excel drops all but the first item where all are asked for."""
     def __init__(self):
-        self.lost = self.doubt = False
+        self.lost = self.sure = self.doubt = False
 
-    def nodes(self, nodes, names=None, typed=False, spill=False, whole=False):
+    def nodes(self, nodes, names=None, typed=False, spill=False, whole=False, product=False):
         names, parts, signs, before = names or {}, [ONE], 0, None
         for i, n in enumerate(nodes):
             t = n.text
@@ -338,14 +341,14 @@ class Arrays:
                 if name == "LAMBDA":
                     before = n
                     continue
-                got = self.call(n, name, names, spill, whole)
+                got = self.call(n, name, names, spill, whole, product)
             elif n.kind == "paren":
                 if before:
-                    given = [self.nodes(x, names, False, spill, whole) for x in n.items]
-                    own = {**names, **{key(p): v for p, v in zip(before.items[:-1], given)}}
-                    got, before = self.nodes(before.items[-1], own, False, spill, whole), None
+                    given = [self.nodes(x, names, False, spill, whole, product) for x in n.items]
+                    own = {**names, **{key(p): bound(v) for p, v in zip(before.items[:-1], given)}}
+                    got, before = self.nodes(before.items[-1], own, False, spill, whole, product), None
                 else:
-                    got = max([self.nodes(x, names, typed, spill, whole) for x in n.items] + [RANGE] * (len(n.items) > 1))
+                    got = max([self.nodes(x, names, typed, spill, whole, product) for x in n.items] + [RANGE] * (len(n.items) > 1))
             elif n.kind == "brace":
                 if live(n):
                     got = RANGE if len(n.items) == len(n.items[0]) == 1 else ARRAY
@@ -362,44 +365,49 @@ class Arrays:
             parts[-1] = max(parts[-1], got)
         if not signs:
             return parts[0]
-        return max(ARRAY if typed and OPEN <= x <= ARRAY else self.one(x, spill, whole) for x in parts)
+        return max(ARRAY if typed and OPEN <= x <= ARRAY else self.one(x, spill, whole, product) for x in parts)
 
-    def one(self, x, spill, whole):
+    def one(self, x, spill, whole, keeps):
         if x >= ARRAY:
-            return CUT
+            return KEPT if keeps and x in (ARRAY, KEPT) else CUT
         if x == RANGE and whole:
             self.lost = True
-            return CUT
+            self.sure |= not keeps
+            return KEPT if keeps else CUT
         self.doubt |= x > ONE
-        self.lost |= x == RANGE and spill
+        if x == RANGE and spill:
+            self.lost = self.sure = True
         return ONE
 
-    def call(self, n, name, names, spill, whole):
+    def call(self, n, name, names, spill, whole, product):
         args, got, rest, on = n.items, [], ONE, ONE
         if name == "LET":
             own = dict(names)
             for i in range(0, len(args) - 1, 2):
-                own[key(args[i])] = self.nodes(args[i + 1], own, False, spill, whole)
-            return self.nodes(args[-1], own, False, spill, whole) if args else ONE
+                own[key(args[i])] = bound(self.nodes(args[i + 1], own, False, spill, whole, product))
+            return self.nodes(args[-1], own, False, spill, whole, product) if args else ONE
         spill, whole = spill or name in DYNAMIC, whole or name in ("FILTER", "SORT", "SUMPRODUCT", "INDEX")
-        typed = name in ("SUMPRODUCT", "MMULT", "MDETERM", "MINVERSE", "LOOKUP", "INDEX")
+        typed = name in ("SUMPRODUCT", "MMULT", "MDETERM", "MINVERSE", "LOOKUP", "INDEX", "FILTER")
+        product = product or name == "SUMPRODUCT"
         first = {"IF": 1, "CHOOSE": 1, "IFS": 0, "SWITCH": 1}.get(name, 999)
         for i, a in enumerate(args):
             inner = [x for x in a if x.text.strip() or x.kind != "text"]
             if i == len(args) - 1 and len(inner) == 1 and inner[0].kind == "call" and bare(inner[0].text) == "LAMBDA":
-                got.append(self.each(inner[0], name, got, names, spill, whole))
+                got.append(self.each(inner[0], name, got, names, spill, whole, product))
                 continue
             array = name in WHOLE or name in PARTLY and PARTLY[name](i)
-            x = self.nodes(a, names, typed and array, spill, whole)
+            x = self.nodes(a, names, typed and array, spill, whole, product and (not array or name == "SUMPRODUCT"))
             got.append(x)
             if array:
-                self.lost |= x == CUT
+                bad = x == CUT or name == "TRANSPOSE" and x != ONE
+                self.lost |= bad or x == KEPT
+                self.sure |= bad
             elif i >= first and x in (OPEN, RANGE):
                 on = max(on, x)
             else:
-                rest = max(rest, self.one(x, spill, whole))
-        if rest == CUT:
-            return CUT
+                rest = max(rest, self.one(x, spill, whole, product and name in KEEPING))
+        if rest in (KEPT, CUT):
+            return rest
         if name in ARRAYS:
             return ARRAY
         if name == "INDEX":
@@ -408,16 +416,21 @@ class Arrays:
                 return got[0] if got else ONE
             return ONE if got[0] < ARRAY or len(numbers) > 1 and None not in numbers else got[0]
         if name == "REDUCE":
-            return max(got[:1] + got[-1:] + [ONE])
+            x = max(got[:1] + got[-1:] + [ONE])
+            return {NAMED: ARRAY, KEPT: CUT}.get(x, x)
         return OPEN if name in ("OFFSET", "INDIRECT") else on
 
-    def each(self, n, name, got, names, spill, whole):
+    def each(self, n, name, got, names, spill, whole, product):
         own = dict(names)
         inside = makes(n)
         for i, p in enumerate(n.items[:-1]):
             sums = name in ("REDUCE", "SCAN") and i == 0 and (not got or got[0] != ONE or inside)
-            own[key(p)] = ARRAY if name in ("BYROW", "BYCOL") or sums else ONE
-        return self.nodes(n.items[-1], own, False, spill, whole) if n.items else ONE
+            own[key(p)] = NAMED if name in ("BYROW", "BYCOL") or sums else ONE
+        return self.nodes(n.items[-1], own, False, spill, whole, product) if n.items else ONE
+
+
+def bound(x):
+    return {ARRAY: NAMED, KEPT: CUT}.get(x, x)
 
 
 def live(brace):
@@ -444,8 +457,8 @@ def key(nodes):
 
 def arrays(nodes):
     a = Arrays()
-    a.nodes(nodes)
-    return ("unclear" if a.doubt else "array") if a.lost else None
+    wide = a.nodes(nodes) >= ARRAY
+    return ("unclear" if a.doubt else "array" if a.sure else "precaution") if a.lost else None, wide
 
 
 def constant(text):
@@ -460,10 +473,10 @@ def constant(text):
 
 def answer(formula, kind, value, group=False, shared=False):
     """The answer of the card with the working decisions 1 = A, 2 = A, 3 = only show. value None: no saved value."""
-    def out(result, after=None, loss=None, reasons=(), notices=(), closes=False, array=False):
+    def out(result, after=None, loss=None, reasons=(), notices=(), closes=False, array=False, wide=False):
         means = {word for r in reasons for word in MEANS.get(r, ())} if result == "formula" else ()
         return {"result": result, "after": after, "loss": loss, "reasons": sorted(reasons), "notices": sorted(notices),
-                "closes": closes, "consequences": sorted(means), "array": array}
+                "closes": closes, "consequences": sorted(means), "array": array, "wide": wide}
 
     m = FROZEN.fullmatch(formula)
     fallback = m and constant(m[2])
@@ -479,10 +492,12 @@ def answer(formula, kind, value, group=False, shared=False):
     c = Conversion()
     try:
         after = c.nodes(parse(formula), frozenset())
-        use = arrays(parse(formula)) if not group or shared else None
+        use, wide = arrays(parse(formula)) if not group or shared else (None, False)
     except Broken:
         return out("unchanged", notices=["unreadable"])
-    array = use == "array" and not shared and bool(c.reasons)
+    if use == "precaution" and not c.reasons:
+        use = None
+    array = use in ("array", "precaution") and not shared and bool(c.reasons)
     if use and not array:
         c.unsure = True
         c.notices.add("unreadable")
@@ -494,7 +509,7 @@ def answer(formula, kind, value, group=False, shared=False):
         return out("impossible") if value is None or kind == "e" else out("value", loss="formula", reasons=["noEquivalent"], closes=True)
     if c.unsure or not c.reasons:
         return out("unchanged", notices=c.notices)
-    return out("formula", after, LOSS[c.loss], c.reasons, c.notices, c.closing, array)
+    return out("formula", after, LOSS[c.loss], c.reasons, c.notices, c.closing, array, array and wide)
 
 
 # ------------------------------------------------------------------ the formulas of real workbooks

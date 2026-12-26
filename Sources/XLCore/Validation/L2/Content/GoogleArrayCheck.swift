@@ -8,7 +8,8 @@ import XLPackage
 struct GoogleArrayCheck {
     enum Need: Equatable {
         case none
-        case array
+        /// `isWide`: the answer of the formula is a list itself, and the cell shows the first item.
+        case array(isWide: Bool)
         /// A range where one value is wanted: which cell of it Google took is not known.
         case unknown
     }
@@ -18,6 +19,8 @@ struct GoogleArrayCheck {
         /// A name or `OFFSET`: one cell or many.
         var isOpen = false
         var isList = false
+        /// A list behind a parameter: an operator takes its first item even in `SUMPRODUCT`.
+        var isNamed = false
         /// Only the first item of a list is left.
         var isCut = false
 
@@ -29,7 +32,7 @@ struct GoogleArrayCheck {
         func and(_ other: Value) -> Value {
             Value(
                 isRange: isRange || other.isRange, isOpen: isOpen || other.isOpen, isList: isList || other.isList,
-                isCut: isCut || other.isCut)
+                isNamed: isNamed || other.isNamed, isCut: isCut || other.isCut)
         }
     }
 
@@ -47,9 +50,9 @@ struct GoogleArrayCheck {
         // brackets that do not match: `rewrite` has refused them
         guard let nodes = GoogleFormulaReader.read(formula) else { return .unknown }
         var check = GoogleArrayCheck()
-        _ = check.value(nodes, Context())
+        let whole = check.value(nodes, Context())
         guard check.losesItems else { return .none }
-        return check.meetsRange ? .unknown : .array
+        return check.meetsRange ? .unknown : .array(isWide: whole.isList || whole.isCut)
     }
 
     private var losesItems = false
@@ -135,7 +138,7 @@ struct GoogleArrayCheck {
         guard parts.count > 1 else { return operand(nodes, context) }
         return parts.reduce(.one) { sum, part in
             let value = operand(part, context)
-            if context.keepsLists, !value.isCut {
+            if context.keepsLists, !value.isCut, !value.isNamed {
                 return sum.and(value.isRange || value.isOpen || value.isList ? .list : .one)
             }
             return sum.and(single(value, context))
@@ -185,7 +188,7 @@ struct GoogleArrayCheck {
         }
         // `A1:INDEX(…)`
         if found.isCut { return Value(isCut: true) }
-        if found.isList { return .list }
+        if found.isList { return Value(isList: true, isNamed: found.isNamed) }
         return found.isRange ? .range : found.isOpen ? .open : .one
     }
 
@@ -215,7 +218,7 @@ struct GoogleArrayCheck {
         var context = outer
         if Self.dynamic.contains(name) { context.isInsideList = true }
         if ["FILTER", "INDEX", "SORT", "SUMPRODUCT"].contains(name) { context.isWhole = true }
-        let keeps = ["INDEX", "LOOKUP", "MDETERM", "MINVERSE", "MMULT", "SUMPRODUCT"].contains(name)
+        let keeps = ["FILTER", "INDEX", "LOOKUP", "MDETERM", "MINVERSE", "MMULT", "SUMPRODUCT"].contains(name)
         var values: [Value] = []
         var isCut = false
         var passed = Value.one
@@ -229,7 +232,10 @@ struct GoogleArrayCheck {
             let value = value(argument, context)
             values.append(value)
             switch mode {
-            case "a": if value.isCut { losesItems = true }
+            case "a":
+                if value.isCut { losesItems = true }
+                // the one that takes no range in an ordinary formula
+                if name == "TRANSPOSE", value.isRange || value.isOpen || value.isList { losesItems = true }
             case "r" where (value.isRange || value.isOpen) && !value.isList && !value.isCut: passed = passed.and(value)
             default: if single(value, context).isCut { isCut = true }
             }
@@ -275,7 +281,11 @@ struct GoogleArrayCheck {
     }
 
     private func set(_ argument: [GoogleFormulaNode], _ value: Value, in context: inout Context) {
-        if case .word(let name) = Self.only(argument) { context.names[Self.parameter(name.lowercased())] = value }
+        if case .word(let name) = Self.only(argument) {
+            var value = value
+            value.isNamed = value.isList
+            context.names[Self.parameter(name.lowercased())] = value
+        }
     }
 
     private mutating func named(_ arguments: [[GoogleFormulaNode]], _ outer: Context) -> Value {

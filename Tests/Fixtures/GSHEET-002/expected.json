@@ -18,7 +18,8 @@
      "reasons": [],
      "result": "unchanged",
      "t": "e",
-     "v": "#N/A"
+     "v": "#N/A",
+     "wide": false
     },
     {
      "after": null,
@@ -35,7 +36,8 @@
      "reasons": [],
      "result": "unchanged",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     },
     {
      "after": null,
@@ -52,7 +54,8 @@
      "reasons": [],
      "result": "unchanged",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     },
     {
      "after": null,
@@ -69,7 +72,8 @@
      "reasons": [],
      "result": "unchanged",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     },
     {
      "after": null,
@@ -86,7 +90,8 @@
      "reasons": [],
      "result": "unchanged",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     },
     {
      "after": null,
@@ -103,7 +108,8 @@
      "reasons": [],
      "result": "unchanged",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     },
     {
      "after": null,
@@ -120,27 +126,13 @@
      "reasons": [],
      "result": "unchanged",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     },
     {
      "after": null,
      "array": false,
      "cell": "A8",
-     "closes": false,
-     "consequences": [],
-     "f": "_xlfn.IFNA(A1)",
-     "kind": "normal",
-     "loss": null,
-     "notices": [],
-     "reasons": [],
-     "result": "unchanged",
-     "t": "n",
-     "v": "1"
-    },
-    {
-     "after": null,
-     "array": false,
-     "cell": "A9",
      "closes": true,
      "consequences": [],
      "f": "ROUND(DAYS(A1))",
@@ -152,7 +144,8 @@
      ],
      "result": "value",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     }
    ],
    "note": "with the prefix Excel would not open the workbook, without it the cell shows an error as in Google"
@@ -176,7 +169,8 @@
      "ref": "A1:B1",
      "result": "impossible",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     },
     {
      "after": null,
@@ -192,7 +186,8 @@
      "ref": "A2:B2",
      "result": "impossible",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     }
    ],
    "note": "an array with an error, and one with a cell that is not there: no value to keep",
@@ -216,7 +211,8 @@
      "reasons": [],
      "result": "unchanged",
      "t": "n",
-     "v": "21"
+     "v": "21",
+     "wide": false
     },
     {
      "after": null,
@@ -233,7 +229,8 @@
      ],
      "result": "value",
      "t": "n",
-     "v": "21"
+     "v": "21",
+     "wide": false
     },
     {
      "after": null,
@@ -250,7 +247,8 @@
      "reasons": [],
      "result": "unchanged",
      "t": "n",
-     "v": "6"
+     "v": "6",
+     "wide": false
     },
     {
      "after": null,
@@ -267,12 +265,97 @@
      "reasons": [],
      "result": "unchanged",
      "t": "n",
-     "v": "3"
+     "v": "3",
+     "wide": false
     },
     {
      "after": null,
      "array": false,
      "cell": "A5",
+     "closes": false,
+     "consequences": [],
+     "f": "SUMPRODUCT(ROUND(Data!A1:A6,0))",
+     "kind": "normal",
+     "loss": null,
+     "notices": [],
+     "reasons": [],
+     "result": "unchanged",
+     "t": "n",
+     "v": "21",
+     "wide": false
+    },
+    {
+     "after": null,
+     "array": false,
+     "cell": "A6",
+     "closes": false,
+     "consequences": [],
+     "f": "SUMPRODUCT(LEN(Data!A1:A6)*(Data!B1:B6>0))",
+     "kind": "normal",
+     "loss": null,
+     "notices": [],
+     "reasons": [],
+     "result": "unchanged",
+     "t": "n",
+     "v": "4",
+     "wide": false
+    },
+    {
+     "after": null,
+     "array": false,
+     "cell": "A7",
+     "closes": false,
+     "consequences": [],
+     "f": "ROWS(_xlfn._xlws.FILTER(Data!A1:A6,Data!B1:B6>0))",
+     "kind": "normal",
+     "loss": null,
+     "notices": [],
+     "reasons": [],
+     "result": "unchanged",
+     "t": "n",
+     "v": "4",
+     "wide": false
+    },
+    {
+     "after": null,
+     "array": false,
+     "cell": "A8",
+     "closes": false,
+     "consequences": [],
+     "f": "SUM(TRANSPOSE(Data!A1:C1))",
+     "kind": "normal",
+     "loss": null,
+     "notices": [
+      "unreadable"
+     ],
+     "reasons": [],
+     "result": "unchanged",
+     "t": "n",
+     "v": "11",
+     "wide": false
+    },
+    {
+     "after": null,
+     "array": false,
+     "cell": "A9",
+     "closes": false,
+     "consequences": [],
+     "f": "SUMPRODUCT(IFERROR(Data!A1:A6*2,0))",
+     "kind": "normal",
+     "loss": null,
+     "notices": [
+      "unreadable"
+     ],
+     "reasons": [],
+     "result": "unchanged",
+     "t": "n",
+     "v": "42",
+     "wide": false
+    },
+    {
+     "after": null,
+     "array": false,
+     "cell": "A10",
      "closes": false,
      "consequences": [],
      "f": "SUM(ABS(UNIQUE(A1:A4)))",
@@ -282,10 +365,11 @@
       "unreadable"
      ],
      "reasons": [],
-     "ref": "A5",
+     "ref": "A10",
      "result": "unchanged",
      "t": "n",
-     "v": "30"
+     "v": "30",
+     "wide": false
     }
    ],
    "note": "a range beside the array, a formula that needs no change, and a shared one, which cannot be an array formula"
@@ -306,7 +390,8 @@
      "reasons": [],
      "result": "impossible",
      "t": "e",
-     "v": "#REF!"
+     "v": "#REF!",
+     "wide": false
     },
     {
      "after": null,
@@ -323,7 +408,8 @@
      ],
      "result": "value",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     },
     {
      "after": null,
@@ -340,7 +426,8 @@
      ],
      "result": "value",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     },
     {
      "after": null,
@@ -357,7 +444,8 @@
      ],
      "result": "value",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     }
    ],
    "note": "the sizes differ, or something other than a range stands in the braces"
@@ -379,7 +467,8 @@
      "reasons": [],
      "result": "unchanged",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     },
     {
      "after": null,
@@ -396,7 +485,8 @@
      "reasons": [],
      "result": "unchanged",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     },
     {
      "after": null,
@@ -413,7 +503,8 @@
      "reasons": [],
      "result": "unchanged",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     },
     {
      "after": null,
@@ -430,7 +521,8 @@
      "reasons": [],
      "result": "unchanged",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     }
    ],
    "note": "how Excel reads these parameters is not checked, and the workbook opens as it is: the whole formula stays"
@@ -450,7 +542,8 @@
      "reasons": [],
      "result": "unchanged",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     },
     {
      "after": null,
@@ -465,7 +558,8 @@
      "reasons": [],
      "result": "unchanged",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     },
     {
      "after": null,
@@ -480,7 +574,8 @@
      "reasons": [],
      "result": "unchanged",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     }
    ],
    "note": "no sign of Google: not our workbook",
@@ -501,7 +596,8 @@
      "reasons": [],
      "result": "unchanged",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     },
     {
      "after": null,
@@ -516,7 +612,8 @@
      "reasons": [],
      "result": "unchanged",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     },
     {
      "after": null,
@@ -531,7 +628,8 @@
      "reasons": [],
      "result": "unchanged",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     },
     {
      "after": null,
@@ -546,7 +644,8 @@
      "reasons": [],
      "result": "unchanged",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     },
     {
      "after": null,
@@ -561,7 +660,8 @@
      "reasons": [],
      "result": "unchanged",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     },
     {
      "after": null,
@@ -576,7 +676,8 @@
      "reasons": [],
      "result": "unchanged",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     },
     {
      "after": null,
@@ -591,7 +692,8 @@
      "reasons": [],
      "result": "unchanged",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     },
     {
      "after": null,
@@ -606,7 +708,8 @@
      "reasons": [],
      "result": "unchanged",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     },
     {
      "after": null,
@@ -621,7 +724,8 @@
      "reasons": [],
      "result": "unchanged",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     },
     {
      "after": null,
@@ -636,7 +740,8 @@
      "reasons": [],
      "result": "unchanged",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     },
     {
      "after": null,
@@ -651,7 +756,8 @@
      "reasons": [],
      "result": "unchanged",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     },
     {
      "after": null,
@@ -666,7 +772,8 @@
      "reasons": [],
      "result": "unchanged",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     }
    ],
    "note": "Excel understands all of them, or nobody knows better"
@@ -689,7 +796,8 @@
      "reasons": [],
      "result": "unchanged",
      "t": "str",
-     "v": "2026-01-05"
+     "v": "2026-01-05",
+     "wide": false
     },
     {
      "after": null,
@@ -706,7 +814,8 @@
      "reasons": [],
      "result": "unchanged",
      "t": "str",
-     "v": "1.5%"
+     "v": "1.5%",
+     "wide": false
     },
     {
      "after": null,
@@ -721,7 +830,8 @@
      "reasons": [],
      "result": "unchanged",
      "t": "str",
-     "v": "2"
+     "v": "2",
+     "wide": false
     },
     {
      "after": null,
@@ -736,7 +846,8 @@
      "reasons": [],
      "result": "unchanged",
      "t": "str",
-     "v": "2026"
+     "v": "2026",
+     "wide": false
     },
     {
      "after": "_xlfn.MINIFS(A1:A3,B1:B3,1)&TEXT(A1,\"mmm\")",
@@ -755,7 +866,8 @@
      ],
      "result": "formula",
      "t": "str",
-     "v": "1Jan"
+     "v": "1Jan",
+     "wide": false
     },
     {
      "after": null,
@@ -772,7 +884,8 @@
      "reasons": [],
      "result": "unchanged",
      "t": "n",
-     "v": null
+     "v": null,
+     "wide": false
     },
     {
      "after": null,
@@ -789,7 +902,8 @@
      "reasons": [],
      "result": "unchanged",
      "t": "b",
-     "v": "0"
+     "v": "0",
+     "wide": false
     },
     {
      "after": null,
@@ -806,7 +920,8 @@
      "reasons": [],
      "result": "unchanged",
      "t": "str",
-     "v": "b"
+     "v": "b",
+     "wide": false
     }
    ],
    "note": "what has no safe replacement is only shown; the rest of the same formula is still adapted"
@@ -826,7 +941,8 @@
      "reasons": [],
      "result": "impossible",
      "t": "e",
-     "v": "#N/A"
+     "v": "#N/A",
+     "wide": false
     },
     {
      "after": null,
@@ -841,7 +957,8 @@
      "reasons": [],
      "result": "impossible",
      "t": "n",
-     "v": null
+     "v": null,
+     "wide": false
     },
     {
      "after": null,
@@ -856,7 +973,8 @@
      "reasons": [],
      "result": "impossible",
      "t": "e",
-     "v": "#REF!"
+     "v": "#REF!",
+     "wide": false
     }
    ],
    "note": "no formula, and an error or nothing instead of a value: the workbook is not adapted at all"
@@ -877,7 +995,8 @@
      "reasons": [],
      "result": "unchanged",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     },
     {
      "after": "_xlfn.ISFORMULA(A1)",
@@ -894,7 +1013,8 @@
      ],
      "result": "formula",
      "t": "b",
-     "v": "1"
+     "v": "1",
+     "wide": false
     },
     {
      "after": null,
@@ -911,7 +1031,8 @@
      ],
      "result": "value",
      "t": "n",
-     "v": "3"
+     "v": "3",
+     "wide": false
     }
    ],
    "note": "A2 would answer FALSE",
@@ -932,7 +1053,8 @@
      "reasons": [],
      "result": "unchanged",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     }
    ],
    "note": "GET.CELL answers with the formula of any cell",
@@ -953,7 +1075,8 @@
      "reasons": [],
      "result": "unchanged",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     }
    ],
    "note": "the name of the workbook may give the function a meaning",
@@ -976,7 +1099,8 @@
      "reasons": [],
      "result": "unchanged",
      "t": "n",
-     "v": "3"
+     "v": "3",
+     "wide": false
     },
     {
      "after": null,
@@ -993,7 +1117,8 @@
      "reasons": [],
      "result": "unchanged",
      "t": "str",
-     "v": "2"
+     "v": "2",
+     "wide": false
     },
     {
      "after": null,
@@ -1011,7 +1136,8 @@
      "ref": "A3",
      "result": "unchanged",
      "t": "n",
-     "v": "2"
+     "v": "2",
+     "wide": false
     },
     {
      "after": null,
@@ -1028,7 +1154,8 @@
      "reasons": [],
      "result": "unchanged",
      "t": "n",
-     "v": null
+     "v": null,
+     "wide": false
     },
     {
      "after": null,
@@ -1045,7 +1172,8 @@
      "reasons": [],
      "result": "unchanged",
      "t": "n",
-     "v": "3"
+     "v": "3",
+     "wide": false
     },
     {
      "after": null,
@@ -1060,7 +1188,8 @@
      "reasons": [],
      "result": "unchanged",
      "t": "str",
-     "v": "__xludf.DUMMYFUNCTION("
+     "v": "__xludf.DUMMYFUNCTION(",
+     "wide": false
     },
     {
      "after": null,
@@ -1077,7 +1206,8 @@
      "reasons": [],
      "result": "unchanged",
      "t": "n",
-     "v": "2"
+     "v": "2",
+     "wide": false
     }
    ],
    "note": "the constant is not what the cell shows, or it is not exactly the form of Google"
@@ -1103,7 +1233,8 @@
      ],
      "result": "formula",
      "t": "n",
-     "v": "6"
+     "v": "6",
+     "wide": false
     },
     {
      "after": "SUM(ROUND(_xlfn._xlws.SORT(Data!A1:A6,1,TRUE),0))",
@@ -1124,7 +1255,8 @@
      ],
      "result": "formula",
      "t": "n",
-     "v": "21"
+     "v": "21",
+     "wide": false
     },
     {
      "after": "SUM(_xlfn.UNIQUE(Data!B1:B6)*2)",
@@ -1144,7 +1276,8 @@
      ],
      "result": "formula",
      "t": "n",
-     "v": "6"
+     "v": "6",
+     "wide": false
     },
     {
      "after": "_xlfn.LET(_xlpm.n,_xlfn.UNIQUE(Data!B1:B6),SUM(_xlpm.n*2))",
@@ -1165,7 +1298,8 @@
      ],
      "result": "formula",
      "t": "n",
-     "v": "6"
+     "v": "6",
+     "wide": false
     },
     {
      "after": "SUM(IF(_xlfn.SEQUENCE(3)>1,1,0))",
@@ -1182,7 +1316,8 @@
      ],
      "result": "formula",
      "t": "n",
-     "v": "2"
+     "v": "2",
+     "wide": false
     },
     {
      "after": "SUMPRODUCT(ROUND(Data!A1:A6,0))",
@@ -1199,7 +1334,8 @@
      ],
      "result": "formula",
      "t": "n",
-     "v": "21"
+     "v": "21",
+     "wide": false
     },
     {
      "after": "SUM(_xlfn.TAKE(Data!A1:A6,2))+1",
@@ -1218,7 +1354,8 @@
      ],
      "result": "formula",
      "t": "n",
-     "v": "4"
+     "v": "4",
+     "wide": false
     },
     {
      "after": "IFERROR(_xlfn.UNIQUE(Data!C1:C6),0)",
@@ -1238,7 +1375,8 @@
      ],
      "result": "formula",
      "t": "n",
-     "v": "9"
+     "v": "9",
+     "wide": false
     },
     {
      "after": "MAX(_xlfn.MAP(Data!A1:A6,_xlfn.LAMBDA(_xlpm.v,_xlpm.v*2)))",
@@ -1255,10 +1393,93 @@
      ],
      "result": "formula",
      "t": "n",
-     "v": "12"
+     "v": "12",
+     "wide": false
+    },
+    {
+     "after": "SUM(_xlfn.BYROW(Data!A1:C2,_xlfn.LAMBDA(_xlpm.r,SUM(_xlpm.r*2))))",
+     "array": true,
+     "cell": "A10",
+     "closes": true,
+     "consequences": [],
+     "f": "SUM(BYROW(Data!A1:C2,LAMBDA(r,SUM(r*2))))",
+     "kind": "normal",
+     "loss": "none",
+     "notices": [],
+     "reasons": [
+      "prefix"
+     ],
+     "result": "formula",
+     "t": "n",
+     "v": "46",
+     "wide": false
+    },
+    {
+     "after": "SUMPRODUCT(_xlfn.LET(_xlpm.n,_xlfn.UNIQUE(Data!B1:B6),_xlpm.n*2))",
+     "array": true,
+     "cell": "A11",
+     "closes": false,
+     "consequences": [
+      "blankIsZero",
+      "letterCase"
+     ],
+     "f": "SUMPRODUCT(LET(n,UNIQUE(Data!B1:B6),n*2))",
+     "kind": "normal",
+     "loss": "noticeable",
+     "notices": [],
+     "reasons": [
+      "prefix",
+      "unique"
+     ],
+     "result": "formula",
+     "t": "n",
+     "v": "6",
+     "wide": false
+    },
+    {
+     "after": "_xlfn.UNIQUE(ABS(_xlfn.UNIQUE(Data!B1:B6)))",
+     "array": true,
+     "cell": "A12",
+     "closes": false,
+     "consequences": [
+      "blankIsZero",
+      "letterCase"
+     ],
+     "f": "UNIQUE(ABS(UNIQUE(Data!B1:B6)))",
+     "kind": "normal",
+     "loss": "noticeable",
+     "notices": [],
+     "reasons": [
+      "unique"
+     ],
+     "result": "formula",
+     "t": "n",
+     "v": "1",
+     "wide": true
+    },
+    {
+     "after": "TRANSPOSE(_xlfn.UNIQUE(Data!B1:B6))",
+     "array": true,
+     "cell": "A13",
+     "closes": false,
+     "consequences": [
+      "blankIsZero",
+      "letterCase"
+     ],
+     "f": "TRANSPOSE(UNIQUE(Data!B1:B6))",
+     "kind": "normal",
+     "loss": "noticeable",
+     "notices": [],
+     "reasons": [
+      "unique"
+     ],
+     "result": "formula",
+     "t": "n",
+     "v": "1",
+     "wide": true
     }
    ],
-   "note": "an ordinary formula would take the first item where one value is wanted; the last three lose nothing by it"
+   "note": "an ordinary formula would take the first item where one value is wanted; A7 to A9 lose nothing by it"
   },
   "pos_braces.xlsx": {
    "after": "pos_braces.after.xlsx",
@@ -1280,7 +1501,8 @@
      ],
      "result": "formula",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     },
     {
      "after": "SUM(_xlfn.HSTACK(Data!A2:A3,Data!C2:C3))",
@@ -1299,7 +1521,8 @@
      ],
      "result": "formula",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     },
     {
      "after": "SUM(_xlfn.VSTACK(_xlfn.HSTACK(A1:B1,C1),_xlfn.HSTACK(D1:D1,E1:F1)))",
@@ -1318,7 +1541,8 @@
      ],
      "result": "formula",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     },
     {
      "after": "SUM(_xlfn.VSTACK('It''s a sheet'!$A$1:$B$2, A1:B1))",
@@ -1337,7 +1561,8 @@
      ],
      "result": "formula",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     },
     {
      "after": "SUM(_xlfn.VSTACK(A1:B2,_xlfn.HSTACK(C1,D1)))",
@@ -1356,7 +1581,8 @@
      ],
      "result": "formula",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     },
     {
      "after": "SUM(A1:B2)",
@@ -1375,7 +1601,8 @@
      ],
      "result": "formula",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     },
     {
      "after": "SUM(_xlfn._xlws.SORT(_xlfn.VSTACK(A1:A2,B1:B2)))",
@@ -1396,7 +1623,8 @@
      ],
      "result": "formula",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     }
    ],
    "note": "`;` puts one range under the other, `,` side by side"
@@ -1420,7 +1648,8 @@
      ],
      "result": "error",
      "t": "str",
-     "v": "#N/A"
+     "v": "#N/A",
+     "wide": false
     },
     {
      "after": null,
@@ -1438,7 +1667,8 @@
      ],
      "result": "error",
      "t": "str",
-     "v": "#REF!"
+     "v": "#REF!",
+     "wide": false
     },
     {
      "after": null,
@@ -1455,7 +1685,8 @@
      ],
      "result": "value",
      "t": "str",
-     "v": "#ERROR!"
+     "v": "#ERROR!",
+     "wide": false
     }
    ],
    "note": "an error saved as a text becomes an error, #ERROR! is a word of Google only"
@@ -1478,7 +1709,8 @@
      ],
      "result": "value",
      "t": "n",
-     "v": "25.5"
+     "v": "25.5",
+     "wide": false
     },
     {
      "after": null,
@@ -1495,7 +1727,8 @@
      ],
      "result": "value",
      "t": "str",
-     "v": "x & \"y\" <z>"
+     "v": "x & \"y\" <z>",
+     "wide": false
     },
     {
      "after": null,
@@ -1512,7 +1745,8 @@
      ],
      "result": "value",
      "t": "b",
-     "v": "1"
+     "v": "1",
+     "wide": false
     },
     {
      "after": null,
@@ -1529,7 +1763,8 @@
      ],
      "result": "value",
      "t": "str",
-     "v": ""
+     "v": "",
+     "wide": false
     },
     {
      "after": null,
@@ -1546,7 +1781,8 @@
      ],
      "result": "value",
      "t": "n",
-     "v": "46027"
+     "v": "46027",
+     "wide": false
     },
     {
      "after": null,
@@ -1563,7 +1799,8 @@
      ],
      "result": "value",
      "t": "str",
-     "v": "1;2"
+     "v": "1;2",
+     "wide": false
     },
     {
      "after": null,
@@ -1580,7 +1817,8 @@
      ],
      "result": "value",
      "t": "n",
-     "v": "-0.00000015"
+     "v": "-0.00000015",
+     "wide": false
     }
    ],
    "note": "the stand-in gives its constant in every Excel, and the constant is what the cell shows"
@@ -1603,7 +1841,8 @@
      ],
      "result": "formula",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     },
     {
      "after": "_xlfn.MAP(B1:B3,_xlfn.LAMBDA(_xlpm.r,_xlfn.REDUCE(0,B1:B3,_xlfn.LAMBDA(_xlpm.r,_xlpm.v,_xlpm.r+_xlpm.v))+_xlpm.r))",
@@ -1620,7 +1859,8 @@
      ],
      "result": "formula",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     },
     {
      "after": "_xlfn.LET(_xlpm.a,1,_xlpm.b,_xlpm.a+1,_xlpm.a&_xlpm.b&\"a\")",
@@ -1637,7 +1877,8 @@
      ],
      "result": "formula",
      "t": "str",
-     "v": "12a"
+     "v": "12a",
+     "wide": false
     },
     {
      "after": "_xlfn.LAMBDA(_xlpm.a,_xlpm.a*3)(Data!C2)",
@@ -1654,7 +1895,8 @@
      ],
      "result": "formula",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     },
     {
      "after": "_xlfn.LET(_xlpm.x,_xlfn.LET(_xlpm.x,2,_xlpm.x*_xlpm.x),_xlpm.x+1)",
@@ -1671,7 +1913,8 @@
      ],
      "result": "formula",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     },
     {
      "after": "_xlfn.LET(_xlpm.rate,2,_xlpm.Rate*tax)",
@@ -1688,7 +1931,8 @@
      ],
      "result": "formula",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     },
     {
      "after": "_xlfn.LAMBDA(_xlpm.a,_xlpm.a)(1)+a",
@@ -1705,7 +1949,8 @@
      ],
      "result": "formula",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     },
     {
      "after": "SUM(_xlfn.LAMBDA( _xlpm.a , _xlpm.c , _xlpm.a+_xlpm.c )(1,2))",
@@ -1722,7 +1967,8 @@
      ],
      "result": "formula",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     },
     {
      "after": "_xlfn.LAMBDA(_xlpm.a,_xlpm.a*2)(1)",
@@ -1739,7 +1985,8 @@
      ],
      "result": "formula",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     },
     {
      "after": "_xlfn.LET(_xlpm.a,a,_xlpm.a)",
@@ -1756,7 +2003,8 @@
      ],
      "result": "formula",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     }
    ],
    "note": "every parameter and every mention of it where it is seen; a name outside is a name of the workbook"
@@ -1779,7 +2027,8 @@
      ],
      "result": "formula",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     },
     {
      "after": "CEILING(2.5,1)+FLOOR(2.5,1)",
@@ -1796,7 +2045,8 @@
      ],
      "result": "formula",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     },
     {
      "after": "IFERROR(1/0,\"\")",
@@ -1815,7 +2065,8 @@
      ],
      "result": "formula",
      "t": "str",
-     "v": ""
+     "v": "",
+     "wide": false
     },
     {
      "after": "ROUND(IFERROR(ROUNDUP(C2,0),\"\"),0)",
@@ -1835,7 +2086,8 @@
      ],
      "result": "formula",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     },
     {
      "after": "ROUNDDOWN(_xlfn.MAXIFS(A1:A3,B1:B3,1) ,0)",
@@ -1853,7 +2105,8 @@
      ],
      "result": "formula",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     }
    ],
    "note": "Excel does not open a workbook without these arguments"
@@ -1876,7 +2129,8 @@
      ],
      "result": "formula",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     },
     {
      "after": "ROWS(_xlfn.SEQUENCE(3,2))",
@@ -1893,7 +2147,8 @@
      ],
      "result": "formula",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     },
     {
      "after": "_xlfn.MAXIFS(A1:A3,B1:B3,1)-_xlfn.MAXIFS(A1:A3,B1:B3,2)",
@@ -1910,7 +2165,8 @@
      ],
      "result": "formula",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     },
     {
      "after": "_xlfn.IFS(A1>1,\"IFS(1)\",TRUE,\"\")",
@@ -1927,7 +2183,8 @@
      ],
      "result": "formula",
      "t": "str",
-     "v": "IFS(1)"
+     "v": "IFS(1)",
+     "wide": false
     },
     {
      "after": "_xlfn.STDEV.S(A1:A3)+Data!A1",
@@ -1944,7 +2201,8 @@
      ],
      "result": "formula",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     },
     {
      "after": "SUM(_xlfn.IFNA(A1,0), 1 )",
@@ -1961,7 +2219,8 @@
      ],
      "result": "formula",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     },
     {
      "after": "_xlfn.Switch(A1,1,2)",
@@ -1978,7 +2237,8 @@
      ],
      "result": "formula",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     }
    ],
    "note": "functions that need nothing but the prefix; a word in a string is none"
@@ -2002,7 +2262,8 @@
      "ref": "A1:A3",
      "result": "formula",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     }
    ],
    "note": "the main formula of a shared group speaks for all of it"
@@ -2025,7 +2286,8 @@
      ],
      "result": "value",
      "t": "n",
-     "v": "10"
+     "v": "10",
+     "wide": false
     },
     {
      "after": null,
@@ -2042,7 +2304,8 @@
      ],
      "result": "value",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     },
     {
      "after": null,
@@ -2059,7 +2322,8 @@
      ],
      "result": "value",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     },
     {
      "after": null,
@@ -2076,7 +2340,8 @@
      ],
      "result": "value",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     },
     {
      "after": null,
@@ -2093,7 +2358,8 @@
      ],
      "result": "value",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     },
     {
      "after": null,
@@ -2110,7 +2376,8 @@
      ],
      "result": "value",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     },
     {
      "after": null,
@@ -2127,7 +2394,8 @@
      ],
      "result": "value",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     },
     {
      "after": null,
@@ -2144,7 +2412,8 @@
      ],
      "result": "value",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     },
     {
      "after": null,
@@ -2161,7 +2430,8 @@
      ],
      "result": "value",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     },
     {
      "after": null,
@@ -2178,7 +2448,8 @@
      ],
      "result": "value",
      "t": "str",
-     "v": "1900"
+     "v": "1900",
+     "wide": false
     }
    ],
    "note": "no formula for it, or none that is certain, and the workbook does not open as it is"
@@ -2205,7 +2476,8 @@
      "ref": "A1:A6",
      "result": "formula",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     },
     {
      "after": "SUM(_xlfn._xlws.SORT(Data!A1:C6,3,TRUE))",
@@ -2225,7 +2497,8 @@
      ],
      "result": "formula",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     },
     {
      "after": "SUM(_xlfn._xlws.SORT(Data!A1:C6,3,-1))",
@@ -2246,7 +2519,8 @@
      ],
      "result": "formula",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     },
     {
      "after": "SUM(_xlfn._xlws.SORT(Data!A1:C6,{2,3},{1,-1}))",
@@ -2267,7 +2541,8 @@
      ],
      "result": "formula",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     },
     {
      "after": "SUM(_xlfn._xlws.SORT(_xlfn.UNIQUE(Data!C1:C6)))",
@@ -2289,7 +2564,8 @@
      ],
      "result": "formula",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     },
     {
      "after": "SUM(_xlfn._xlws.SORT(Data!A1:C6, 3, -1))",
@@ -2310,7 +2586,8 @@
      ],
      "result": "formula",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     },
     {
      "after": "SUM(_xlfn._xlws.SORT(Data!A1:C6,3,-1),_xlfn._xlws.SORT(Data!A1:C6,1,1))",
@@ -2331,7 +2608,8 @@
      ],
      "result": "formula",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     },
     {
      "after": "SUM(_xlfn._xlws.SORT(_xlfn._xlws.SORT(Data!A1:C6,3,-1),1,-1))",
@@ -2352,7 +2630,8 @@
      ],
      "result": "formula",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     }
    ],
    "note": "TRUE stays as it is, FALSE becomes -1, several columns become two arrays"
@@ -2375,7 +2654,8 @@
      ],
      "result": "value",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     },
     {
      "after": null,
@@ -2392,7 +2672,8 @@
      ],
      "result": "value",
      "t": "n",
-     "v": "2"
+     "v": "2",
+     "wide": false
     },
     {
      "after": null,
@@ -2407,7 +2688,8 @@
      "reasons": [],
      "result": "unchanged",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     }
    ],
    "note": "an export another program has saved: only what is frozen"
@@ -2434,7 +2716,8 @@
      "ref": "A1:A3",
      "result": "formula",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     },
     {
      "after": "_xlfn.TEXTJOIN(\"; \",TRUE,Data!C1:C2)",
@@ -2453,7 +2736,8 @@
      ],
      "result": "formula",
      "t": "str",
-     "v": "10; 25.5"
+     "v": "10; 25.5",
+     "wide": false
     },
     {
      "after": "_xlfn.FORMULATEXT(A1)",
@@ -2472,7 +2756,8 @@
      ],
      "result": "formula",
      "t": "str",
-     "v": "=UNIQUE(Data!B2:B7)"
+     "v": "=UNIQUE(Data!B2:B7)",
+     "wide": false
     },
     {
      "after": "SUM(_xlfn.VSTACK(A1:A2,B1:B2))",
@@ -2491,7 +2776,8 @@
      ],
      "result": "formula",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     },
     {
      "after": "COUNTA(_xlfn.UNIQUE(_xlfn.CONCAT(A1,B1)))",
@@ -2513,7 +2799,8 @@
      ],
      "result": "formula",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     }
    ],
    "note": "a prefix is enough, and the answer may differ from that of Google"
@@ -2541,7 +2828,8 @@
      "ref": "A1:C1",
      "result": "value",
      "t": "n",
-     "v": "1"
+     "v": "1",
+     "wide": false
     }
    ],
    "note": "every cell of the array has its value, so the formula may go"
@@ -2567,7 +2855,8 @@
      ],
      "result": "formula",
      "t": "e",
-     "v": "#DIV/0!"
+     "v": "#DIV/0!",
+     "wide": false
     },
     {
      "after": "SUM(_xlfn.IFNA(_xlfn.XLOOKUP(9,B1:B3,C1:C3),\"\"))",
@@ -2587,7 +2876,8 @@
      ],
      "result": "formula",
      "t": "n",
-     "v": "0"
+     "v": "0",
+     "wide": false
     },
     {
      "after": "_xlfn.NORM.S.DIST(0,TRUE)",
@@ -2605,7 +2895,8 @@
      ],
      "result": "formula",
      "t": "n",
-     "v": "0.5"
+     "v": "0.5",
+     "wide": false
     },
     {
      "after": "COUNTA(IFERROR(_xlfn._xlws.SORT(Data!A1:C6,3,-1),\"\"))",
@@ -2628,7 +2919,8 @@
      ],
      "result": "formula",
      "t": "n",
-     "v": "18"
+     "v": "18",
+     "wide": false
     },
     {
      "after": "COUNTA(IFERROR(_xlfn.VSTACK(Data!A1:A3,Data!B1:B3),\"\"))",
@@ -2649,7 +2941,8 @@
      ],
      "result": "formula",
      "t": "n",
-     "v": "6"
+     "v": "6",
+     "wide": false
     },
     {
      "after": "SUM(_xlfn.TAKE(Data!A1:A6,2))",
@@ -2668,7 +2961,8 @@
      ],
      "result": "formula",
      "t": "n",
-     "v": "3"
+     "v": "3",
+     "wide": false
     }
    ],
    "note": "the empty text is told of whatever else the formula needs; IFNA and NORM.S.DIST do not keep the workbook closed"
@@ -2897,7 +3191,8 @@
    "reasons": [],
    "result": "unchanged",
    "t": "n",
-   "v": "1"
+   "v": "1",
+   "wide": false
   },
   {
    "after": null,
@@ -2914,7 +3209,8 @@
    "reasons": [],
    "result": "unchanged",
    "t": "n",
-   "v": "1"
+   "v": "1",
+   "wide": false
   },
   {
    "after": null,
@@ -2931,7 +3227,8 @@
    ],
    "result": "value",
    "t": "n",
-   "v": "1"
+   "v": "1",
+   "wide": false
   },
   {
    "after": null,
@@ -2948,7 +3245,8 @@
    ],
    "result": "value",
    "t": "n",
-   "v": "1"
+   "v": "1",
+   "wide": false
   },
   {
    "after": "SUM(_xlfn._xlws.SORT(A1:A3))",
@@ -2968,7 +3266,8 @@
    ],
    "result": "formula",
    "t": "e",
-   "v": "#N/A"
+   "v": "#N/A",
+   "wide": false
   },
   {
    "after": "_xlfn.MINIFS(A1:A3,B1:B3,1)",
@@ -2985,7 +3284,8 @@
    ],
    "result": "formula",
    "t": "n",
-   "v": "1"
+   "v": "1",
+   "wide": false
   },
   {
    "after": null,
@@ -3002,7 +3302,8 @@
    ],
    "result": "value",
    "t": "str",
-   "v": "2026"
+   "v": "2026",
+   "wide": false
   },
   {
    "after": null,
@@ -3017,7 +3318,8 @@
    "reasons": [],
    "result": "unchanged",
    "t": "str",
-   "v": "1"
+   "v": "1",
+   "wide": false
   }
  ]
 }

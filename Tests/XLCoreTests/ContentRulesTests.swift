@@ -577,7 +577,7 @@ private struct Case {
     }
 
     /// `SUM(UNIQUE(…)*2)` from Google: an ordinary formula would answer with the first item, so the copy has an array
-    /// formula of this very cell, and the list says that it will not grow.
+    /// formula of this very cell.
     @Test func arrayFormulaOfOneCell() async throws {
         let address = try #require(CellAddress(row: 1, column: 1))
         func reasons(
@@ -607,9 +607,13 @@ private struct Case {
                 #expect(try await !reasons(old, new, attributes, operation).isEmpty, "\(attributes)")
             }
         }
-        // the consequence is kept back
-        #expect(
-            try await !reasons(old, new, own, ContentOperation.setArrayFormula, [.letterCase, .blankIsZero]).isEmpty)
+        // one number is the answer, so there is nothing that could grow
+        let told: Set<ContentConsequence> = [.letterCase, .blankIsZero]
+        #expect(try await reasons(old, new, own, ContentOperation.setArrayFormula, told).isEmpty)
+        // here the answer is an array, and the list has to say that the cell shows its first item for good
+        let (wide, first) = ("UNIQUE(ABS(UNIQUE(B1:B3)))", "_xlfn.UNIQUE(ABS(_xlfn.UNIQUE(B1:B3)))")
+        #expect(try await reasons(wide, first, own, ContentOperation.setArrayFormula).isEmpty)
+        #expect(try await !reasons(wide, first, own, ContentOperation.setArrayFormula, told).isEmpty)
         // nothing is lost in an ordinary formula
         let (whole, same) = ("SUM(UNIQUE(B1:B3))", "SUM(_xlfn.UNIQUE(B1:B3))")
         #expect(try await reasons(whole, same, "", ContentOperation.setText).isEmpty)

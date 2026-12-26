@@ -8,7 +8,10 @@ struct GoogleArrayUse {
     enum Answer: Equatable {
         /// Nothing is lost in an ordinary formula, or only the first item is shown anyway.
         case ordinary
-        case array
+        /// `isWide`: the formula itself answers with an array, and not only a piece of it.
+        case array(isWide: Bool)
+        /// Excel is known to calculate it as Google does; an array formula is there to be sure.
+        case precaution(isWide: Bool)
         /// A range stands where one value is wanted: Google may have taken the cell of the same row, and an array
         /// formula would take the first one.
         case unclear
@@ -21,7 +24,11 @@ struct GoogleArrayUse {
         /// Of more than one cell.
         case area
         case array
-        /// An array that an ordinary formula has reduced to its first item.
+        /// An array behind a name of `LET` or `LAMBDA`: any operator takes its first item, `@r*2`.
+        case named
+        /// Went through a function that calculates every item inside of `SUMPRODUCT`.
+        case kept
+        /// An array that an ordinary formula has reduced to its first item, or may have.
         case reduced
 
         static func || (a: Kind, b: Kind) -> Kind { a.rawValue < b.rawValue ? b : a }
@@ -36,6 +43,8 @@ struct GoogleArrayUse {
         var isSpilling = false
         /// Inside of a function where Google is sure to do so, ranges in the place of one value included.
         var isWhole = false
+        /// Straight inside of `SUMPRODUCT`, with functions for single values between at most.
+        var isSumproduct = false
     }
 
     private static func names(_ text: String) -> Set<String> {
@@ -85,7 +94,14 @@ struct GoogleArrayUse {
         names("TRANSPOSE MMULT MINVERSE MUNIT FREQUENCY LINEST LOGEST TREND GROWTH MODE.MULT"))
     /// In Google they work as `ARRAYFORMULA` does.
     private static let whole = names("FILTER SORT SUMPRODUCT INDEX")
-    private static let typed = names("SUMPRODUCT MMULT MDETERM MINVERSE LOOKUP INDEX")
+    private static let typed = names("SUMPRODUCT MMULT MDETERM MINVERSE LOOKUP INDEX FILTER")
+    /// Inside of `SUMPRODUCT` they calculate every item of a range; `IF` and `IFERROR` do not.
+    private static let keeping = names(
+        """
+        ABS ROUND ROUNDUP ROUNDDOWN INT TRUNC MOD SIGN SQRT POWER EXP LN LOG LOG10 CEILING FLOOR LEN LEFT RIGHT MID UPPER
+        LOWER TRIM SUBSTITUTE FIND SEARCH VALUE EXACT TEXT YEAR MONTH DAY WEEKDAY HOUR MINUTE DATE ISNUMBER ISTEXT ISBLANK
+        ISERROR ISNA N COUNTIF COUNTIFS SUMIF SUMIFS
+        """)
     /// They hand on a range as it is, in these arguments.
     private static let choosing: [String: Int] = ["IF": 1, "CHOOSE": 1, "IFS": 0, "SWITCH": 1]
 
@@ -93,6 +109,8 @@ struct GoogleArrayUse {
     private var calls: [Int: GoogleFormulaOutline.Call] = [:]
     private var braces: [Int: GoogleFormulaOutline.Brace] = [:]
     private var isReduced = false
+    /// Not only where Excel is known to keep all items.
+    private var isLost = false
     private var hasArea = false
 
     static func answer(_ outline: GoogleFormulaOutline) -> Answer {
@@ -103,8 +121,11 @@ struct GoogleArrayUse {
             }) || outline.braces.contains(where: { !$0.isConstant })
         else { return .ordinary }
         var use = GoogleArrayUse(outline)
-        _ = use.kind(of: 0..<outline.tokens.count, Place())
-        return !use.isReduced ? .ordinary : use.hasArea ? .unclear : .array
+        let whole = use.kind(of: 0..<outline.tokens.count, Place())
+        guard use.isReduced else { return .ordinary }
+        if use.hasArea { return .unclear }
+        let isWide = whole.rawValue >= Kind.array.rawValue
+        return use.isLost ? .array(isWide: isWide) : .precaution(isWide: isWide)
     }
 
     private init(_ outline: GoogleFormulaOutline) {
@@ -171,14 +192,15 @@ struct GoogleArrayUse {
             if place.isTyped, [.unknown, .area, .array].contains(kind) {
                 result = result || .array
             } else {
-                result = result || one(kind, place)
+                result = result || one(kind, place, isKeeping: true)
             }
         }
         return result
     }
 
     /// Something that stands where one value is wanted.
-    private mutating func one(_ kind: Kind, _ place: Place) -> Kind {
+    private mutating func one(_ kind: Kind, _ place: Place, isKeeping: Bool) -> Kind {
+        let isKept = isKeeping && place.isSumproduct
         switch kind {
         case .single: return .single
         case .unknown:
@@ -186,12 +208,15 @@ struct GoogleArrayUse {
             return .single
         case .area where place.isWhole:
             isReduced = true
+            if isKept { return .kept }
+            isLost = true
             return .reduced
         case .area:
             hasArea = true
-            if place.isSpilling { isReduced = true }
+            if place.isSpilling { (isReduced, isLost) = (true, true) }
             return .single
-        case .array, .reduced: return .reduced
+        case .array, .kept: return isKept ? .kept : .reduced
+        case .named, .reduced: return .reduced
         }
     }
 
@@ -218,6 +243,7 @@ struct GoogleArrayUse {
         place.isTyped = Self.typed.contains(name)
         if Self.spilling.contains(name) { place.isSpilling = true }
         if Self.whole.contains(name) { place.isWhole = true }
+        if name == "SUMPRODUCT" { place.isSumproduct = true }
 
         let own = Self.arrayArguments[name]
         var kinds: [Kind] = []
@@ -232,21 +258,26 @@ struct GoogleArrayUse {
             let isArray = Self.takesArrays.contains(name) || own?.contains(number) == true
             var inside = place
             if !isArray { inside.isTyped = false }
+            if isArray, name != "SUMPRODUCT" { inside.isSumproduct = false }
             let kind = kind(of: argument, inside)
             kinds.append(kind)
             if isArray {
-                if kind == .reduced { isReduced = true }
+                if kind == .kept { isReduced = true }
+                // Excel reads `TRANSPOSE(@A1:C1)`; what it does with an array there is not checked
+                if kind == .reduced || name == "TRANSPOSE" && kind != .single { (isReduced, isLost) = (true, true) }
             } else if let first = Self.choosing[name], number >= first, kind == .area || kind == .unknown {
                 handedOn = handedOn || kind
             } else {
-                rest = rest || one(kind, place)
+                rest = rest || one(kind, place, isKeeping: Self.keeping.contains(name))
             }
         }
-        if rest == .reduced { return .reduced }
+        if rest == .reduced || rest == .kept { return rest }
         if Self.arrays.contains(name) { return .array }
         switch name {
         case "INDEX": return indexed(call, kinds)
-        case "REDUCE": return (kinds.first ?? .single) || (kinds.last ?? .single)
+        case "REDUCE":
+            let sum = (kinds.first ?? .single) || (kinds.last ?? .single)
+            return sum == .named ? .array : sum == .kept ? .reduced : sum
         case "OFFSET", "INDIRECT": return .unknown
         default: return handedOn
         }
@@ -278,7 +309,7 @@ struct GoogleArrayUse {
 
     private func bind(_ argument: Range<Int>, _ kind: Kind, _ place: inout Place) {
         guard let token = outline.single(argument) else { return }
-        place.names[outline.text(token).lowercased()] = kind
+        place.names[outline.text(token).lowercased()] = kind == .array ? .named : kind == .kept ? .reduced : kind
     }
 
     private func lambda(_ argument: Range<Int>) -> GoogleFormulaOutline.Call? {

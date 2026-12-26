@@ -506,7 +506,7 @@ extension GoogleSheet.Found {
     /// Of a value nothing of the formula stays.
     fileprivate var consequences: Set<ContentConsequence> {
         guard case .formula = change.result else { return [] }
-        return change.consequences.union(area == nil && !change.isArray ? [] : [.fixedArea])
+        return change.consequences.union(area == nil && !change.isWide ? [] : [.fixedArea])
     }
 
     fileprivate var shown: [ContentValue] {

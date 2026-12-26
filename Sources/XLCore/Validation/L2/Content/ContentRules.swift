@@ -154,18 +154,19 @@ final class ContentRules {
             guard changesFormulaAlone(edits),
                 let rewrite = GoogleFormulaCheck.rewrite(from: before.text, to: after.text), let step = rewrite.step
             else { return .wrong }
-            var isArray = before.attributes["t"] == "array"
-            if isArray {
+            // Google lets the result grow, an array formula of Excel keeps its cells
+            var isFixed = before.attributes["t"] == "array"
+            if isFixed {
                 guard before.attributes == after.attributes else { return .wrong }
             } else {
                 // an ordinary formula would answer with the first item where Google took them all
                 switch GoogleArrayCheck.need(of: after.text) {
                 case .none: guard before.attributes == after.attributes else { return .wrong }
-                case .array:
+                case .array(let isWide):
                     guard Self.isPlain(before), after.attributes == ["t": "array", "ref": address.description] else {
                         return .wrong
                     }
-                    isArray = true
+                    isFixed = isWide
                 case .unknown: return .wrong
                 }
             }
@@ -180,8 +181,7 @@ final class ContentRules {
                 }
             guard kind == fix.kind else { return .wrong }
             var consequences = rewrite.consequences
-            // Google lets the result grow, an array formula of Excel keeps its cells
-            if isArray { consequences.insert(.fixedArea) }
+            if isFixed { consequences.insert(.fixedArea) }
             return consequences.isSubset(of: fix.consequences) ? .loses(rewrite.loss) : .hides
         }
         // the other cells of an array keep what is written in them, so it has to be there

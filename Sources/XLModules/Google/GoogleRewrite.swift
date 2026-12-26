@@ -24,6 +24,7 @@ struct GoogleRewrite {
     private var isUnsure = false
     /// The copy has to have an array formula.
     private var isArray = false
+    private var isWide = false
 
     init(_ formula: String) {
         self.formula = formula
@@ -45,10 +46,13 @@ struct GoogleRewrite {
     mutating func lookForArrays(canBeArray: Bool) {
         guard let outline else { return }
         let use = GoogleArrayUse.answer(outline)
-        guard use != .ordinary else { return }
-        if use == .array, canBeArray, !edits.isEmpty {
-            isArray = true
-        } else {
+        switch use {
+        case .ordinary: break
+        case .precaution where edits.isEmpty: break
+        case .array(let isWide) where canBeArray && !edits.isEmpty,
+            .precaution(let isWide) where canBeArray:
+            (isArray, self.isWide) = (true, isWide)
+        case .array, .precaution, .unclear:
             // of a formula that needs no change this is all there is to say
             notices.insert(.unreadable)
             isUnsure = true
@@ -76,7 +80,7 @@ struct GoogleRewrite {
         return .change(
             .init(
                 result: .formula(result), loss: loss, reasons: reasons, notices: notices, closes: closes,
-                isArray: isArray))
+                isArray: isArray, isWide: isWide))
     }
 
     private var result: String {

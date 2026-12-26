@@ -31,7 +31,7 @@ private struct Expected {
             return .change(
                 .init(
                     result: result, loss: loss, reasons: reasons, notices: notices, closes: closes,
-                    isArray: json["array"] as? Bool ?? false))
+                    isArray: json["array"] as? Bool ?? false, isWide: json["wide"] as? Bool ?? false))
         }
         answer =
             switch json["result"] as? String {
@@ -114,7 +114,9 @@ private func fixtures() throws -> [String: Any] {
                         #expect(rewrite?.consequences == want.consequences, "\(name): \(want.formula)")
                         if !want.isGroup {
                             let need = GoogleArrayCheck.need(of: new)
-                            #expect(need == (change.isArray ? .array : .none), "\(name): \(want.formula)")
+                            #expect(
+                                need == (change.isArray ? .array(isWide: change.isWide) : .none),
+                                "\(name): \(want.formula)")
                         }
                     }
                 }
@@ -220,7 +222,7 @@ private func fixtures() throws -> [String: Any] {
             if case .change(let change) = GoogleFormulaAdapter.answer(to: formula, saved: .number("1")) {
                 if change.isArray { arrays += 1 }
                 let need = GoogleArrayCheck.need(of: new)
-                #expect(need == (change.isArray ? .array : .none), "\(formula) → \(new)")
+                #expect(need == (change.isArray ? .array(isWide: change.isWide) : .none), "\(formula) → \(new)")
             }
             #expect(
                 GoogleFormulaCheck.rewrite(from: formula, to: new)?.loss == change.loss.checked, "\(formula) → \(new)")

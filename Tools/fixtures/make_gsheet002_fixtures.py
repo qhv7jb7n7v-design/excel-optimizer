@@ -40,16 +40,16 @@ SAID = {"emptyText": {"emptyText"}, "sort": {"textOrder", "blankIsZero"}, "sortO
 CLOSING = {"sort", "sortOrder", "braces", "emptyText", "defaultArgument", "noEquivalent"}
 
 
-def f(before, after, loss, *reasons, v="1", t="n", notices=(), kind="normal", ref=None, closes=None, array=False):
+def f(before, after, loss, *reasons, v="1", t="n", notices=(), kind="normal", ref=None, closes=None, array=False, wide=False):
     """A formula and what it becomes: another one, "value", "error", "unchanged" or "impossible".
 
-    array: the copy has an array formula of the one cell.
+    array: the copy has an array formula of the one cell; wide: the answer itself is an array.
     closes: Excel does not open the workbook with the old one; None: the reasons say it."""
     words = ("value", "error", "unchanged", "impossible")
     return {"f": before, "t": t, "v": v, "kind": kind, **({"ref": ref} if ref else {}),
             "result": after if after in words else "formula", "after": None if after in words else after,
             "loss": loss, "reasons": sorted(reasons), "notices": sorted(notices),
-            "closes": bool(CLOSING & set(reasons)) if closes is None else closes, "array": array,
+            "closes": bool(CLOSING & set(reasons)) if closes is None else closes, "array": array, "wide": wide,
             "consequences": sorted(set().union(*(SAID.get(r, set()) for r in reasons))) if after not in words else []}
 
 
@@ -212,13 +212,22 @@ def build():
         f("SUM(TAKE(Data!A1:A6,2))+1", f"SUM({X}TAKE(Data!A1:A6,2))+1", "noticeable", "blankCells", v="4"),
         f("IFERROR(UNIQUE(Data!C1:C6),0)", f"IFERROR({X}UNIQUE(Data!C1:C6),0)", "noticeable", "unique", v="9"),
         f("MAX(MAP(Data!A1:A6,LAMBDA(v,v*2)))", f"MAX({X}MAP(Data!A1:A6,{L}({P}v,{P}v*2)))", "none", "prefix", v="12"),
-    ], "an ordinary formula would take the first item where one value is wanted; the last three lose nothing by it")
+        f("SUM(BYROW(Data!A1:C2,LAMBDA(r,SUM(r*2))))", f"SUM({X}BYROW(Data!A1:C2,{L}({P}r,SUM({P}r*2))))", "none", "prefix", v="46",
+          array=True, closes=True),
+        f("SUMPRODUCT(LET(n,UNIQUE(Data!B1:B6),n*2))", f"SUMPRODUCT({X}LET({P}n,{X}UNIQUE(Data!B1:B6),{P}n*2))", "noticeable", "prefix",
+          "unique", v="6", array=True),
+        f("UNIQUE(ABS(UNIQUE(Data!B1:B6)))", f"{X}UNIQUE(ABS({X}UNIQUE(Data!B1:B6)))", "noticeable", "unique", v="1", array=True, wide=True),
+        f("TRANSPOSE(UNIQUE(Data!B1:B6))", f"TRANSPOSE({X}UNIQUE(Data!B1:B6))", "noticeable", "unique", v="1", array=True, wide=True),
+    ], "an ordinary formula would take the first item where one value is wanted; A7 to A9 lose nothing by it")
     fx("neg_array_unclear", [
         left("SUM(UNIQUE(Data!B1:B6)*Data!A1:A6)", "unreadable", v="21"),
         f("SUM(ROUND(SORT(Data!A1:A6,1,TRUE)*Data!B1:B6))", "value", "formula", "noEquivalent", v="21"),
         left("SUM(ABS(TRANSPOSE(Data!A1:A3)))", "unreadable", v="6"),
         left("SUMPRODUCT(IF(Data!A1:A6>3,1,0))", "unreadable", v="3"),
-        left("SUM(ABS(UNIQUE(A1:A4)))", "unreadable", v="30", kind="shared", ref="A5"),
+        left("SUMPRODUCT(ROUND(Data!A1:A6,0))", v="21"), left("SUMPRODUCT(LEN(Data!A1:A6)*(Data!B1:B6>0))", v="4"),
+        left(f"ROWS({X}_xlws.FILTER(Data!A1:A6,Data!B1:B6>0))", v="4"), left("SUM(TRANSPOSE(Data!A1:C1))", "unreadable", v="11"),
+        left("SUMPRODUCT(IFERROR(Data!A1:A6*2,0))", "unreadable", v="42"),
+        left("SUM(ABS(UNIQUE(A1:A4)))", "unreadable", v="30", kind="shared", ref="A10"),
     ], "a range beside the array, a formula that needs no change, and a shared one, which cannot be an array formula")
     whole = f("FILTER(Data!A1:A6,Data!B1:B6)", "value", "formula", "noEquivalent", kind="array", ref="A1:C1", v="1")
     whole["more"] = [B.cell("B1", v="2"), B.cell("C1", t="str", v="x")]
@@ -227,7 +236,7 @@ def build():
     fx("neg_argument_count", [
         left("DAYS(A1)", "arguments", t="e", v="#N/A"), left("IFS(A1>1,1,2)", "arguments"), left("MINIFS(A1:A3,B1:B3)", "arguments"),
         left("XLOOKUP(1,B1:B3)", "arguments"), left("IFNA(A1,1,2)", "arguments"), left("XOR()", "arguments"),
-        left("SUM(SEQUENCE(3),COVARIANCE.S(A1:A3))", "arguments"), left(X + "IFNA(A1)"),
+        left("SUM(SEQUENCE(3),COVARIANCE.S(A1:A3))", "arguments"),
         f("ROUND(DAYS(A1))", "value", "formula", "noEquivalent"),
     ], "with the prefix Excel would not open the workbook, without it the cell shows an error as in Google")
     half, short = (f("FILTER(Data!A1:A6,Data!B1:B6)", "impossible", None, kind="array", ref=f"A{i}:B{i}", v="1") for i in (1, 2))

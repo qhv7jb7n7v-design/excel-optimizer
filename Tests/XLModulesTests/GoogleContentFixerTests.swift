@@ -106,7 +106,7 @@ private func cell(_ address: String, _ formula: String, _ value: String?, type: 
                 #expect("\(fix.loss)" == cell["loss"] as? String, note)
                 // that the result does not grow is a matter of the cell and not of the text
                 let isArray =
-                    result == "formula" && (cell["kind"] as? String == "array" || cell["array"] as? Bool == true)
+                    result == "formula" && (cell["kind"] as? String == "array" || cell["wide"] as? Bool == true)
                 let told = Set(cell["consequences"] as? [String] ?? []).union(isArray ? ["fixedArea"] : [])
                 #expect(Set(fix.consequences.map(\.rawValue)) == told, note)
                 let hasValue = [.frozenFormula, .frozenError, .unsupportedFormula].contains(fix.kind)

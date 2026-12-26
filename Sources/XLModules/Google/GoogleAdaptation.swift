@@ -126,6 +126,8 @@ enum GoogleAnswer: Equatable, Sendable {
         var closes = false
         /// The new formula has to be an array formula of its one cell, or Excel would calculate something else.
         var isArray = false
+        /// Its answer is an array, of which the cell shows the first item: it cannot grow.
+        var isWide = false
 
         /// Of the formula itself, wherever it stands. `fixedArea` is a matter of the cell.
         var consequences: Set<ContentConsequence> {
