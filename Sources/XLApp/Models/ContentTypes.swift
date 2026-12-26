@@ -391,6 +391,7 @@ extension FixKind {
         case .nameSeparator: (.repairWasNameSeparator, .repairWillNameSeparator)
         case .customPartLost: (.repairWasCustomPartLost, .repairWillCustomPartLost)
         case .propertiesLost: (.repairWasPropertiesLost, .repairWillPropertiesLost)
+        case .emptyLinkID: (.repairWasEmptyLinkID, .repairWillEmptyLinkID)
         case .cellOrder: (.repairWasCellOrder, .repairWillCellOrder)
         case .nameLostLink: (.repairWasNameLostLink, .repairWillNameLostLink)
         case .missingString: (.repairWasMissingString, .repairWillMissingString)

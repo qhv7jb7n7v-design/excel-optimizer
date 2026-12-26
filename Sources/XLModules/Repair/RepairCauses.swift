@@ -42,6 +42,8 @@ extension FixKind {
         case .emptyHeading: [.opening(.emptyHeading)]
         case .otherHeading: [.opening(.otherHeading)]
         case .cellFont: [.opening(.lostFormatPart)]
+        // no cause by itself: it goes with another repair
+        case .emptyLinkID: []
         // the repair of Google Sheets is another module
         case .functionPrefix, .missingArgument, .sortOrder, .arrayLiteral, .unsupportedFormula,
             .frozenResult, .frozenFormula, .frozenError:
