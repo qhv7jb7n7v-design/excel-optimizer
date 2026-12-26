@@ -306,7 +306,10 @@ public struct ContentPresenter: Sendable {
 
     /// Of a function, or of several arguments: an address looks the same in every language.
     private static func showsFormula(_ change: RepairChange) -> Bool {
-        guard change.id.kind == .argumentCount || change.id.kind == .nameWithoutSheet else {
+        // these come without the sign
+        let isBare =
+            [.argumentCount, .nameWithoutSheet, .badAddress].contains(change.id.kind) || change.id.kind.mode == .adapt
+        guard isBare else {
             // a text of a cell may begin with the sign too, but it has a kind of its own
             return change.id.kind != .longText
                 && [change.before, change.after].contains { text in

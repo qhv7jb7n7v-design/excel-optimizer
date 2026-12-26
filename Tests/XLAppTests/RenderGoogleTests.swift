@@ -34,25 +34,25 @@ private enum GoogleSamples {
     }
 
     static let fixes = [
-        fix(.functionPrefix, 2, "=MINIFS(C2:C70,B2:B70,\"A\")", "=_xlfn.MINIFS(C2:C70,B2:B70,\"A\")"),
-        fix(.missingArgument, 3, "=ROUND(C2)", "=ROUND(C2,0)", loss: ContentLoss.none),
+        fix(.functionPrefix, 2, "MINIFS(C2:C70,B2:B70,\"A\")", "_xlfn.MINIFS(C2:C70,B2:B70,\"A\")"),
+        fix(.missingArgument, 3, "ROUND(C2)", "ROUND(C2,0)", loss: ContentLoss.none),
         fix(.frozenResult, 4, nil, nil, to: 40),
         fix(
-            .functionPrefix, 5, "=UNIQUE(B2:B70)", "=_xlfn.UNIQUE(B2:B70)", loss: .noticeable),
+            .functionPrefix, 5, "UNIQUE(B2:B70)", "_xlfn.UNIQUE(B2:B70)", loss: .noticeable),
         fix(
-            .sortOrder, 6, "=SORT(A2:C70,2,FALSE)", "=_xlfn._xlws.SORT(A2:C70,2,-1)"),
+            .sortOrder, 6, "SORT(A2:C70,2,FALSE)", "_xlfn._xlws.SORT(A2:C70,2,-1)"),
         fix(
-            .arrayLiteral, 7, "=SUM({A2:A9;A20:A29})", "=SUM(_xlfn.VSTACK(A2:A9,A20:A29))"),
-        fix(.unsupportedFormula, 8, "=INDEX(C2:C70)", "10"),
+            .arrayLiteral, 7, "SUM({A2:A9;A20:A29})", "SUM(_xlfn.VSTACK(A2:A9,A20:A29))"),
+        fix(.unsupportedFormula, 8, "INDEX(C2:C70)", "10"),
         fix(
             .frozenFormula, 9,
-            "=IFERROR(__xludf.DUMMYFUNCTION(\"QUERY(A2:C70,\"\"select A, sum(C) group by A\"\")\"),25.5)", "25.5"),
-        fix(.frozenError, 10, "=IFERROR(__xludf.DUMMYFUNCTION(\"FILTER(A2:A70,B2:B70>9)\"),\"#N/A\")", "#N/A"),
+            "IFERROR(__xludf.DUMMYFUNCTION(\"QUERY(A2:C70,\"\"select A, sum(C) group by A\"\")\"),25.5)", "25.5"),
+        fix(.frozenError, 10, "IFERROR(__xludf.DUMMYFUNCTION(\"FILTER(A2:A70,B2:B70>9)\"),\"#N/A\")", "#N/A"),
     ]
     static let notes =
-        (0..<8).map { note(.textFormat, .dependsOnLanguage, 2 + $0, "=TEXT(A\(2 + $0),\"yyyy-mm-dd\")") } + [
-            note(.image, .noEquivalent, 20, "=IMAGE(\"https://example.com/logo.png\")"),
-            note(.googleFunction, .noEquivalent, 21, "=GOOGLEFINANCE(\"USDEUR\")"),
+        (0..<8).map { note(.textFormat, .dependsOnLanguage, 2 + $0, "TEXT(A\(2 + $0),\"yyyy-mm-dd\")") } + [
+            note(.image, .noEquivalent, 20, "IMAGE(\"https://example.com/logo.png\")"),
+            note(.googleFunction, .noEquivalent, 21, "GOOGLEFINANCE(\"USDEUR\")"),
             note(.frozenFormula, .inUse, 22, nil),
         ]
     static let all = ContentProposal(fixes: fixes, notes: notes)
@@ -164,6 +164,10 @@ extension RealRepairTests {
             let blocked = try await RepairWalk("GSHEET-002/neg_sort_computed.xlsx")
             try draw(blocked, "cannot")
             await blocked.finish()
+
+            let both = try await RepairWalk("MIXED-001/pos_two_modules.xlsx")
+            try draw(both, "both", expanded: true)
+            await both.finish()
 
             let closed = try await RepairWalk("GSHEET-002/pos_missing_argument.xlsx")
             try draw(closed, "closed")

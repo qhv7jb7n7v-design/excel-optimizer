@@ -54,6 +54,37 @@ extension RealRepairTests {
             await walk.finish()
         }
 
+        /// Causes of both modules: one list, one copy, the words of the repair and those of Google by their checkboxes.
+        @Test(arguments: [ViewMode.simple, .advanced]) func bothTroublesAreOneRoad(mode: ViewMode) async throws {
+            let walk = try await RepairWalk("MIXED-001/pos_two_modules.xlsx", mode: mode)
+            let before = try sha(walk.file)
+            let repair = try #require(walk.repair)
+            #expect(walk.model == nil && repair.mode == .repair && walk.session?.adaptation == nil)
+            // formulas are shown as in the file, which is not how a Russian Excel shows them
+            guard
+                case .choice(let choice)? = ContentPresenter(language: .ru, mode: .repair).screen(
+                    repair.input(fileName: "Book.xlsx", causes: []))
+            else {
+                Issue.record("no choice")
+                return
+            }
+            #expect(choice.rows.allSatisfy { $0.list.hint != nil })
+            #expect(repair.questions.map(\.kind) == [.record, .address, .googleDifference, .formulaRewritten])
+            #expect(repair.questions.map(\.mode) == [.adapt, .repair, .adapt, .adapt])
+            try await walk.makeCorrected()
+            let copy = try await walk.save()
+            #expect(copy.lastPathComponent == "pos_two_modules (fixed).xlsx" && correctedFiles().isEmpty)
+            #expect(try sha(walk.file) == before)
+
+            let again = AnalysisSession(language: .en)
+            again.open([copy])
+            await again.task?.value
+            await again.adaptation?.task?.value
+            #expect(again.repair == nil && !again.canAdapt && again.optimization?.opening.isEmpty == true)
+            again.close()
+            await walk.finish()
+        }
+
         /// Whether Excel opens the workbook as it is decides which road it is on, and the words say which.
         @Test func theRoadIsThatOfTheWorkbook() async throws {
             for (book, isClosed) in [
