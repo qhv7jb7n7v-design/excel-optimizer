@@ -254,6 +254,8 @@ def of_a09():
     book(p + "pos_pivot_dates_number.xlsx", None,
          E(6, "none", CACHE, "field Code", mixed + ' containsNumber="1"' + bounds + days, mixed + days),
          change={CACHE: [(' containsNumber="1"' + bounds, "")]}, loose=[CACHE])
+    book(p + "pos_pivot_dates_bounds.xlsx", None, E(6, "none", CACHE, "field Code", mixed + bounds + days, mixed + days),
+         change={CACHE: [(bounds, "")]}, loose=[CACHE], note="the bounds alone are enough (133-b)")
     book(p + "pos_rule_format.xlsx", None, E(1, "alreadyLost", S1, "Data!B2:B4", 'dxfId="1"', ""), change={S1: [(' dxfId="1"', "")]})
     empty = '<conditionalFormatting sqref="B2:B4"/>'
     book(p + "pos_rules_empty.xlsx", None, E(26, "none", S1, "Data!B2:B4", empty, ""), change={S1: [(empty, "")]})
@@ -505,8 +507,8 @@ def simple():
     days = ' minDate="2026-01-02T00:00:00" maxDate="2026-01-03T00:00:00"'
     values = ' count="3"><n v="5"/><d v="2026-01-02T00:00:00"/><d v="2026-01-03T00:00:00"/></sharedItems>'
     dates["pivots"] = {"Code": f"<sharedItems {signs}{numbers}{days}{values}"}
-    book("pos_pivot_dates_number_list.xlsx", F.book(**dates),
-         E(6, "none", CACHE, "field Code", signs + numbers + days, signs + days), change={CACHE: [(numbers, "")]}, loose=[CACHE])
+    book("neg_pivot_dates_number_list.xlsx", F.book(**dates), left=[L(6, CACHE, "field Code", "otherTypes")],
+         note="without the signs of numbers Excel does not open it either (135-a)")
     dates["pivots"] = {"Code": f'<sharedItems containsDate="1"{numbers}{days}{values}'}
     book("neg_pivot_dates_number_unmixed.xlsx", F.book(**dates), left=[L(6, CACHE, "field Code", "otherTypes")],
          note="a list of numbers and dates, and nothing says that it is mixed")
@@ -831,17 +833,20 @@ def candidates():
          change={S1: [('<c r="B1" s="3"><v>1</v></c><c r="C1" t="s"><v>1</v></c>', inline("B1", "Qty", ' s="3"') + inline("C1", "Code"))]}, loose=[S1],
          note="NAME above the column Name is no cause: only the case differs")
     book("neg_heading_formula.xlsx", F.book(data={"B1": '<c r="B1" t="str"><f>"Other"</f><v>Other</v></c>'}, tables=table),
-         note="no cause until an experiment in Excel says otherwise (waits for 116-a)")
-    book("pos_heading_next_to_formula.xlsx", F.book(data={"B1": '<c r="B1" t="str"><f>"Other"</f><v>Other</v></c>', "D1": '<c r="D1"><v>7</v></c>'}, tables=table),
+         left=[L("K2", S1, "Data!B1", "formula")], note="Excel does not open it (116-a), and the formula is not ours to take away")
+    book("neg_heading_formula_right.xlsx", F.book(data={"B1": '<c r="B1" t="str"><f>"Qty"</f><v>Qty</v></c>'}, tables=table),
+         note="a formula that shows the name of its column is no cause (116-b)")
+    book("pos_heading_next_to_formula.xlsx", F.book(data={"B1": '<c r="B1" t="str"><f>"Qty"</f><v>Qty</v></c>', "D1": '<c r="D1"><v>7</v></c>'}, tables=table),
          E("K2", "noticeable", S1, "Data!D1", "7", "State"), change={S1: [('<c r="D1"><v>7</v></c>', inline("D1", "State"))]},
-         loose=[S1], note="the heading with a formula stays as it is and does not stop the repair (waits for 116-a)")
+         loose=[S1], note="the heading with a right formula stays as it is and does not stop the repair (116-b)")
     book("pos_heading_lost_string.xlsx", F.book(data={"B1": '<c r="B1" t="s"><v>99</v></c>'}, tables=table), E("K2", "noticeable", S1, "Data!B1", "", "Qty"),
          change={S1: [('<c r="B1" t="s"><v>99</v></c>', inline("B1", "Qty"))]}, loose=[S1], note="K1 and K2 in one cell are one edit")
     whole = F.book(tables=table)
     book("neg_heading_no_cells.xlsx", {**whole, S1: re.sub(r"<sheetData>.*</sheetData>", "", whole[S1], flags=re.S)},
          left=[L("K2", S1, "Data", "noCells")], note="there is no list of rows to write a heading into")
-    book("neg_heading_same_number.xlsx", F.book(data={"B1": '<c r="B1"><v>2026</v></c>'}, tables=F.table(["Name", "2026", "Code", "State"])),
-         note="no cause until an experiment in Excel says otherwise (waits for 116-d)")
+    book("pos_heading_same_number.xlsx", F.book(data={"B1": '<c r="B1"><v>2026</v></c>'}, tables=F.table(["Name", "2026", "Code", "State"])),
+         E("K2", "noticeable", S1, "Data!B1", "2026", "2026"), change={S1: [('<c r="B1"><v>2026</v></c>', inline("B1", "2026"))]},
+         loose=[S1], note="a number is no heading, not even an equal one (116-d)")
     cols, defaults = '<cols><col min="1" max="1" width="20" customWidth="1"/></cols>', '<sheetFormatPr defaultRowHeight="15"/>'
     margins = '<pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/>'
     merged = '<mergeCells count="1"><mergeCell ref="A6:B6"/></mergeCells>'

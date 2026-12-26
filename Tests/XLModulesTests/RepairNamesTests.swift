@@ -836,3 +836,51 @@ func unclearIDIsLeft() async throws {
     let merges = "<mergeCells count=\"1\"><mergeCell ref=\"A1:B1\"/></mergeCells>"
     #expect(left(try await repair(book("One", after: merges + merges))) == ["A-09.mergeOverlap ambiguous"])
 }
+
+// MARK: pivot tables
+
+/// A pivot table on the second sheet; `source` is the name of the sheet in the source of its cache.
+private func pivotBook(_ name: String, source: String, headerRow: Int = 1) -> [PackagePart] {
+    func links(_ type: String, _ target: String) -> String {
+        "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
+            + "<Relationship Id=\"p\" Type=\"\(office)/\(type)\" Target=\"\(target)\"/></Relationships>"
+    }
+    return linkedBook(
+        name,
+        more: [
+            PackagePart("xl/worksheets/_rels/sheet2.xml.rels", links("pivotTable", "../pivotTables/pivotTable1.xml")),
+            PackagePart(
+                "xl/pivotTables/_rels/pivotTable1.xml.rels",
+                links("pivotCacheDefinition", "../pivotCache/pivotCacheDefinition1.xml")),
+            PackagePart(
+                "xl/pivotTables/pivotTable1.xml",
+                "<pivotTableDefinition xmlns=\"\(main)\" name=\"Totals\" cacheId=\"1\">"
+                    + "<location ref=\"A1:C9\" firstHeaderRow=\"\(headerRow)\" firstDataRow=\"3\" firstDataCol=\"1\"/>"
+                    + "<colFields count=\"2\"><field x=\"1\"/><field x=\"-2\"/></colFields></pivotTableDefinition>"),
+            PackagePart(
+                "xl/pivotCache/pivotCacheDefinition1.xml",
+                "<pivotCacheDefinition xmlns=\"\(main)\"><cacheSource type=\"worksheet\">"
+                    + "<worksheetSource ref=\"A1:B3\" sheet=\"\(source)\"/></cacheSource></pivotCacheDefinition>"),
+        ])
+}
+
+@Test func sourceOfAPivotTableIsRenamedWithTheSheet() async throws {
+    let repaired = try await repair(pivotBook(old, source: old))
+    #expect(left(repaired).isEmpty && repaired.proposal.fixes.map(\.kind) == [.longSheetName])
+    #expect(repaired.parts["/xl/pivotCache/pivotCacheDefinition1.xml"]?.contains("sheet=\"\(new)\"") == true)
+}
+
+@Test("A name that no sheet has is left, next to a long name of a sheet too", arguments: ["One", old])
+func longSourceWithoutASheetIsLeft(_ name: String) async throws {
+    let repaired = try await repair(pivotBook(name, source: "Another long name of a sheet, plan 2026"))
+    #expect(left(repaired) == ["A-09.longPivotSource notSupported"])
+    #expect(repaired.proposal.leftovers.first?.place == .pivotTable(.userName("Totals")))
+}
+
+@Test func headerOfAPivotTableIsLeft() async throws {
+    let healthy = try await repair(pivotBook("One", source: "One"))
+    #expect(healthy.proposal.fixes.isEmpty && left(healthy).isEmpty)
+    let repaired = try await repair(pivotBook("One", source: "One", headerRow: 2))
+    #expect(left(repaired) == ["A-09.pivotHeader notSupported"])
+    #expect(repaired.proposal.leftovers.first?.place == .pivotTable(.userName("Totals")))
+}

@@ -1484,10 +1484,17 @@ class Repair:
                 found = self.texts[int(found)] if int(found) < len(self.texts) else ""
             elif kind == "inlineStr" and text:
                 found = "".join(t.text for t in texts_of(text))
-            # a formula, a logical value and an error: what Excel does there is not known, A-09 calls none of them a cause
-            if f is not None or found and (kind in ("b", "e") or same_heading(found, wanted)):
-                continue
             where = f"{name}!{ref}"
+            is_same = found and same_heading(found, wanted)
+            if f is not None:
+                # only the name of the column is right there (116-a, b, c); the formula is not ours to take away
+                if not (is_same and kind == "str"):
+                    self.leave("K2", part, where, "formula")
+                continue
+            # a number is no heading, not even an equal one (116-d); a logical value and an error: not known
+            is_number = found and kind in (None, "n")
+            if found and (kind in ("b", "e") or is_same and not is_number):
+                continue
             p = data.prefix + ":" if data.prefix else ""
             space = ' xml:space="preserve"' if wanted != wanted.strip() else ""
             inner = f"<{p}is><{p}t{space}>{content(wanted)}</{p}t></{p}is>"
@@ -1810,11 +1817,10 @@ def flags(items):
     def on(name, default="0"):
         return items.get(name, default) in ("1", "true")
     kinds = {k.local for k in items.kids}
-    if on("containsDate") and on("containsNumber") and (items.get("minValue") or items.get("maxValue")):
-        # Excel writes only the dates of such a field (107-a against 95-a); a list without dates is counted anew below
-        if not kinds or "d" in kinds:
-            if len(kinds - {"m"}) > 1 and not on("containsMixedTypes"):
-                return "mixed"
+    if on("containsDate") and (items.get("minValue") or items.get("maxValue")):
+        # Excel writes only the dates of such a field (107-a and 133-b against 95-a); with a list of values this does
+        # not help (135-a), and a list without dates is counted anew below
+        if not kinds:
             return [(n, items.get(n)) for n in items.attributes if re.fullmatch(r"contains\w+|min\w+|max\w+", n)
                     and n not in ("containsNumber", "containsInteger", "minValue", "maxValue")]
         wrong = True

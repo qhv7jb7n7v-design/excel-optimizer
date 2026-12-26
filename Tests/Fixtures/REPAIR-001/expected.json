@@ -744,6 +744,39 @@
   "removed": [],
   "warnings": []
  },
+ "../A-09/pos_pivot_dates_bounds.xlsx": {
+  "changed": {
+   "xl/pivotCache/pivotCacheDefinition1.xml": {
+    "compare": "xml",
+    "sha256": "41462421b92386821127173b37c215fc210e0168e197a31dc5875a0518989ee1",
+    "size": 1094,
+    "splices": [
+     {
+      "length": 26,
+      "new": "",
+      "offset": 870,
+      "old": " minValue=\"5\" maxValue=\"5\""
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "containsDate=\"1\" containsMixedTypes=\"1\" minDate=\"2026-01-02T00:00:00\" maxDate=\"2026-01-03T00:00:00\"",
+    "at": "field Code",
+    "before": "containsDate=\"1\" containsMixedTypes=\"1\" minValue=\"5\" maxValue=\"5\" minDate=\"2026-01-02T00:00:00\" maxDate=\"2026-01-03T00:00:00\"",
+    "cause": "6",
+    "loss": "none",
+    "part": "xl/pivotCache/pivotCacheDefinition1.xml"
+   }
+  ],
+  "left": [],
+  "note": "the bounds alone are enough (133-b)",
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
  "../A-09/pos_pivot_dates_number.xlsx": {
   "changed": {
    "xl/pivotCache/pivotCacheDefinition1.xml": {
@@ -1949,8 +1982,25 @@
   "changed": {},
   "copy": false,
   "edits": [],
+  "left": [
+   {
+    "at": "Data!B1",
+    "cause": "K2",
+    "part": "xl/worksheets/sheet1.xml",
+    "why": "formula"
+   }
+  ],
+  "note": "Excel does not open it (116-a), and the formula is not ours to take away",
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "neg_heading_formula_right.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
   "left": [],
-  "note": "no cause until an experiment in Excel says otherwise (waits for 116-a)",
+  "note": "a formula that shows the name of its column is no cause (116-b)",
   "recalculate": false,
   "removed": [],
   "warnings": []
@@ -1968,16 +2018,6 @@
    }
   ],
   "note": "there is no list of rows to write a heading into",
-  "recalculate": false,
-  "removed": [],
-  "warnings": []
- },
- "neg_heading_same_number.xlsx": {
-  "changed": {},
-  "copy": false,
-  "edits": [],
-  "left": [],
-  "note": "no cause until an experiment in Excel says otherwise (waits for 116-d)",
   "recalculate": false,
   "removed": [],
   "warnings": []
@@ -2182,6 +2222,23 @@
     "why": "otherTypes"
    }
   ],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "neg_pivot_dates_number_list.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [
+   {
+    "at": "field Code",
+    "cause": "6",
+    "part": "xl/pivotCache/pivotCacheDefinition1.xml",
+    "why": "otherTypes"
+   }
+  ],
+  "note": "without the signs of numbers Excel does not open it either (135-a)",
   "recalculate": false,
   "removed": [],
   "warnings": []
@@ -3315,13 +3372,13 @@
   "changed": {
    "xl/worksheets/sheet1.xml": {
     "compare": "xml",
-    "sha256": "91cc908eb056d4d66f1194dddcde3141a43faa691a99eaa58bede473a06f8567",
-    "size": 1068,
+    "sha256": "7d6ffe46a97c48b4a4a9a32d12ccf7def506693f40e1c5bbe92459c75ff9b611",
+    "size": 1064,
     "splices": [
      {
       "length": 8,
       "new": " t=\"inlineStr\"><is><t>State</t></is",
-      "offset": 491,
+      "offset": 487,
       "old": "><v>7</v"
      }
     ]
@@ -3339,7 +3396,7 @@
    }
   ],
   "left": [],
-  "note": "the heading with a formula stays as it is and does not stop the repair (waits for 116-a)",
+  "note": "the heading with a right formula stays as it is and does not stop the repair (116-b)",
   "recalculate": false,
   "removed": [],
   "warnings": []
@@ -3381,6 +3438,39 @@
   ],
   "left": [],
   "note": "NAME above the column Name is no cause: only the case differs",
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "pos_heading_same_number.xlsx": {
+  "changed": {
+   "xl/worksheets/sheet1.xml": {
+    "compare": "xml",
+    "sha256": "f2c669376a818b9b154b4ea73bacc3d42c273ac99b1f46351880a207eaa2a44a",
+    "size": 1047,
+    "splices": [
+     {
+      "length": 11,
+      "new": " t=\"inlineStr\"><is><t>2026</t></is",
+      "offset": 415,
+      "old": "><v>2026</v"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "2026",
+    "at": "Data!B1",
+    "before": "2026",
+    "cause": "K2",
+    "loss": "noticeable",
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "left": [],
+  "note": "a number is no heading, not even an equal one (116-d)",
   "recalculate": false,
   "removed": [],
   "warnings": []
@@ -4128,38 +4218,6 @@
     "after": "containsBlank=\"1\"",
     "at": "field State",
     "before": "containsSemiMixedTypes=\"0\" containsBlank=\"1\"",
-    "cause": "6",
-    "loss": "none",
-    "part": "xl/pivotCache/pivotCacheDefinition1.xml"
-   }
-  ],
-  "left": [],
-  "recalculate": false,
-  "removed": [],
-  "warnings": []
- },
- "pos_pivot_dates_number_list.xlsx": {
-  "changed": {
-   "xl/pivotCache/pivotCacheDefinition1.xml": {
-    "compare": "xml",
-    "sha256": "aa0e5b3dbcbc3fc066053b7df551193d16ca1d7caed3f5ae5bd686a4998dc366",
-    "size": 1183,
-    "splices": [
-     {
-      "length": 65,
-      "new": "",
-      "offset": 870,
-      "old": " containsNumber=\"1\" containsInteger=\"1\" minValue=\"5\" maxValue=\"5\""
-     }
-    ]
-   }
-  },
-  "copy": true,
-  "edits": [
-   {
-    "after": "containsDate=\"1\" containsMixedTypes=\"1\" minDate=\"2026-01-02T00:00:00\" maxDate=\"2026-01-03T00:00:00\"",
-    "at": "field Code",
-    "before": "containsDate=\"1\" containsMixedTypes=\"1\" containsNumber=\"1\" containsInteger=\"1\" minValue=\"5\" maxValue=\"5\" minDate=\"2026-01-02T00:00:00\" maxDate=\"2026-01-03T00:00:00\"",
     "cause": "6",
     "loss": "none",
     "part": "xl/pivotCache/pivotCacheDefinition1.xml"
