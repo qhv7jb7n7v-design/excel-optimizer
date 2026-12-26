@@ -630,13 +630,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sheet “%1$@”: formulas where ROUND, ROUNDUP, ROUNDDOWN, IFERROR or INDEX has one argument only: %2$lld. First cells: %3$@."
+            "value": "Sheet “%1$@”: formulas where ROUND, ROUNDUP, ROUNDDOWN, IFERROR, IFNA, INDEX or NORM.S.DIST has one argument only: %2$lld. First cells: %3$@."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Лист «%1$@»: формул, где у функции ОКРУГЛ, ОКРУГЛВВЕРХ, ОКРУГЛВНИЗ, ЕСЛИОШИБКА или ИНДЕКС только один аргумент, – %2$lld. Первые ячейки: %3$@."
+            "value": "Лист «%1$@»: формул, где у функции ОКРУГЛ, ОКРУГЛВВЕРХ, ОКРУГЛВНИЗ, ЕСЛИОШИБКА, ЕСНД, ИНДЕКС или НОРМ.СТ.РАСП только один аргумент, – %2$lld. Первые ячейки: %3$@."
           }
         }
       }
@@ -646,13 +646,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Names with a formula where ROUND, ROUNDUP, ROUNDDOWN, IFERROR or INDEX has one argument only: %1$lld. For example: %2$@."
+            "value": "Names with a formula where ROUND, ROUNDUP, ROUNDDOWN, IFERROR, IFNA, INDEX or NORM.S.DIST has one argument only: %1$lld. For example: %2$@."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Имён с формулой, где у функции ОКРУГЛ, ОКРУГЛВВЕРХ, ОКРУГЛВНИЗ, ЕСЛИОШИБКА или ИНДЕКС только один аргумент, – %1$lld. Например: %2$@."
+            "value": "Имён с формулой, где у функции ОКРУГЛ, ОКРУГЛВВЕРХ, ОКРУГЛВНИЗ, ЕСЛИОШИБКА, ЕСНД, ИНДЕКС или НОРМ.СТ.РАСП только один аргумент, – %1$lld. Например: %2$@."
           }
         }
       }
@@ -662,13 +662,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sheet “%1$@”: formulas where ROUND, ROUNDUP, ROUNDDOWN, IFERROR or INDEX has one argument only: %2$lld."
+            "value": "Sheet “%1$@”: formulas where ROUND, ROUNDUP, ROUNDDOWN, IFERROR, IFNA, INDEX or NORM.S.DIST has one argument only: %2$lld."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Лист «%1$@»: формул, где у функции ОКРУГЛ, ОКРУГЛВВЕРХ, ОКРУГЛВНИЗ, ЕСЛИОШИБКА или ИНДЕКС только один аргумент, – %2$lld."
+            "value": "Лист «%1$@»: формул, где у функции ОКРУГЛ, ОКРУГЛВВЕРХ, ОКРУГЛВНИЗ, ЕСЛИОШИБКА, ЕСНД, ИНДЕКС или НОРМ.СТ.РАСП только один аргумент, – %2$lld."
           }
         }
       }

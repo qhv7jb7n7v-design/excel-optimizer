@@ -303,6 +303,9 @@ private struct Book {
         ("ROUND(A1)", true), ("round(A1)", true), ("1+ROUNDUP(SUM(A1,2))", true), ("ROUNDDOWN((A1,A2))", true),
         ("IFERROR(INDEX(A1:A2,1))", true), ("INDEX(A1:A2)", true), ("ROUND(\"a,b\")", true), ("ROUND('a,b'!A1)", true),
         ("ROUND(T[[#All],[x]])", true), ("ROUND({1,2})", true), ("ROUND(T['],'[,])", true), ("ROUND()", true),
+        ("_xlfn.IFNA(A1)", true), ("1+_XLFN.ifna(SUM(A1,2))", true), ("_xlfn.NORM.S.DIST(0)", true),
+        ("_xlfn.IFNA(A1,\"\")", false), ("_xlfn.NORM.S.DIST(0,TRUE)", false), ("IFNA(A1)", false),
+        ("NORM.S.DIST(0)", false), ("_xlfn.NORM.S.INV(0)", false), ("_xlfn.CHISQ.DIST(0)", false),
         ("ROUND(A1,0)", false), ("ROUND(A1,)", false), ("INDEX(A1:C3,1,2)", false),
         ("IFERROR(ROUND(A1,0),\"\")", false),
         ("MROUND(A1)", false), ("ISERROR(A1)", false), ("X.ROUND(A1)", false), ("TRUNC(A1)", false),
@@ -318,7 +321,7 @@ private struct Book {
         var generator = SystemRandomNumberGenerator()
         let pieces = [
             "ROUND(", "INDEX(", "SUM(", "(", ")", ")", ",", "{", "}", "[", "]", "'", "\"", "$A$1", "A1", "#REF!", ";",
-            "FLOOR(", "IFERROR(",
+            "FLOOR(", "IFERROR(", "_xlfn.IFNA(", "_xlfn.NORM.S.DIST(",
         ]
         for _ in 0..<20_000 {
             let formula = (0..<Int.random(in: 1...14, using: &generator)).map { _ in

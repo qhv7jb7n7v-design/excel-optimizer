@@ -97,7 +97,7 @@ RULES = {
     "P1": "pivot table with column fields whose headings start in the third row or later",
     "P2": "pivot table with a source sheet above 31 characters that no sheet of the workbook is named by",
     "T2": "space in the name of a sheet part",
-    "A": "ROUND, ROUNDUP, ROUNDDOWN, IFERROR or INDEX with one argument",
+    "A": "ROUND, ROUNDUP, ROUNDDOWN, IFERROR, IFNA, INDEX or NORM.S.DIST with one argument",
 }
 # how many books have the thing at all: a zero of a rule means little where this is small
 OBJECTS = {
@@ -119,7 +119,7 @@ DOLLAR_REF = re.compile(r"(?i)\$?[A-Z]{1,3}\$?\d{1,7}|\$?[A-Z]{1,3}|\$?\d{1,7}")
 ODD = "\ue000"
 ODD_WORD = re.compile(rf"[\w.$\\?{ODD}]*{ODD}[\w.$\\?{ODD}]*")
 CALL = re.compile(r"(?i)(?<![\w.])(?:FLOOR|CEILING)\(")
-NEEDS_TWO = re.compile(r"(?i)(?<![\w.])(?:ROUND|ROUNDUP|ROUNDDOWN|IFERROR|INDEX)\(")
+NEEDS_TWO = re.compile(r"(?i)(?<![\w.])(?:ROUND|ROUNDUP|ROUNDDOWN|IFERROR|INDEX|_xlfn\.IFNA|_xlfn\.NORM\.S\.DIST)\(")
 TABLE_REF = re.compile(r"[^\W\d][\w.]*\[")
 R1C1 = re.compile(r"(?i)(?=.)(?:R\d*)?(?:C\d*)?")
 ERROR_WORD = re.compile(r"(?:[\w.]+!)?#(?:REF!|DIV/0!|NAME\?|NULL!|NUM!|VALUE!)")
