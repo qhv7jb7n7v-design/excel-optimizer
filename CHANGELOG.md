@@ -5,6 +5,39 @@
 
 All notable changes by version. Full release notes (RU/EN) are in [docs/release-notes/](docs/release-notes/).
 
+## [1.2.0]
+
+«Починка»: книгу, которую Excel может не открыть, программа чинит в копии. Каждую правку видно заранее, заметные
+отмечаются отдельно. Уменьшение по-прежнему не меняет значения, формулы и вид. / “Repair”: the app repairs, in a copy, a
+workbook that Excel may not open. Every fix is shown beforehand, and noticeable ones are ticked separately. Making a file
+smaller still does not change values, formulas or the look.
+
+### Приложение / The app
+
+- Шаг «Починка» и кнопка «Починить книгу». Починка и уменьшение дают один файл, «Книга (fixed)». Список изменений можно
+  сохранить. / The step “Repair” and the button “Repair the Workbook”. Repairing and making smaller give one file, “Book
+  (fixed)”. The list of changes can be saved.
+- Если известную причину исправить нельзя, копии нет, а экран говорит, что сделать вручную. Книги `.xlsb` не чинятся. / If
+  a known cause cannot be fixed, there is no copy, and the screen says what to do by hand. `.xlsb` workbooks are not
+  repaired.
+- Книгу, которую Excel может не открыть, приложение уменьшает только после починки. / The app makes a workbook that Excel
+  may not open smaller only after a repair.
+
+### Проверка / Checks
+
+- Починенная копия сравнивается с исходной книгой и со списком правок: лишнее отличие или оставшаяся известная причина –
+  копия не сохраняется. / A repaired copy is compared with the original workbook and with the list of fixes: if there is
+  another difference, or a known cause is left, the copy is not saved.
+- Новые причины, по которым Excel может не открыть книгу. / More reasons why Excel may not open a workbook.
+
+### xlopt
+
+- Новая команда `xlopt repair`: показывает, что не так, а с `--accept` записывает копию. `--list` пишет список изменений. /
+  A new command, `xlopt repair`: it shows what is wrong and, with `--accept`, writes a copy. `--list` writes the list of
+  changes.
+- Справка `validate` говорит, что починенная копия отличается намеренно (код 6). / The help of `validate` says that a
+  repaired copy differs on purpose (code 6).
+
 ## [1.1.0]
 
 «Простой вид»: программа ведёт по шагам и называет причину, по которой Excel может не открыть книгу. Новых операций нет,
