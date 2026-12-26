@@ -70,6 +70,40 @@ private struct NoAudit: ResultAudit {
         }
     }
 
+    /// Relationships we read otherwise than the module: the place is not where the list has it. There is no copy, and
+    /// the file is to blame.
+    @Test(arguments: [
+        (
+            "A-09/pos_pivot_dates_number.xlsx", "xl/worksheets/_rels/sheet2.xml.rels",
+            "\"http://schemas.openxmlformats.org/package/2006/relationships\"", "\"0\""
+        ),
+        (
+            "REPAIR-001/pos_long_text_space.xlsx", "xl/_rels/workbook.xml.rels",
+            "openxmlformats.org/officeDocument/2006/relationships/worksheet\"",
+            "openxMlformats.org/officeDocument/2006/relationships/worksheet\""
+        ),
+    ])
+    func damagedRelationships(name: String, links: String, old: String, new: String) async throws {
+        let opened = await preflight(Fixtures.url(name), limits: ReadLimits(), log: SilentLog())
+        let package = try #require(opened.package)
+        let parts = try #require(opened.context).index.parts.map { part in
+            let bytes = try package.stream(part).readAll(maxBytes: 1 << 24)
+            guard part.rawValue == "/" + links else {
+                return PackagePart(String(part.rawValue.dropFirst()), bytes: bytes)
+            }
+            let text = String(decoding: bytes, as: UTF8.self)
+            try #require(text.contains(old))
+            return PackagePart(links, text.replacing(old, with: new))
+        }
+        let book = FileManager.default.temporaryDirectory.appending(path: "xlopt-l2-\(UUID().uuidString).xlsx")
+        defer { try? FileManager.default.removeItem(at: book) }
+        try Data(zip(parts)).write(to: book)
+        let failures = try #require(try await write(book)).report.failures
+        #expect(!failures.isEmpty)
+        #expect(
+            failures.allSatisfy { $0.reason == .unreadable && $0.part == PartName(zipEntryName: links) }, "\(failures)")
+    }
+
     /// The same over folders of real books: `XLOPT_REPAIR_BOOKS=folder:folder`.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["XLOPT_REPAIR_BOOKS"] != nil))
     func realBooks() async throws {

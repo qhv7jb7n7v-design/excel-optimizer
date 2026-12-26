@@ -272,9 +272,17 @@ private struct ContentCheck {
     /// The person agreed to a place and to texts, so the line has to be true in all of them.
     private mutating func checkLines() throws(CancellationError) {
         do throws(SheetFormError) {
-            let (wrong, unknown) = try lines.finish()
+            let (wrong, elsewhere, unknown) = try lines.finish()
             let isKnown = failures.isEmpty
             for index in wrong { fail(.otherText, fixes[index].edits.first?.part, Int32(index)) }
+            for index in elsewhere {
+                // the place was found by relationships that are not in order: the file is to blame, not the list
+                if let part = source.damagedLinks {
+                    fail(.unreadable, part, Int32(index))
+                } else {
+                    fail(.otherText, fixes[index].edits.first?.part, Int32(index))
+                }
+            }
             // what was not found in the copy has been told already
             if isKnown { for index in unknown { fail(.notApplied, fixes[index].edits.first?.part, Int32(index)) } }
         } catch {

@@ -140,9 +140,27 @@ final class ContentBook {
         return PartName(rawValue: (steps + [String(name.dropLast(5))]).joined(separator: "/"))
     }
 
+    /// The first part with relationships that was asked for and is not what it has to be.
+    private(set) var damagedLinks: PartName?
+
     func relationships(of owner: PartName?) -> [Relationship] {
-        guard let part = part(Self.relationships(of: owner).rawValue), let root = root(part) else { return [] }
+        guard let part = part(Self.relationships(of: owner).rawValue) else { return [] }
+        let root = root(part)
+        // another reader may find nothing in these, and then the two of us name different places
+        if damagedLinks == nil, root.map(Self.areInOrder) != true { damagedLinks = part }
+        guard let root else { return [] }
         return root.children.filter { $0.name == "Relationship" }.map { relationship($0, of: owner) }
+    }
+
+    private static func areInOrder(_ list: ObservedElement) -> Bool {
+        let owners = [
+            "http://schemas.openxmlformats.org/", "http://purl.oclc.org/ooxml/", "http://schemas.microsoft.com/",
+        ]
+        return list.isNamed(.packageRelationships, "Relationships")
+            && list.children.allSatisfy { link in
+                let type = link.attribute("Type") ?? ""
+                return link.isNamed(.packageRelationships, "Relationship") && owners.contains { type.hasPrefix($0) }
+            }
     }
 
     func relationship(_ element: ObservedElement, of owner: PartName?) -> Relationship {

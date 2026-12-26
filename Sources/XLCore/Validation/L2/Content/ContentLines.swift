@@ -82,6 +82,8 @@ final class ContentLines {
     private var places: [Int: Places] = [:]
     private var isFound: [Bool]
     private var isFalse: [Bool]
+    /// The texts are true, the place is not.
+    private var isElsewhere: [Bool]
     /// Old texts of cells that are in the list of strings: the fix and the number.
     private var strings: [(fix: Int, string: Int)] = []
     /// For tests: the lines as they should be.
@@ -92,6 +94,7 @@ final class ContentLines {
         self.source = source
         isFound = Array(repeating: false, count: fixes.count)
         isFalse = Array(repeating: false, count: fixes.count)
+        isElsewhere = isFalse
         truth = isKept ? fixes : nil
     }
 
@@ -390,9 +393,9 @@ final class ContentLines {
 
     // MARK: the answer
 
-    /// By the number of the fix: the lines whose text or place is wrong, and those nothing was noted of. Call it when
-    /// every edit was noted.
-    func finish() throws(SheetFormError) -> (wrong: [Int], unknown: [Int]) {
+    /// By the number of the fix: the lines whose text is wrong, those whose place alone is, and those nothing was noted
+    /// of. Call it when every edit was noted.
+    func finish() throws(SheetFormError) -> (wrong: [Int], elsewhere: [Int], unknown: [Int]) {
         let wanted = Set(places.values.compactMap(\.string))
         let users = wanted.isEmpty ? [:] : try self.users(of: wanted)
         for (number, own) in places {
@@ -408,7 +411,10 @@ final class ContentLines {
         for (number, string) in strings {
             note(number, before: .shown(texts[string]), after: Text(truths: [], isNeeded: false, isTrue: { _ in true }))
         }
-        return (fixes.indices.filter { isFalse[$0] }, fixes.indices.filter { !isFound[$0] })
+        return (
+            fixes.indices.filter { isFalse[$0] }, fixes.indices.filter { isElsewhere[$0] && !isFalse[$0] },
+            fixes.indices.filter { !isFound[$0] }
+        )
     }
 
     private func check(_ number: Int, _ own: Places) {
@@ -434,10 +440,10 @@ final class ContentLines {
             if let index = rest.firstIndex(where: { $0.contains { isNamed(place, $0) } }) {
                 rest.remove(at: index)
             } else if !spots.contains(where: { $0.contains { isOther(place, $0) } }) {
-                isFalse[number] = true
+                isElsewhere[number] = true
             }
         }
-        if !rest.isEmpty || own.isNowhere { isFalse[number] = true }
+        if !rest.isEmpty || own.isNowhere { isElsewhere[number] = true }
     }
 
     /// More than one pivot table of a cache may be named.
