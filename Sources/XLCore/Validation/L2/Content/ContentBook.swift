@@ -36,7 +36,7 @@ final class ContentBook {
     }
 
     private let package: L2Package
-    private let limits: ReadLimits
+    let limits: ReadLimits
     /// Under the names as `key` has them.
     private let parts: [String: PartName]
     private var roots: [PartName: ObservedElement?] = [:]
@@ -192,6 +192,12 @@ final class ContentBook {
         contentType(of: $0)?.lowercased().hasSuffix("worksheet+xml") == true
     }.sorted()
 
+    func parts(ofType ending: String) -> [PartName] {
+        parts.values.filter { contentType(of: $0)?.lowercased().hasSuffix(ending) == true }.sorted()
+    }
+
+    func stream(_ part: PartName) throws(PartReadError) -> any ByteSource { try package.stream(part) }
+
     private(set) lazy var externalLinks: Int = {
         let list = workbook.flatMap(root)?.children.first { $0.isNamed(.spreadsheetML, "externalReferences") }
         return list?.children.count ?? 0
@@ -238,6 +244,26 @@ final class ContentBook {
             return ElementTree.split(list.names[stretch.detail][...]).local == "si"
         }
     }()
+
+    /// The visible texts of these strings; what cannot be read is not there.
+    func strings(_ numbers: Set<Int>) -> [Int: String] {
+        guard !numbers.isEmpty, let part = related("sharedStrings"), let stream = try? package.stream(part),
+            let list = try? PartStretches.read(stream, limits: limits, longest: 32 << 20),
+            let again = try? package.stream(part)
+        else { return [:] }
+        let reader = StretchReader(again, .source, list)
+        var texts: [Int: String] = [:]
+        var (number, start) = (-1, 0)
+        for (index, stretch) in list.stretches.enumerated() {
+            if [.section, .sectionStart].contains(stretch.kind) { (number, start) = (number + 1, index) }
+            guard [.section, .sectionEnd].contains(stretch.kind), numbers.contains(number),
+                let pieces = try? reader.take(start..<(index + 1)), let first = pieces.first,
+                let tree = ElementTree(pieces.flatMap(\.bytes), around: [first.rootTag]), let top = tree.tops.first
+            else { continue }
+            texts[number] = ContentRules.text(ObservedElement(tree: tree, node: top))
+        }
+        return texts
+    }
 
     // MARK: tables and cells
 

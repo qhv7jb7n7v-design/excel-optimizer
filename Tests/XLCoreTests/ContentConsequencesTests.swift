@@ -55,7 +55,8 @@ import Testing
             id: FixID(.longSheetName, 1), place: .workbook, loss: .noticeable,
             mentions: mentions.map { ContentMention(kind: $0.0, part: PartName(zipEntryName: $0.1), count: 1) },
             edits: [edit])
-        return try await ContentL2.check([fix], in: try PairFiles.books(parts, copy)).failures
+        let books = try PairFiles.books(parts, copy)
+        return try await ContentL2.check(try await withTrueLines([fix], in: books), in: books).failures
     }
 
     private func cell(_ formula: String) -> String {
@@ -181,7 +182,9 @@ import Testing
                     ContentEdit(part: workbook, site: .node(list + [step("definedName", 0)]), operation: .remove),
                     ContentEdit(part: workbook, site: .node(list), operation: .insert(element, before: 0)),
                 ])
-            return try await ContentL2.check([fix], in: try PairFiles.books(parts, copy)).failures.map(\.reason)
+            let books = try PairFiles.books(parts, copy)
+            return try await ContentL2.check(try await withTrueLines([fix], in: books), in: books).failures.map(
+                \.reason)
         }
         #expect(try await result(cell("SUM(R)")) == [])
         let chart = PackagePart(
@@ -204,7 +207,9 @@ import Testing
                 part: PartName(zipEntryName: "xl/worksheets/sheet1.xml"), site: .cell(address, .formula),
                 operation: .remove)
             let fix = ContentFix(id: FixID(.badAddress, 1), place: .workbook, loss: .data, edits: [edit])
-            return try await ContentL2.check([fix], in: try PairFiles.books(parts, copy)).failures.map(\.reason)
+            let books = try PairFiles.books(parts, copy)
+            return try await ContentL2.check(try await withTrueLines([fix], in: books), in: books).failures.map(
+                \.reason)
         }
         let main = "<c r=\"A1\"><f t=\"shared\" si=\"0\" ref=\"A1:B1\">$f5a$5</f><v>1</v></c>"
         #expect(try await result(main, "<c r=\"A1\"><v>1</v></c>").contains(.orphanGroup))
@@ -227,7 +232,9 @@ import Testing
             let edit = ContentEdit(
                 part: PartName(zipEntryName: parts[part].name), site: .node(path), operation: .remove)
             let fix = ContentFix(id: FixID(.emptyList, 1), place: .workbook, loss: .data, edits: [edit])
-            return try await ContentL2.check([fix], in: try PairFiles.books(parts, copy)).failures.map(\.reason)
+            let books = try PairFiles.books(parts, copy)
+            return try await ContentL2.check(try await withTrueLines([fix], in: books), in: books).failures.map(
+                \.reason)
         }
         #expect(try await result(4, "<drawing r:id=\"rId1\"/>", [step("drawing", 1)]).contains(.undeclared))
         #expect(try await result(5, link, [step("Relationship", 0)]).contains(.undeclared))

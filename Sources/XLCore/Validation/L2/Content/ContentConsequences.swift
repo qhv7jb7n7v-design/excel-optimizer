@@ -77,15 +77,14 @@ struct ContentConsequences {
 
     private func mentions(_ failures: inout [ContentL2Failure]) throws(CancellationError) {
         let sheets = Dictionary(source.sheets.map { ($0.index, $0.name) }, uniquingKeysWith: { first, _ in first })
-        var names: [String] = []
-        var (renaming, localizing): (FixID?, FixID?) = (nil, nil)
+        var renamed: [(name: String, fix: ContentFix)] = []
+        var localizing: FixID?
         var local: [UInt64] = []
         for fix in fixes {
             for edit in fix.edits {
                 guard case .node(let path) = edit.site, path.count == 2 else { continue }
                 if fix.kind == .longSheetName, path[1].name == "sheet", let name = sheets[path[1].index] {
-                    names.append(name)
-                    renaming = renaming ?? fix.id
+                    renamed.append((name, fix))
                 }
                 if fix.kind == .nameWithoutSheet, edit.operation == .remove, let workbook = source.workbook,
                     let list = source.root(workbook)?.children, list.indices.contains(path[0].index),
@@ -97,7 +96,7 @@ struct ContentConsequences {
                 }
             }
         }
-        guard !names.isEmpty || !local.isEmpty, let workbook = source.workbook else { return }
+        guard !renamed.isEmpty || !local.isEmpty, let workbook = source.workbook else { return }
         let package = books.source.package(of: workbook)
         guard let types = try? PackageGraphBuilder.readContentTypes(package, limits: books.limits) else {
             failures.append(ContentL2Failure(reason: .unreadable, part: .contentTypes))
@@ -107,33 +106,43 @@ struct ContentConsequences {
             source: books.source, copy: books.copy, workbook: workbook,
             graph: PackageGraphBuilder.build(package, contentTypes: types, limits: books.limits), limits: books.limits)
 
-        if !names.isEmpty { try mentions(ofSheets: names, search, renaming, &failures) }
+        if !renamed.isEmpty { try mentions(ofSheets: renamed, search, &failures) }
         if !local.isEmpty { try mentions(ofLocal: RemovedNames(local), search, localizing, &failures) }
     }
 
     private func mentions(
-        ofSheets names: [String], _ search: CopyMentions, _ culprit: FixID?, _ failures: inout [ContentL2Failure]
+        ofSheets renamed: [(name: String, fix: ContentFix)], _ search: CopyMentions,
+        _ failures: inout [ContentL2Failure]
     ) throws(CancellationError) {
-        let allowed = Dictionary(
-            fixes.flatMap(\.mentions).map { ($0.part.asciiLowercased, Set([$0.kind])) },
-            uniquingKeysWith: { $0.union($1) })
-        let old = OldNames(names)
+        let old = OldNames(renamed.map(\.name))
+        // each line speaks of its own name; "found nothing" is no warning
+        let allowed = renamed.map { sheet in
+            Set(sheet.fix.mentions.filter { $0.count > 0 }.map { Known(part: $0.part.asciiLowercased, kind: $0.kind) })
+        }
         for part in books.copy.index.parts {
             if Task.isCancelled { throw CancellationError() }
             try check(part, &failures) { () throws(SheetFormError) in
-                var found: Set<ContentMention.Kind?> = []
-                switch try search.search(part, for: old.texts) {
+                var found: Set<FoundName> = []
+                switch try search.search(part, for: old.texts.flatMap(\.self)) {
                 case .nothing: break
-                case .searched(let isThere, let kind): if isThere { found = [kind] }
+                case .searched(let isThere, let kind):
+                    for (index, texts) in old.texts.enumerated() where isThere {
+                        guard case .searched(let isThere, _) = try search.search(part, for: texts), isThere else {
+                            continue
+                        }
+                        found.insert(FoundName(name: index, kind: kind))
+                    }
                 case .markup, .relationships:
                     let reader = SheetNameReader(old, isRelationships: part.relationshipsSource != nil)
                     try reader.read(try search.open(part, in: books.copy), books.limits)
                     found = reader.found
                 }
-                let isKnown = found.allSatisfy { kind in
-                    kind.map { allowed[part.asciiLowercased]?.contains($0) == true } ?? false
+                let unknown = found.filter { one in
+                    one.kind.map { !allowed[one.name].contains(Known(part: part.asciiLowercased, kind: $0)) } ?? true
                 }
-                return isKnown ? [] : [ContentL2Failure(reason: .forgottenMention, part: part, culprit: culprit)]
+                return Set(unknown.map { renamed[$0.name].fix.id }).sorted().map {
+                    ContentL2Failure(reason: .forgottenMention, part: part, culprit: $0)
+                }
             }
         }
     }
@@ -158,32 +167,56 @@ struct ContentConsequences {
     }
 }
 
+/// The person was told of this kind of mention in this part.
+private struct Known: Hashable {
+    let part: String
+    let kind: ContentMention.Kind
+}
+
+/// The old name with this number stands in a part. `kind` nil: where nobody expects it.
+private struct FoundName: Hashable {
+    let name: Int
+    let kind: ContentMention.Kind?
+}
+
 /// The names sheets had, in the ways they may be written.
 struct OldNames {
-    /// By `L2Fold`; with doubled apostrophes too.
-    let texts: [String]
+    /// Of every name, by `L2Fold`; with doubled apostrophes too.
+    let texts: [[String]]
+    /// The numbers of the names, in the order of the search.
+    private let owners: [Int]
     private let search: SubstringSearch
     private let shortest: Int
 
     init(_ names: [String]) {
-        texts = Array(
-            Set(
-                names.flatMap { name in [name, WrittenText.decoded(name)] }.flatMap { name in
-                    [L2Fold.of(name), L2Fold.of(name.replacing("'", with: "''"))]
-                }))
-        search = SubstringSearch(texts)
+        texts = names.map { name in
+            Array(
+                Set(
+                    [name, WrittenText.decoded(name)].flatMap { name in
+                        [L2Fold.of(name), L2Fold.of(name.replacing("'", with: "''"))]
+                    }))
+        }
+        owners = texts.enumerated().flatMap { index, own in own.map { _ in index } }
+        let all = texts.flatMap(\.self)
+        search = SubstringSearch(all)
         // folding makes a text shorter or longer, never by half
-        shortest = (texts.map(\.utf8.count).min() ?? 0) / 2
+        shortest = (all.map(\.utf8.count).min() ?? 0) / 2
     }
 
-    func areIn(_ text: String) -> Bool {
-        guard text.utf8.count >= shortest else { return false }
-        return [text, WrittenText.decoded(text)].contains { text in
+    /// Which of them are in the text.
+    func names(in text: String) -> Set<Int> {
+        guard text.utf8.count >= shortest else { return [] }
+        var names: Set<Int> = []
+        for text in Set([text, WrittenText.decoded(text)]) {
             var search = search
             // whoever cancelled the task does not read the answer
-            return !search.look(in: Array(L2Fold.of(text).utf8)) || search.found.contains(true)
+            guard search.look(in: Array(L2Fold.of(text).utf8)) else { return Set(owners) }
+            for (index, isFound) in search.found.enumerated() where isFound { names.insert(owners[index]) }
         }
+        return names
     }
+
+    func areIn(_ text: String) -> Bool { !names(in: text).isEmpty }
 }
 
 /// Looks for the old name in every attribute and every text of a part. Known are the places where a person writes words
@@ -232,7 +265,7 @@ private final class SheetNameReader: XMLEventHandler {
     private var place: [Place] = []
     /// All that is found in this part is of this kind.
     private var kind: ContentMention.Kind?
-    private(set) var found: Set<ContentMention.Kind?> = []
+    private(set) var found: Set<FoundName> = []
 
     init(_ names: OldNames, isRelationships: Bool) {
         self.names = names
@@ -288,31 +321,36 @@ private final class SheetNameReader: XMLEventHandler {
     /// `#'Old'!A1` is a place in this workbook; the address of another file is not our business.
     private func lookAtLink(_ name: String, _ value: String) {
         guard name == "Target", value.utf8.first == UInt8(ascii: "#") else { return }
-        if names.areIn(value) || names.areIn(ContentBook.decoded(value)) { found.insert(kind) }
+        add(value, kind)
+        add(ContentBook.decoded(value), kind)
+    }
+
+    private func add(_ text: String, _ kind: ContentMention.Kind?) {
+        for name in names.names(in: text) { found.insert(FoundName(name: name, kind: kind)) }
     }
 
     private func look(_ text: String, _ place: Place) {
         guard place != .words || kind != nil, names.areIn(text) else { return }
         guard kind == nil, place == .formula else {
-            found.insert(kind)
+            add(text, kind)
             return
         }
         var rest = ""
         for piece in WrittenFormula(text).pieces {
             switch piece.kind {
-            case .text: if names.areIn(piece.string) { found.insert(.formulaText) }
+            case .text: add(piece.string, .formulaText)
             case .sheet:
                 // `[1]Old!A1` is a sheet of another workbook, `[0]` is this one
                 let book = WrittenFormula.sheet(piece)?.book
-                if book == nil || book == "[0]", names.areIn(piece.string) { found.insert(nil) }
+                if book == nil || book == "[0]" { add(piece.string, nil) }
             case .bracket:
                 // a column of a table may have the same name; an array holds texts
-                if piece.bytes.first == UInt8(ascii: "{"), names.areIn(piece.string) { found.insert(.formulaText) }
+                if piece.bytes.first == UInt8(ascii: "{") { add(piece.string, .formulaText) }
             case .word: rest += names.areIn(piece.string) ? " " : piece.string  // the name of a range or a table
             case .error, .other: rest += piece.string
             }
         }
-        if names.areIn(rest) { found.insert(nil) }
+        add(rest, nil)
     }
 }
 

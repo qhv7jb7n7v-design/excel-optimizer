@@ -80,7 +80,8 @@ private struct Case {
             try #require(text.contains(change.old), "\(change.old)")
             copy[index].data = Array(text.replacing(change.old, with: change.new).utf8)
         }
-        let report = try await ContentL2.check(fixes, in: try PairFiles.books(parts, copy))
+        let books = try PairFiles.books(parts, copy)
+        let report = try await ContentL2.check(try await withTrueLines(fixes, in: books), in: books)
         return report.failures.map(\.reason)
     }
 

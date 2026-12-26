@@ -11,6 +11,15 @@ enum ContentL2 {
         return try await check.run()
     }
 
+    /// The same fixes with the places and the texts that are true of these two versions: for tests.
+    static func trueLines(
+        _ fixes: [ContentFix], in books: PairedBooks
+    ) async throws(CancellationError) -> [ContentFix] {
+        var check = ContentCheck(fixes, books, isKept: true)
+        _ = try await check.run()
+        return check.lines.expected
+    }
+
     /// `source`: the workbook as the preflight opened it. `copy`: the file that L1 has read and that the commit renames.
     static func check(
         _ fixes: [ContentFix], source: ZipPackage, copy: ReadOnlyFile, limits: ReadLimits
@@ -51,6 +60,7 @@ private struct ContentCheck {
     private let books: PairedBooks
     private let source: ContentBook
     private let rules: ContentRules
+    let lines: ContentLines
 
     private var failures: [ContentL2Failure] = []
     private var known: Set<ContentL2Failure> = []
@@ -64,11 +74,12 @@ private struct ContentCheck {
     private static let mostFailures = 1_000
     private static let longestOutline = 64 << 20
 
-    init(_ fixes: [ContentFix], _ books: PairedBooks) {
+    init(_ fixes: [ContentFix], _ books: PairedBooks, isKept: Bool = false) {
         self.fixes = fixes
         self.books = books
         source = ContentBook(books.source, limits: books.limits)
-        rules = ContentRules(source, names: Self.names(fixes, source))
+        lines = ContentLines(fixes, source, isKept: isKept)
+        rules = ContentRules(source, lines, names: Self.names(fixes, source))
         losses = Array(repeating: .none, count: fixes.count)
         isClearing = Array(repeating: false, count: fixes.count)
     }
@@ -156,6 +167,7 @@ private struct ContentCheck {
         }
 
         checkLosses()
+        try checkLines()
         let consequences = ContentConsequences(fixes, books, source, changed: changed)
         for failure in try await consequences.failures() where known.insert(failure).inserted {
             if self.failures.count < Self.mostFailures { self.failures.append(failure) }
@@ -248,6 +260,20 @@ private struct ContentCheck {
         }
     }
 
+    /// The person agreed to a place and to texts, so the line has to be true in all of them.
+    private mutating func checkLines() throws(CancellationError) {
+        do throws(SheetFormError) {
+            let (wrong, unknown) = try lines.finish()
+            let isKnown = failures.isEmpty
+            for index in wrong { fail(.otherText, fixes[index].edits.first?.part, Int32(index)) }
+            // what was not found in the copy has been told already
+            if isKnown { for index in unknown { fail(.notApplied, fixes[index].edits.first?.part, Int32(index)) } }
+        } catch {
+            if case .cancelled = error { throw CancellationError() }
+            fail(.unreadable, source.related("sharedStrings"))
+        }
+    }
+
     // MARK: one part
 
     private func sorted(_ refs: [Ref]) -> PartEdits {
@@ -291,7 +317,7 @@ private struct ContentCheck {
                     case .row(let number, let isPlain):
                         if isPlain { newRows.insert(number) } else { fail(.undeclared, part) }
                     case .reordered(let order) where Self.isRow(change.path):
-                        compareRow(part, change.path[1].index, order, &edits)
+                        compareRow(pair, change.path[1].index, order, &edits)
                     default:
                         if change.path.first?.name == "sheetData" {
                             fail(.undeclared, part)
@@ -319,7 +345,8 @@ private struct ContentCheck {
         path.count == 2 && path[0].name == "sheetData" && path[1].name == "row"
     }
 
-    private mutating func compareRow(_ part: PartName, _ row: Int, _ order: [Int], _ edits: inout PartEdits) {
+    private mutating func compareRow(_ pair: PartPair, _ row: Int, _ order: [Int], _ edits: inout PartEdits) {
+        let part = pair.part
         guard let refs = edits.rows.removeValue(forKey: row), refs.count == 1,
             case .reorder(let wanted) = edit(refs[0]).operation
         else {
@@ -332,6 +359,9 @@ private struct ContentCheck {
         }
         // `Alignment` told the cells by their addresses, and none of them has changed for this
         let fix = fixes[Int(refs[0].fix)]
+        // `sheetData` has no children but rows
+        let first = pair.source.stretches.firstIndex { $0.kind == .row } ?? 0
+        lines.row(Int(refs[0].fix), pair.source.stretches[first + row].detail, of: part)
         judge(fix.kind == .cellOrder ? .loses(.none) : ContentRules.unproven(fix, .data), refs[0].fix, part)
     }
 
@@ -347,6 +377,7 @@ private struct ContentCheck {
         {
             refs += edits.inCells[row[1].index]?.removeValue(forKey: index) ?? []
         }
+        let all = refs
         refs = withoutRepeats(refs)
         if let old = change.old, let new = change.new {
             if old.formula != nil, new.formula == nil { lostFormulas += 1 }
@@ -355,6 +386,10 @@ private struct ContentCheck {
                 for ref in refs { isClearing[Int(ref.fix)] = true }
                 if !refs.contains(where: { fixes[Int($0.fix)].recalculates }) {
                     fail(.recalculation, part, refs.first?.fix)
+                }
+                // every line that takes the value away says so, whatever the others of the cell do
+                for ref in all where !fixes[Int(ref.fix)].recalculates && clears(ref) {
+                    fail(.recalculation, part, ref.fix)
                 }
             }
         } else if change.old?.formula != nil {
@@ -390,6 +425,10 @@ private struct ContentCheck {
             fail(.notApplied, part, refs[error.id].fix)
             return true
         }
+        for (fix, own) in Dictionary(grouping: all, by: \.fix) {
+            let isTold = own.contains { if case .cell = edit($0).site { true } else { false } }
+            lines.cell(Int(fix), address, of: part, change.old, new, isTold: isTold)
+        }
         for (fix, own) in Dictionary(grouping: refs, by: \.fix) {
             let asked = own.map(edit)
             let fields = asked.filter { if case .cell = $0.site { true } else { false } }
@@ -402,6 +441,12 @@ private struct ContentCheck {
             }
         }
         return true
+    }
+
+    /// Another formula, or no value: a new name of a sheet alone calculates the same.
+    private func clears(_ ref: Ref) -> Bool {
+        guard case .cell(_, let field) = edit(ref).site, fixes[Int(ref.fix)].kind != .longSheetName else { return false }
+        return field == .formula || field == .value && edit(ref).operation == .remove
     }
 
     /// Two fixes of one cell may both ask for its value to go; that is one change.
@@ -427,7 +472,8 @@ private struct ContentCheck {
     // MARK: everything else
 
     private mutating func judge(
-        _ edit: ContentEdit, _ path: [NodeStep], in root: ObservedElement, _ fix: Int32, _ part: PartName
+        _ edit: ContentEdit, _ path: [NodeStep], in root: ObservedElement, _ fix: Int32, _ part: PartName,
+        isInCell: Bool = true
     ) {
         var chain = [root]
         for step in path {
@@ -435,7 +481,9 @@ private struct ContentCheck {
             guard children.indices.contains(step.index) else { return }
             chain.append(children[step.index])
         }
-        judge(rules.node(fixes[Int(fix)], Int(fix), ContentRules.Site(edit: edit, chain: chain)), fix, part)
+        let site = ContentRules.Site(edit: edit, chain: chain)
+        if !isInCell { lines.node(Int(fix), site) }
+        judge(rules.node(fixes[Int(fix)], Int(fix), site), fix, part)
     }
 
     private mutating func compareNodes(
@@ -465,7 +513,7 @@ private struct ContentCheck {
         }
         for ref in refs {
             guard case .node(let path) = edit(ref).site else { continue }
-            judge(edit(ref), path, in: old, ref.fix, part)
+            judge(edit(ref), path, in: old, ref.fix, part, isInCell: false)
         }
     }
 
