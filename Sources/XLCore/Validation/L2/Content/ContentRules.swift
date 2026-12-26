@@ -28,6 +28,7 @@ final class ContentRules {
     /// Of all sheets, as the copy calls them.
     let sheetNames: [String]
     private var sites: [Int: [Site]] = [:]
+    private var merged: [PartName: [String: Int]] = [:]
 
     /// `names`: the new name by the place in `sheets`.
     init(_ source: ContentBook, _ lines: ContentLines, names: [Int: String]) {
@@ -140,7 +141,8 @@ final class ContentRules {
 
     /// Its text is a number of a list that is shorter.
     func isLostString(_ cell: ObservedCell) -> Bool {
-        guard cell.type == "s", let count = source.sharedStrings, let index = Int(WrittenText.trimmed(cell.value ?? "")) else {
+        guard cell.type == "s", let count = source.sharedStrings, let index = Int(WrittenText.trimmed(cell.value ?? ""))
+        else {
             return false
         }
         return index >= count || index < 0
@@ -360,10 +362,10 @@ final class ContentRules {
             return Self.errors[old.uppercased()] == value
         // 22: an equal one stands before it
         case (.mergeOverlap, .remove):
-            guard element.name == "mergeCell", let area = element.attribute("ref"),
-                let index = Self.index(site)
+            guard element.name == "mergeCell", let area = element.attribute("ref"), let index = Self.index(site),
+                let list = site.parent
             else { return false }
-            return site.parent?.children.prefix(index).contains { $0.attribute("ref") == area } == true
+            return firstPlaces(of: list, in: site.edit.part)[area].map { $0 < index } == true
         case (.mergeOverlap, .setAttribute(let name, let value?)):
             let areas = Set(element.children.compactMap { $0.attribute("ref") })
             return element.name == "mergeCells" && name == XMLName(nil, "count") && value == String(areas.count)
@@ -384,7 +386,8 @@ final class ContentRules {
             let old = areas.map(WrittenFormula.text).joined(separator: ",")
             return areas.count > 1 && areas.allSatisfy(WrittenFormula.isArea) && isUntouched(old, text)
         // 32
-        case (.themeLost, .remove), (.customPartLost, .remove), (.propertiesLost, .remove): return isDeadLink(fix.kind, site)
+        case (.themeLost, .remove), (.customPartLost, .remove), (.propertiesLost, .remove):
+            return isDeadLink(fix.kind, site)
         // 3, 9, 10, K4
         case (.numberFormat, .setAttribute(let name, let value?)):
             guard name == XMLName(nil, "formatCode"), let old = element.attribute("formatCode") else { return false }
@@ -393,7 +396,8 @@ final class ContentRules {
             guard ["name", "rFont"].contains(element.name), name == XMLName(nil, "val"),
                 let old = element.attribute("val"), WrittenText.length(old) > 31
             else { return false }
-            let first = WrittenText.trimmed(String(old.split(separator: ";", omittingEmptySubsequences: false).first ?? ""))
+            let first = WrittenText.trimmed(
+                String(old.split(separator: ";", omittingEmptySubsequences: false).first ?? ""))
             return !value.isEmpty && WrittenText.length(value) <= 31
                 && (isSameText(value, first) || isSameText(value, WrittenText.start(of: old, limit: 31)))
         case (.fontSize, .setAttribute(let name, let value?)):
@@ -411,6 +415,16 @@ final class ContentRules {
         case (.longSheetName, let operation): return isRenamed(fix, site, operation)
         default: return false
         }
+    }
+
+    /// Where each area stands first. There may be as many fixes as merges, so the list is read once.
+    private func firstPlaces(of merges: ObservedElement, in part: PartName) -> [String: Int] {
+        if let known = merged[part] { return known }
+        let areas = merges.children.enumerated().compactMap { index, merge in merge.attribute("ref").map { ($0, index) }
+        }
+        let places = Dictionary(areas, uniquingKeysWith: { first, _ in first })
+        merged[part] = places
+        return places
     }
 
     private static func index(_ site: Site) -> Int? {
@@ -612,6 +626,15 @@ final class ContentRules {
         return isProven ? .loses(.none) : Self.unproven(fix, sites.map(Self.strictest).max() ?? .data)
     }
 
+    /// The sheets that have a name of their own, by the name.
+    private lazy var localNames: [String: [String]] = {
+        let list = source.workbook.flatMap(source.root)?.children.first { $0.name == "definedNames" }?.children ?? []
+        let names = list.compactMap { name in
+            name.attribute("localSheetId").map { ((name.attribute("name") ?? "").lowercased(), [$0]) }
+        }
+        return Dictionary(names, uniquingKeysWith: +)
+    }()
+
     /// 13. One name for every sheet, each with the old address on that sheet.
     private func isLocalized(_ sites: [Site], _ number: Int) -> Bool {
         guard let first = sites.first(where: { $0.element.name == "definedName" }) else { return false }
@@ -665,10 +688,7 @@ final class ContentRules {
         }
         let all = texts.sorted { Int($0.key) ?? 0 < Int($1.key) ?? 0 }.map(\.value).joined(separator: "\n")
         lines.note(number, before: .shown(name.text), after: .shown(all))
-        let existing =
-            (source.workbook.flatMap(source.root)?.children.first { $0.name == "definedNames" }?.children ?? [])
-            .filter { SheetRenames.isSame($0.attribute("name") ?? "", name.attribute("name") ?? "") }
-            .compactMap { $0.attribute("localSheetId") }
+        let existing = localNames[(name.attribute("name") ?? "").lowercased()] ?? []
         return (ids + existing).compactMap { Int($0) }.sorted() == Array(sheetNames.indices)
             && ids.count + existing.count == sheetNames.count
     }

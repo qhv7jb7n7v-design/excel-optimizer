@@ -10,14 +10,14 @@ struct PartPair: Sendable {
     let limits: PairWalk.Limits
 
     init(
-        part: PartName, source: PartStretches, copy: PartStretches, limits: PairWalk.Limits
+        part: PartName, source: PartStretches, copy: PartStretches, limits: PairWalk.Limits, hint: MatchHint? = nil
     ) throws(PairWalkError) {
         self.part = part
         self.source = source
         self.copy = copy
         self.limits = limits
         do throws(PairWalkError.Reason) {
-            changes = try StretchMatch.changes(source, copy, limit: limits.changes)
+            changes = try StretchMatch.changes(source, copy, limit: limits.changes, hint: hint)
         } catch {
             throw PairWalkError(reason: error, side: nil)
         }

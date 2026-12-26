@@ -304,7 +304,7 @@ private struct ContentCheck {
         var (newRows, filledRows): (Set<Int>, Set<Int>) = ([], [])
         let pair: PartPair
         do throws(PairWalkError) {
-            pair = try await PairWalk.compare(part, in: books)
+            pair = try await PairWalk.compare(part, in: books, hint: hint(edits.nodes))
             try Alignment.forEachChange(pair, in: books) { changes throws(PairWalkError) in
                 differences += changes.count
                 for change in changes {
@@ -339,6 +339,23 @@ private struct ContentCheck {
         } catch {
             try fail(error, part)
         }
+    }
+
+    /// Which children the list takes away or puts in, for a part where too many differ to find that out.
+    private func hint(_ refs: [Ref]) -> MatchHint {
+        var hint = MatchHint()
+        for ref in refs {
+            guard case .node(let path) = edit(ref).site, path.count <= 2 else { continue }
+            switch edit(ref).operation {
+            case .remove:
+                guard let last = path.last else { continue }
+                hint.lists[path.count == 1 ? nil : path[0].index, default: MatchHint.List()].gone.insert(last.index)
+            case .insert(_, let index) where path.count < 2:
+                hint.lists[path.first?.index, default: MatchHint.List()].new[index, default: 0] += 1
+            default: break
+            }
+        }
+        return hint
     }
 
     private static func isRow(_ path: [NodeStep]) -> Bool {
@@ -429,6 +446,7 @@ private struct ContentCheck {
             let isTold = own.contains { if case .cell = edit($0).site { true } else { false } }
             lines.cell(Int(fix), address, of: part, change.old, new, isTold: isTold)
         }
+        var children: [Int: [ObservedElement]] = [:]
         for (fix, own) in Dictionary(grouping: refs, by: \.fix) {
             let asked = own.map(edit)
             let fields = asked.filter { if case .cell = $0.site { true } else { false } }
@@ -437,7 +455,7 @@ private struct ContentCheck {
             }
             for one in asked {
                 guard case .node(let path) = one.site, let cell = change.old?.element else { continue }
-                judge(one, Array(path.dropFirst(3)), in: cell, fix, part)
+                judge(one, Array(path.dropFirst(3)), in: cell, fix, part, isInCell: true, &children)
             }
         }
         return true
@@ -445,7 +463,9 @@ private struct ContentCheck {
 
     /// Another formula, or no value: a new name of a sheet alone calculates the same.
     private func clears(_ ref: Ref) -> Bool {
-        guard case .cell(_, let field) = edit(ref).site, fixes[Int(ref.fix)].kind != .longSheetName else { return false }
+        guard case .cell(_, let field) = edit(ref).site, fixes[Int(ref.fix)].kind != .longSheetName else {
+            return false
+        }
         return field == .formula || field == .value && edit(ref).operation == .remove
     }
 
@@ -473,11 +493,13 @@ private struct ContentCheck {
 
     private mutating func judge(
         _ edit: ContentEdit, _ path: [NodeStep], in root: ObservedElement, _ fix: Int32, _ part: PartName,
-        isInCell: Bool = true
+        isInCell: Bool, _ known: inout [Int: [ObservedElement]]
     ) {
         var chain = [root]
         for step in path {
-            let children = chain[chain.count - 1].children
+            let parent = chain[chain.count - 1]
+            let children = known[parent.node] ?? parent.children
+            known[parent.node] = children
             guard children.indices.contains(step.index) else { return }
             chain.append(children[step.index])
         }
@@ -511,9 +533,11 @@ private struct ContentCheck {
             }
             return
         }
+        // a list may have as many children as there are fixes: each is read once
+        var children: [Int: [ObservedElement]] = [:]
         for ref in refs {
             guard case .node(let path) = edit(ref).site else { continue }
-            judge(edit(ref), path, in: old, ref.fix, part, isInCell: false)
+            judge(edit(ref), path, in: old, ref.fix, part, isInCell: false, &children)
         }
     }
 

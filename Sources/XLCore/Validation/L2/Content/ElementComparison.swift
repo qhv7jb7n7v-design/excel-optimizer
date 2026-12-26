@@ -8,24 +8,24 @@ struct ChildMatch {
     private(set) var removed: [Int] = []
     private(set) var inserted: [Int] = []
 
-    /// More cells than this in a table of costs are refused.
+    /// With more cells than this in a table of costs no likeness is looked for: all of it is gone or new.
     private static let mostCells = 1 << 20
 
     /// `isEqual`: the two say the same in the same bytes. Equal ones are paired first, in the longest common order; the
     /// rest by name and likeness; what still has no pair, wherever it stands: it was moved.
     init(
         _ old: [ObservedElement], _ new: [ObservedElement], isEqual: (Int, Int) -> Bool
-    ) throws(PairWalkError.Reason) {
+    ) {
         var (first, n, m) = (0, old.count, new.count)
         while first < min(n, m), isEqual(first, first) { first += 1 }
         while n > first, m > first, isEqual(n - 1, m - 1) { (n, m) = (n - 1, m - 1) }
         var equal = (0..<first).map { ($0, $0) }
-        equal += try Self.common(first..<n, first..<m, isEqual)
+        equal += Self.common(first..<n, first..<m, isEqual)
         equal += (0..<(old.count - n)).map { (n + $0, m + $0) }
 
         var (i, j) = (0, 0)
         for (a, b) in equal + [(old.count, new.count)] {
-            if i < a, j < b { pairs += try Self.alike(old, new, i..<a, j..<b) }
+            if i < a, j < b { pairs += Self.alike(old, new, i..<a, j..<b) }
             if a < old.count { pairs.append((a, b)) }
             (i, j) = (a + 1, b + 1)
         }
@@ -35,7 +35,7 @@ struct ChildMatch {
             // of equal ones side by side the first stay, whichever the search has found
             let kept = Self.leftmost(pairs.map(\.old)) { isEqualTwin(old, $0, $1) }
             for index in pairs.indices { pairs[index].old = kept[index] }
-        } else {
+        } else if removed.count * inserted.count <= Self.mostCells {
             addMoved(old, new, isEqual)
         }
         collectRest(old.count, new.count)
@@ -93,10 +93,10 @@ struct ChildMatch {
     /// The longest common subsequence, each pair as early as it can be.
     private static func common(
         _ old: Range<Int>, _ new: Range<Int>, _ isEqual: (Int, Int) -> Bool
-    ) throws(PairWalkError.Reason) -> [(Int, Int)] {
+    ) -> [(Int, Int)] {
         guard !old.isEmpty, !new.isEmpty else { return [] }
         let width = new.count + 1
-        guard old.count * width <= mostCells else { throw .tooManyChanges }
+        guard old.count * width <= mostCells else { return [] }
         // lengths of the rests
         var length = [Int32](repeating: 0, count: (old.count + 1) * width)
         var equal = [Bool](repeating: false, count: old.count * width)
@@ -127,7 +127,7 @@ struct ChildMatch {
     /// new.
     private static func alike(
         _ old: [ObservedElement], _ new: [ObservedElement], _ oldRange: Range<Int>, _ newRange: Range<Int>
-    ) throws(PairWalkError.Reason) -> [(old: Int, new: Int)] {
+    ) -> [(old: Int, new: Int)] {
         if oldRange.count == newRange.count,
             zip(oldRange, newRange).allSatisfy({ isSameText(old[$0].name, new[$1].name) }),
             oldRange.count == 1 || Set(oldRange.map { old[$0].name }).count == oldRange.count
@@ -135,7 +135,7 @@ struct ChildMatch {
             return zip(oldRange, newRange).map { ($0, $1) }
         }
         let width = newRange.count + 1
-        guard oldRange.count * width <= mostCells >> 4 else { throw .tooManyChanges }
+        guard oldRange.count * width <= mostCells >> 4 else { return [] }
         var costs = [Int](repeating: 0, count: (oldRange.count + 1) * width)
         var pairCosts = [Int?](repeating: nil, count: costs.count)
         for i in stride(from: oldRange.count, through: 0, by: -1) {
@@ -283,7 +283,7 @@ struct ElementComparison {
         _ old: ObservedElement, _ new: ObservedElement, _ path: [NodeStep], _ isSameContext: Bool
     ) throws(PairWalkError.Reason) {
         let (a, b) = (old.children, new.children)
-        let match = try ChildMatch(a, b) { isSameContext && isSameBytes(a[$0].bytes, b[$1].bytes) }
+        let match = ChildMatch(a, b) { isSameContext && isSameBytes(a[$0].bytes, b[$1].bytes) }
         for i in match.removed { add(path + [NodeStep(a[i].name, i)], .removed(a[i])) }
         for j in match.inserted {
             addNew(b[j], path, match.gap(before: j, of: a.count), isInOrder: Self.isInOrder(b, j))

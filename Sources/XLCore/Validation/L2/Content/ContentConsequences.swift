@@ -80,16 +80,16 @@ struct ContentConsequences {
         var renamed: [(name: String, fix: ContentFix)] = []
         var localizing: FixID?
         var local: [UInt64] = []
+        let defined =
+            source.workbook.flatMap(source.root)?.children.first { $0.name == "definedNames" }?.children ?? []
         for fix in fixes {
             for edit in fix.edits {
                 guard case .node(let path) = edit.site, path.count == 2 else { continue }
                 if fix.kind == .longSheetName, path[1].name == "sheet", let name = sheets[path[1].index] {
                     renamed.append((name, fix))
                 }
-                if fix.kind == .nameWithoutSheet, edit.operation == .remove, let workbook = source.workbook,
-                    let list = source.root(workbook)?.children, list.indices.contains(path[0].index),
-                    list[path[0].index].children.indices.contains(path[1].index),
-                    let name = list[path[0].index].children[path[1].index].attribute("name")
+                if fix.kind == .nameWithoutSheet, edit.operation == .remove, path[0].name == "definedNames",
+                    defined.indices.contains(path[1].index), let name = defined[path[1].index].attribute("name")
                 {
                     local.append(RemovedNames.hash(of: name))
                     localizing = localizing ?? fix.id

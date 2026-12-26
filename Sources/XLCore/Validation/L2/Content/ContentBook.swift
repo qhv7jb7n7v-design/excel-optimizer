@@ -192,10 +192,6 @@ final class ContentBook {
         contentType(of: $0)?.lowercased().hasSuffix("worksheet+xml") == true
     }.sorted()
 
-    func parts(ofType ending: String) -> [PartName] {
-        parts.values.filter { contentType(of: $0)?.lowercased().hasSuffix(ending) == true }.sorted()
-    }
-
     func stream(_ part: PartName) throws(PartReadError) -> any ByteSource { try package.stream(part) }
 
     private(set) lazy var externalLinks: Int = {
@@ -213,8 +209,13 @@ final class ContentBook {
 
     /// The number of the elements of this list of the styles; nil: there is no list.
     func styles(_ list: String) -> Int? {
-        related("styles").flatMap(root)?.children.first { $0.isNamed(.spreadsheetML, list) }?.children.count
+        styleLists[list]
     }
+
+    private lazy var styleLists: [String: Int] = {
+        let lists = related("styles").flatMap(root)?.children.filter { $0.isNamed(.spreadsheetML, $0.name) } ?? []
+        return Dictionary(lists.map { ($0.name, $0.children.count) }, uniquingKeysWith: { first, _ in first })
+    }()
 
     /// The size of the font of the style "Normal".
     private(set) lazy var mainFontSize: String? = {
