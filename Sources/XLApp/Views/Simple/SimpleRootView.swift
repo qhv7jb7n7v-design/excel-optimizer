@@ -24,6 +24,7 @@ struct SimpleRootView: View {
 
     private var model: OptimizationModel? { context.session.optimization }
     private var desk: SimpleDesk { context.desk }
+    private var words: Localizer { Localizer(language: language) }
 
     var body: some View {
         let shown = shown
@@ -43,6 +44,19 @@ struct SimpleRootView: View {
             }
         }
         .navigationTitle(report.file.name)
+        .alert(
+            words.t(.repairLeaveTitle),
+            isPresented: Binding(
+                get: { desk.asksToLeave(context.session) },
+                set: { if !$0 { desk.answerToLeave(false, session: context.session) } })
+        ) {
+            Button(words.t(.simpleAnother), role: .destructive) {
+                desk.answerToLeave(true, session: context.session)
+            }
+            Button(words.t(.optimizeConfirmCancel), role: .cancel) {}
+        } message: {
+            Text(words.t(.repairLeaveText))
+        }
         .preference(key: SimpleSaveOffered.self, value: offersSave(shown.chrome))
         .focusedSceneValue(\.simpleQuestions, questionsAction(shown.screen))
         .onChange(of: repairMoment) { before, now in

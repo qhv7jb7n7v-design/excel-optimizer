@@ -478,6 +478,8 @@ public enum UIKey: String, CaseIterable, Sendable {
     case repairKeep = "ui.repair.keep"
     case repairLeadMany = "ui.repair.lead.many"
     case repairLeadOne = "ui.repair.lead.one"
+    case repairLeaveText = "ui.repair.leave.text"
+    case repairLeaveTitle = "ui.repair.leave.title"
     case repairLeft = "ui.repair.left"
     case repairListCharacters = "ui.repair.list.characters"
     case repairListColumnLoss = "ui.repair.list.column.loss"

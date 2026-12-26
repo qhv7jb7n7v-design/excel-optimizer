@@ -298,6 +298,48 @@ private func compactBook(in folder: Workfolder) async throws -> URL {
         await bench.finish()
     }
 
+    /// Esc stops the repair; once more, it is "Another Workbook", which asks before the ticks are gone.
+    @Test func escTwiceDoesNotLoseTheTicks() async throws {
+        let gate = Latch()
+        let bench = try await Bench(gate: gate)
+        let session = bench.session
+        bench.tickAll()
+        bench.press(.next)
+        bench.press(try #require(bench.root.shown.chrome.back).action)
+        await gate.open()
+        await session.repair?.task?.value
+        bench.press(try #require(bench.root.shown.chrome.back).action)
+        #expect(bench.desk.asksToLeave(session) && session.repair?.canRepair == true)
+        bench.desk.answerToLeave(false, session: session)
+        #expect(!bench.desk.asksToLeave(session) && session.repair?.canRepair == true)
+        bench.press(.anotherBook)
+        bench.desk.answerToLeave(true, session: session)
+        #expect(session.isEmpty && !bench.desk.asksToLeave(session))
+        await bench.finish()
+    }
+
+    /// Nothing is ticked, or the ticks have done their work: no question.
+    @Test func nothingToLoseIsNotAskedAbout() async throws {
+        let untouched = try await Bench()
+        untouched.press(.anotherBook)
+        #expect(untouched.session.isEmpty)
+        await untouched.finish()
+
+        let named = try await Bench()
+        named.session.repair?.perform(.rename(RepairSamples.sheet, "Sales"))
+        named.press(.anotherBook)
+        #expect(!named.session.isEmpty && named.desk.asksToLeave(named.session))
+        await named.finish()
+
+        let saved = try await Bench()
+        await saved.repair()
+        saved.press(.save)
+        _ = try await saved.write()
+        saved.press(.anotherBook)
+        #expect(saved.session.isEmpty)
+        await saved.finish()
+    }
+
     @Test func cancellingTheListLeavesTheWorkbook() async throws {
         let gate = Latch()
         let bench = try await Bench(listGate: gate)

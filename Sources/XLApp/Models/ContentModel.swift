@@ -67,6 +67,14 @@ public final class ContentModel {
         if case .working = state { true } else { false }
     }
 
+    /// Another workbook would take the ticks and the typed names away. Not after the repair: they have done their work.
+    var hasAnswersToLose: Bool {
+        switch state {
+        case .choosing, .blocked, .failed: answers != RepairAnswers()
+        case .listing, .working, .repaired: false
+        }
+    }
+
     public func input(fileName: String, causes: [RepairCause]) -> RepairInput {
         RepairInput(
             fileName: fileName, state: state, answers: answers, causes: causes, questions: questions,

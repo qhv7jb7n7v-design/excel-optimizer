@@ -833,6 +833,38 @@
         }
       }
     },
+    "ui.repair.leave.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What you ticked and typed for this workbook will be lost. The original file is not changed."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отметки и новые имена листов для этой книги пропадут. Исходный файл не изменяется."
+          }
+        }
+      }
+    },
+    "ui.repair.leave.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go to another workbook?"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перейти к другой книге?"
+          }
+        }
+      }
+    },
     "ui.repair.left": {
       "localizations": {
         "en": {
