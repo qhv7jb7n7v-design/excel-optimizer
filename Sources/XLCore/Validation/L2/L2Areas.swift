@@ -283,32 +283,90 @@ enum L2Areas {
             }
             // a wrong type of the relationship must not hide a table: its first element tells
             guard let element = try L2RootHandler.element(of: part, package, limits) ?? named else { continue }
-            let handler = L2AreaHandler(element)
-            let summary = try XMLReader(vocabulary: handler.vocabulary, limits: limits)
-                .parse(try package.stream(part), handler: handler)
-            guard !summary.cancelled, !summary.stoppedEarly else { throw .xml(line: 0, column: 0, offset: 0) }
+            let handler = try read(part, element, package, limits)
             related.areas += handler.areas + handler.filterAreas
             related.pivotPriorities.formUnion(handler.priorities)
         }
         return related
     }
+
+    /// Whatever part of the source has the first element of notes, a table or a pivot table, or of a sheet, and no way
+    /// to its sheet or to the workbook: a damaged book may have lost the relationship and kept the part. Neither its
+    /// name nor its type is asked.
+    static func strays(
+        workbook: PartName, graph: PackageGraph, package: L2Package, limits: ReadLimits
+    ) throws(PartReadError) -> L2Strays {
+        func targets(of owner: PartName) -> [String] {
+            graph.relationships(from: owner).compactMap { relationship in
+                if case .part(let part) = relationship.target { part.asciiLowercased } else { nil }
+            }
+        }
+        let listed = Set(targets(of: workbook))
+        var strays = L2Strays()
+        var attached: Set<String> = []
+        var found: [(part: PartName, element: XMLName)] = []
+        for part in package.index.parts {
+            guard let kind = try L2RootHandler.kind(of: part, package, limits) else { continue }
+            if let element = L2AreaHandler.elements[kind] {
+                found.append((part, element))
+            } else if listed.contains(part.asciiLowercased) {
+                attached.formUnion(targets(of: part))
+            } else {
+                strays.sheets.append(part)
+            }
+        }
+        for (part, element) in found where !attached.contains(part.asciiLowercased) {
+            let handler = try read(part, element, package, limits)
+            strays.areas += handler.areas + handler.filterAreas
+        }
+        return strays
+    }
+
+    private static func read(
+        _ part: PartName, _ element: XMLName, _ package: any ReadOnlyPackage, _ limits: ReadLimits
+    ) throws(PartReadError) -> L2AreaHandler {
+        let handler = L2AreaHandler(element)
+        let summary = try XMLReader(vocabulary: handler.vocabulary, limits: limits)
+            .parse(try package.stream(part), handler: handler)
+        guard !summary.cancelled, !summary.stoppedEarly else { throw .xml(line: 0, column: 0, offset: 0) }
+        return handler
+    }
 }
 
-/// The element that holds the areas of a part, by the first element of the part; nil: another part, or unreadable.
+/// What nothing leads to any more.
+struct L2Strays: Sendable {
+    /// Nobody knows on which sheet, so on each.
+    var areas: [CellArea] = []
+    /// Their formulas may read the format of any cell (RANGE-001, 2.8), so no cell and no style of a line may go.
+    var sheets: [PartName] = []
+}
+
+/// What a part is by its first element; nil: another part, or unreadable.
 private final class L2RootHandler: XMLEventHandler {
     private static let kinds = [
         (root: XMLName(.spreadsheetML, "comments"), kind: "comments"),
         (root: XMLName(.spreadsheetML, "table"), kind: "table"),
         (root: XMLName(.spreadsheetML, "pivotTableDefinition"), kind: "pivotTable"),
         (root: XMLName(.threadedComments, "ThreadedComments"), kind: "ms:threadedComment"),
+        // sheets with formulas in their cells
+        (root: XMLName(.spreadsheetML, "worksheet"), kind: "worksheet"),
+        (root: XMLName(.spreadsheetML, "dialogsheet"), kind: "worksheet"),
+        (root: XMLName(.excel2006, "macrosheet"), kind: "worksheet"),
     ]
     private static let vocabulary = XMLVocabulary(kinds.map(\.root))
     private var kind: String?
 
-    /// Throws `limitExceeded`: a part we stopped reading ourselves may well be a table that Excel reads.
+    /// The element that holds the areas; nil: a part without them.
     static func element(
         of part: PartName, _ package: any ReadOnlyPackage, _ limits: ReadLimits
     ) throws(PartReadError) -> XMLName? {
+        try kind(of: part, package, limits).flatMap { L2AreaHandler.elements[$0] }
+    }
+
+    /// Throws `limitExceeded`: a part we stopped reading ourselves may well be a table that Excel reads.
+    static func kind(
+        of part: PartName, _ package: any ReadOnlyPackage, _ limits: ReadLimits
+    ) throws(PartReadError) -> String? {
         let handler = L2RootHandler()
         do throws(PartReadError) {
             _ = try XMLReader(vocabulary: vocabulary, limits: limits).parse(try package.stream(part), handler: handler)
@@ -316,7 +374,7 @@ private final class L2RootHandler: XMLEventHandler {
             if case .limitExceeded = error { throw error }
             return nil
         }
-        return handler.kind.flatMap { L2AreaHandler.elements[$0] }
+        return handler.kind
     }
 
     func start(_ element: borrowing XMLStartElement) -> XMLDirective {

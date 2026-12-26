@@ -239,6 +239,53 @@ private func replacing(_ find: String, with put: String, in name: String) -> Exe
         #expect(try JSONDecoder().decode(ExecutionReport.self, from: encoded) == report)
     }
 
+    /// A module that does not look for parts nothing leads to: C1 and A5 of the first sheet go. The archive has a part
+    /// with this markup, under a name and a type that say nothing.
+    @Test(
+        arguments: [
+            (
+                "<table xmlns=\"\(main)spreadsheetml/2006/main\" id=\"1\" displayName=\"T\" ref=\"A4:B5\"/>",
+                L2Check.undeclaredChange
+            ),
+            ("<table xmlns=\"\(main)spreadsheetml/2006/main\" id=\"1\" displayName=\"T\" ref=\"A1:B4\"/>", nil),
+            (
+                "<comments xmlns=\"\(main)spreadsheetml/2006/main\"><commentList><comment ref=\"C1\"/></commentList></comments>",
+                .undeclaredChange
+            ),
+            (
+                "<x:pivotTableDefinition xmlns:x=\"\(main)spreadsheetml/2006/main\"><x:location ref=\"A5:B9\"/></x:pivotTableDefinition>",
+                .undeclaredChange
+            ),
+            ("<worksheet xmlns=\"\(main)spreadsheetml/2006/main\"><sheetData/></worksheet>", .unreadable),
+            ("<table xmlns=\"\(main)spreadsheetml/2006/main\" ref=\"nowhere\"/>", .unreadable),
+            ("<table xmlns=\"other\" ref=\"A4:B5\"/>", nil),
+        ] as [(String, L2Check?)])
+    func partsNothingLeadsToKeepTheirCells(markup: String, check: L2Check?) async throws {
+        let plan = Book.plan([(first, try Rule().edit())])
+        let typed = parts().map { part -> PackagePart in
+            guard part.name == "[Content_Types].xml" else { return part }
+            let defaults = ["bin", "xml"].map {
+                "<Default Extension=\"\($0)\" ContentType=\"application/octet-stream\"/>"
+            }
+            return PackagePart(
+                part.name,
+                String(decoding: part.data, as: UTF8.self).replacing(
+                    "<Default ", with: defaults.joined() + "<Default ", maxReplacements: 1))
+        }
+        for more in [[PackagePart("xl/left.bin", markup)], [PackagePart("lost/a.xml", markup)]] {
+            let book = try Book(typed + more)
+            guard let check else {
+                #expect(try await book.write(plan).l2?.passed == true)
+                continue
+            }
+            #expect(try await book.refusal(plan).contains { $0.check == check })
+        }
+        // with the relationships of the first sheet gone, its own note protects A8 of the second one too
+        let alone = try Book(parts().filter { !$0.name.contains("sheet1.xml.rels") })
+        let found = try await alone.refusal(Book.plan([(second, try noteless())]))
+        #expect(found.contains(L2Difference(part: second, check: .undeclaredChange, row: 8)), "\(found)")
+    }
+
     /// The second sheet has no note, so A8 goes there.
     private func noteless() throws -> SheetEdit {
         var rule = Rule()
