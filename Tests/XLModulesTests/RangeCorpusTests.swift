@@ -241,21 +241,22 @@ private func expectSound(_ row: [String: Any], _ label: Comment) {
     }
 }
 
-@Suite("Operations of 0.3 over the fixtures and the corpora", .serialized)
+@Suite("Operations of 0.3 over the fixtures and the corpora")
 struct RangeCorpusTests {
     @Test("every RANGE fixture: written, L1, L2, nothing left", arguments: rangeModules)
     func fixtures(_ card: String) async throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "xlopt-range-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
-        var withTheRule = 0
-        for fixture in try expectations(card).keys.sorted() {
+        // small workbooks, each with a copy of its own: several at once
+        let written = try await atOnce(expectations(card).keys.sorted()) { fixture in
             let source = Fixtures.url("\(card)/\(fixture)")
             let row = try await row(corpus: card, name: fixture, source: source, folder: folder)
             expectSound(row, "\(card)/\(fixture)")
             let offered = row["offered"] as? [[String: String]] ?? []
-            if row["status"] as? String == "written", offered.contains(where: { $0["id"] == card }) { withTheRule += 1 }
+            return row["status"] as? String == "written" && offered.contains { $0["id"] == card }
         }
+        let withTheRule = written.filter(\.self).count
         #expect(withTheRule >= 3, "\(card)")
     }
 

@@ -102,8 +102,11 @@ private struct Repaired {
     }
 
     func report(_ copy: [PackagePart], _ fixes: [ContentFix]? = nil) async throws -> ContentL2Report {
-        try await ContentComparison().check(
-            result: ReadOnlyFile(bytes: zip(copy)), source: opened, mode: .repair, fixes: fixes ?? proposal.fixes)
+        try await report(ReadOnlyFile(bytes: zip(copy)), fixes ?? proposal.fixes)
+    }
+
+    func report(_ copy: ReadOnlyFile, _ fixes: [ContentFix]) async throws -> ContentL2Report {
+        try await ContentComparison().check(result: copy, source: opened, mode: .repair, fixes: fixes)
     }
 
     /// The parts that differ, in the names of the archive.
@@ -359,36 +362,37 @@ private let spoilings: [Spoiling] = [
 
 @Suite struct ContentShownTests {
     /// The fix does one thing and says another.
-    @Test func otherWordsThanWereWrittenAreRefused() async throws {
+    @Test(arguments: books) func otherWordsThanWereWrittenAreRefused(_ one: TamperCase) async throws {
+        let book = try await Repaired(one)
+        let copy = ReadOnlyFile(bytes: zip(book.copy))
+        var asked = 0
         var passed: [String: Set<FixKind>] = [:]
-        for one in books {
-            let book = try await Repaired(one)
-            let name = book.name
-            for (index, fix) in book.proposal.fixes.enumerated() {
-                func other(_ text: SensitiveText?) -> SensitiveText? {
-                    text.map { SensitiveText(value: $0.value + "1", sensitivity: $0.sensitivity) }
-                }
-                var lies = [("place", ContentFix(copying: fix, place: elsewhere(fix.place)))]
-                if fix.before != nil {
-                    lies.append(("other before", ContentFix(copying: fix, before: .some(other(fix.before)))))
-                    lies.append(("no before", ContentFix(copying: fix, before: .some(nil))))
-                }
-                if fix.after != nil {
-                    lies.append(("other after", ContentFix(copying: fix, after: .some(other(fix.after)))))
-                    lies.append(("no after", ContentFix(copying: fix, after: .some(nil))))
-                }
-                for (what, lie) in lies {
-                    var fixes = book.proposal.fixes
-                    fixes[index] = lie
-                    if try await book.report(book.copy, fixes).passed { passed[what, default: []].insert(fix.kind) }
-                }
+        for (index, fix) in book.proposal.fixes.enumerated() {
+            func other(_ text: SensitiveText?) -> SensitiveText? {
+                text.map { SensitiveText(value: $0.value + "1", sensitivity: $0.sensitivity) }
+            }
+            var lies = [("place", ContentFix(copying: fix, place: elsewhere(fix.place)))]
+            if fix.before != nil {
+                lies.append(("other before", ContentFix(copying: fix, before: .some(other(fix.before)))))
+                lies.append(("no before", ContentFix(copying: fix, before: .some(nil))))
+            }
+            if fix.after != nil {
+                lies.append(("other after", ContentFix(copying: fix, after: .some(other(fix.after)))))
+                lies.append(("no after", ContentFix(copying: fix, after: .some(nil))))
+            }
+            for (what, lie) in lies {
+                var fixes = book.proposal.fixes
+                fixes[index] = lie
+                asked += 1
+                if try await book.report(copy, fixes).passed { passed[what, default: []].insert(fix.kind) }
             }
         }
+        if runsAll { print("SHOWN \(book.name) \(asked) \(passed.count)") }
         for (what, kinds) in passed.sorted(by: { $0.key < $1.key }) where runsAll {
             print("SHOWN \(what): \(kinds.map(\.rawValue).sorted().joined(separator: " "))")
         }
         // the design (section 5) wants it of all
-        #expect(passed.isEmpty)
+        #expect(passed.isEmpty, "\(book.name)")
     }
 }
 
@@ -673,6 +677,29 @@ private func confessions(
     }
 }
 
+/// The lists in which one fix writes another value and type into its cell, under every name that could own up to it.
+private func otherValues(
+    _ fixes: [ContentFix], _ index: Int, _ part: PartName, _ address: CellAddress, _ type: String?, _ value: String
+) -> [[ContentFix]] {
+    let fix = fixes[index]
+    let own = fix.edits.filter { $0.site == fix.edits.first?.site || $0.site == .cell(address, .formula) }
+    let edits =
+        own.filter { if case .cell(_, .formula) = $0.site { true } else { false } }
+        + fix.edits.filter { if case .cell(address, _) = $0.site { false } else { true } } + [
+            ContentEdit(part: part, site: .cell(address, .value), operation: .setText(value)),
+            ContentEdit(part: part, site: .cell(address, .type), operation: type.map { .setText($0) } ?? .remove),
+        ]
+    let after = fix.after.map { _ in SensitiveText(value: value, sensitivity: .content) }
+    let kinds: [FixKind] = [.unsupportedFormula, .frozenFormula, .frozenResult, .frozenError, fix.kind]
+    return Set(kinds).flatMap { kind in
+        [after, fix.after].flatMap { confessions(fix, kind: kind, after: .some($0), edits: edits) }
+    }.map { lie in
+        var fixes = fixes
+        fixes[index] = lie
+        return fixes
+    }
+}
+
 /// The formula with one thing in it changed: every character, and the words of card GSHEET-002.
 private func otherFormulas(_ text: String) -> [String] {
     var found: Set<String> = []
@@ -764,40 +791,26 @@ extension ContentEdit {
         #expect(passed.isEmpty, "\(book.name): \(passed.keys.prefix(3))")
     }
 
-    /// Another value than the cell had, and the person is told of it.
+    /// Another value than the cell had, and the person is told of it. The values are independent of each other: one
+    /// prepared workbook serves them all at once.
     @Test(arguments: commons) func noOtherValueIsTaken(_ one: TamperCase) async throws {
         let book = try await Repaired(one)
-        var (asked, passed) = (0, [Passed: Int]())
-        for (index, fix) in book.proposal.fixes.enumerated() where fix.kind.mode == .adapt {
-            guard let first = fix.edits.first, case .cell(let address, _) = first.site else { continue }
-            let types: [String?] = [nil, "str", "e", "b", "n"]
-            for (type, value) in types.flatMap({ type in ["0", "1", "77", "#N/A", "", "x"].map { (type, $0) } }) {
-                let own = fix.edits.filter { $0.site == first.site || $0.site == .cell(address, .formula) }
-                let edits =
-                    own.filter { if case .cell(_, .formula) = $0.site { true } else { false } }
-                    + fix.edits.filter { if case .cell(address, _) = $0.site { false } else { true } } + [
-                        ContentEdit(part: first.part, site: .cell(address, .value), operation: .setText(value)),
-                        ContentEdit(
-                            part: first.part, site: .cell(address, .type),
-                            operation: type.map { .setText($0) } ?? .remove),
-                    ]
-                let after = fix.after.map { _ in SensitiveText(value: value, sensitivity: .content) }
-                let kinds: [FixKind] = [.unsupportedFormula, .frozenFormula, .frozenResult, .frozenError, fix.kind]
-                let lists = Set(kinds).flatMap { kind in
-                    [after, fix.after].flatMap { confessions(fix, kind: kind, after: .some($0), edits: edits) }
-                }.map { lie in
-                    var fixes = book.proposal.fixes
-                    fixes[index] = lie
-                    return fixes
-                }
-                let result = try await liesThatPass(book.opened, book.desk, lists)
-                asked += result.asked
-                for _ in result.passed {
-                    let text = "\(fix.before?.value ?? "") \(address) \(type ?? "") \(value)"
-                    passed[Passed(kind: fix.kind, edit: text), default: 0] += 1
-                }
-            }
+        let types: [String?] = [nil, "str", "e", "b", "n"]
+        let values = types.flatMap { type in ["0", "1", "77", "#N/A", "", "x"].map { (type, $0) } }
+        let places = book.proposal.fixes.enumerated().filter { $0.element.kind.mode == .adapt }.flatMap { place in
+            values.map { (index: place.offset, fix: place.element, type: $0.0, value: $0.1) }
         }
+        let results = try await atOnce(places) { index, fix, type, value -> (asked: Int, passed: Int, edit: Passed)? in
+            guard let first = fix.edits.first, case .cell(let address, _) = first.site else { return nil }
+            let lists = otherValues(book.proposal.fixes, index, first.part, address, type, value)
+            let result = try await liesThatPass(book.opened, book.desk, lists)
+            // the planner refuses to take away a type that the cell does not have; any other write must get to L2
+            #expect(result.asked == lists.count || result.asked == 0 && type == nil, "\(book.name): \(address)")
+            let text = "\(fix.before?.value ?? "") \(address) \(type ?? "") \(value)"
+            return (result.asked, result.passed.count, Passed(kind: fix.kind, edit: text))
+        }.compactMap(\.self)
+        let asked = results.reduce(0) { $0 + $1.asked }
+        let passed = Dictionary(results.filter { $0.passed > 0 }.map { ($0.edit, $0.passed) }, uniquingKeysWith: +)
         report("VALUE", book.name, asked, passed)
         #expect(passed.isEmpty, "\(book.name): \(passed.keys.prefix(3))")
     }
