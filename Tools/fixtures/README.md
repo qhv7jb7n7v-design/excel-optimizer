@@ -65,7 +65,7 @@ python3 -I Tools/fixtures/make_a09_fixtures.py excel <новая папка>    
 
 # REPAIR-001: ожидания написаны вручную по карте, repair001_reference.py выводит то же из самой книги
 python3 -I Tools/fixtures/make_repair001_fixtures.py generate Tests/Fixtures/REPAIR-001
-python3 -I Tools/fixtures/make_repair001_fixtures.py check Tests/Fixtures/REPAIR-001   # 153 книги, 43 лишние правки
+python3 -I Tools/fixtures/make_repair001_fixtures.py check Tests/Fixtures/REPAIR-001   # 173 книги, 43 лишние правки
 python3 -I Tools/fixtures/make_repair001_fixtures.py excel <новая папка>             # до и после, для проверки в Excel
 # A-04, STYLE-003, O-06: один генератор и один эталон (style_reference.py), только stdlib; папки Tests/Fixtures/{A-04,STYLE-003,STYLE-002,O-06}
 python3 -I Tools/fixtures/make_style_fixtures.py Tests/Fixtures

@@ -356,6 +356,55 @@ def simple():
     book("neg_properties_missing.xlsx", {k: v for k, v in F.book().items() if k != app}, note="Excel was not asked: no rule calls it a cause")
     book("neg_styles_missing.xlsx", {k: v for k, v in F.book().items() if k != STYLES}, left=[L(32, LINKS, "rId31", "noTarget")])
 
+    # what only its link has lost: the part is in the file, so nothing of it may be thrown away
+    strings_link = f'<Relationship Id="rId32" Type="{R}/sharedStrings" Target="sharedStrings.xml"/>'
+    unlinked = sub(F.book(), LINKS, strings_link, "")
+    for name, parts, why in (
+            ("no_link", unlinked, "elsewhere"),
+            ("other_link", sub(F.book(), LINKS, "/sharedStrings\"", "/strings\""), "elsewhere"),
+            ("other_name", {k.replace("sharedStrings", "texts"): v.replace("/xl/sharedStrings.xml", "/xl/texts.xml") if k == TYPES else v
+                            for k, v in unlinked.items()}, "elsewhere"),
+            ("other_root", sub(F.book(), STRINGS, f'"{F.MAIN}"', '"urn:other"'), "otherNames"),
+            ("one_unknown", sub(F.book(data={"F1": '<c r="F1" t="s"><v>99</v></c>'}), STRINGS, "</sst>", '<x:si xmlns:x="urn:other"/></sst>'), "otherNames"),
+            ("two_lists", add_part(F.book(data={"F1": '<c r="F1" t="s"><v>99</v></c>'}), "xl/more.xml", CT + "custom+xml",
+                                   F.XML + f'<!-- a list --><x:sst xmlns:x="{F.MAIN}"/>'), "elsewhere")):
+        book(f"neg_strings_{name}.xlsx", parts, left=[L("K1", S1, "Data", why)], note="the list of strings is in the file")
+    plain = {k: v for k, v in unlinked.items() if k != STRINGS}
+    plain = sub(plain, TYPES, f'<Override PartName="/{STRINGS}" ContentType="{SML}sharedStrings+xml"/>', "")
+    book("neg_strings_by_root.xlsx", {**plain, "xl/data1.xml": unlinked[STRINGS]}, left=[L("K1", S1, "Data", "elsewhere")],
+         note="nothing leads to the part, its type is that of any XML and its name says nothing")
+    book("neg_strings_unreadable.xlsx", {**plain, "xl/data1.xml": F.XML + "<!--" + " " * 70000 + "--><data/>"}, left=[L("K1", S1, "Data", "unreadable")],
+         note="the first tag is past the 64 KB that are looked into")
+    book("neg_theme_elsewhere.xlsx", sub(F.book(), LINKS, "theme/theme1.xml", "theme/theme9.xml"), left=[L(32, LINKS, "rId30", "elsewhere")])
+    item = F.XML + '<data xmlns="urn:data"/>'
+    linked = add_part(F.book(), "customXml/item1.xml", "application/xml", item, WORKBOOK, "customXml", "rId34")
+    book("neg_custom_xml_elsewhere.xlsx", sub({**F.book(), "customXml/item2.xml": item}, LINKS, "</Relationships>", custom + "</Relationships>"),
+         left=[L(32, LINKS, "rId35", "elsewhere")])
+    second = custom.replace("item1", "item2")
+    book("pos_custom_xml_second.xlsx", sub(linked, LINKS, "</Relationships>", second + "</Relationships>"),
+         E(32, "alreadyLost", LINKS, "rId35", "../customXml/item2.xml", ""), change={LINKS: [(second, "")]}, note="the first one has its own link")
+    moved = F.merges("A6:B6", "A6:B6")
+    book("neg_properties_elsewhere.xlsx", {k.replace("app.xml", "more.xml"): v for k, v in moved.items()}, repeat,
+         left=[L(32, "_rels/.rels", "rId3", "elsewhere")], note="under another name")
+    of_link = F.XML + f'<externalLink xmlns="{F.MAIN}"><externalBook><sheetNames><sheetName val="Data"/></sheetNames></externalBook></externalLink>'
+    link_type = SML + "externalLink+xml"
+    book("neg_link_not_listed.xlsx", add_part(F.book(names=[("Value", "[1]Data!$A$1")]), "xl/externalLinks/externalLink1.xml", link_type, of_link),
+         left=[L(37, WORKBOOK, "name Value", "elsewhere")])
+    listed = add_part(F.book(names=[("Value", "[2]Data!$A$1")]), "xl/externalLinks/externalLink1.xml", link_type, of_link, WORKBOOK, "externalLink", "rId34")
+    listed = sub(listed, WORKBOOK, "<definedNames>", '<externalReferences><externalReference r:id="rId34"/></externalReferences><definedNames>')
+    book("pos_name_lost_second_link.xlsx", listed, E(37, "alreadyLost", WORKBOOK, "name Value", "[2]Data!$A$1", "#REF!"),
+         change={WORKBOOK: [("[2]Data!$A$1", "#REF!")]}, note="the first link has its part and its number")
+    styles = F.book()[STYLES]
+    rule = F.book(after='<conditionalFormatting sqref="A1:A3"><cfRule type="expression" dxfId="99" priority="1"><formula>A1=1</formula></cfRule></conditionalFormatting>')
+    book("neg_rule_format_elsewhere.xlsx", {**rule, "xl/more.xml": styles}, left=[L(1, S1, "Data", "elsewhere")], note="other styles nothing leads to")
+    font = sub(F.book(), STYLES, 'fontId="1"', 'fontId="9"')
+    book("neg_font_elsewhere.xlsx", {**font, "xl/more.xml": styles}, left=[L("K4", STYLES, "", "elsewhere")])
+    book("neg_sheet_link_other_type.xlsx", {**lost, "xl/worksheets/more.xml": two[S2]}, left=[L(33, WORKBOOK, "Second", "ambiguous")],
+         note="another sheet under the type of any XML")
+    book("neg_sheet_link_twice.xlsx", sub(two, LINKS, link, link + link), left=[L(33, WORKBOOK, "Second", "twoLinks")])
+    book("neg_links_other_namespace.xlsx", sub(F.book(), LINKS, F.rels([]).split('xmlns="')[1].split('"')[0], "urn:other"),
+         left=[L(33, WORKBOOK, "Data", "otherNames")], note="a relationship written there would be none")
+
     # names
     used = {"F1": F.formula("F1", "Value+1", 2)}
     book("pos_name_empty_used.xlsx", F.book(names=[("Value", None)], data=used),
@@ -788,6 +837,9 @@ def candidates():
          loose=[S1], note="the heading with a formula stays as it is and does not stop the repair (waits for 116-a)")
     book("pos_heading_lost_string.xlsx", F.book(data={"B1": '<c r="B1" t="s"><v>99</v></c>'}, tables=table), E("K2", "noticeable", S1, "Data!B1", "", "Qty"),
          change={S1: [('<c r="B1" t="s"><v>99</v></c>', inline("B1", "Qty"))]}, loose=[S1], note="K1 and K2 in one cell are one edit")
+    whole = F.book(tables=table)
+    book("neg_heading_no_cells.xlsx", {**whole, S1: re.sub(r"<sheetData>.*</sheetData>", "", whole[S1], flags=re.S)},
+         left=[L("K2", S1, "Data", "noCells")], note="there is no list of rows to write a heading into")
     book("neg_heading_same_number.xlsx", F.book(data={"B1": '<c r="B1"><v>2026</v></c>'}, tables=F.table(["Name", "2026", "Code", "State"])),
          note="no cause until an experiment in Excel says otherwise (waits for 116-d)")
     cols, defaults = '<cols><col min="1" max="1" width="20" customWidth="1"/></cols>', '<sheetFormatPr defaultRowHeight="15"/>'

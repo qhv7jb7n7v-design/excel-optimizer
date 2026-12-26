@@ -127,13 +127,16 @@ private func kinds(_ cause: String, part: String, hasAfter: Bool) -> [FixKind]? 
 }
 
 private let codes: [String: String] = [
-    "3": "A-09.numberFormat", "4": "A-09.notNumber", "6": "A-09.pivotTypes", "8": "A-09.longSheetName",
+    "1": "A-09.missingRuleFormat", "3": "A-09.numberFormat", "4": "A-09.notNumber", "6": "A-09.pivotTypes",
+    "8": "A-09.longSheetName",
     "12": "A-09.longText", "13": "A-09.nameWithoutSheet", "14": "A-09.argumentCount", "15": "A-09.badAddress",
     "17": "A-09.validationTable", "20": "A-09.totalsRow", "21": "A-09.pivotError", "22": "A-09.mergeOverlap",
     "29": "A-09.validationLostSheet", "31": "A-01.noContentType",
     "32": "A-01.brokenRelationship", "33": "A-02.sheetPartMissing", "34": "A-02.duplicateSheetName",
-    "35": "A-09.cellOrder",
-    "K1": "A-09.lostString", "K5": "A-09.lostCellFormat", "K8": "A-09.calcChain", "K9": "A-09.tableName",
+    "35": "A-09.cellOrder", "37": "A-08.lostLinks",
+    "K1": "A-09.lostString", "K2": "A-09.emptyHeading", "K4": "A-09.lostFormatPart", "K5": "A-09.lostCellFormat",
+    "K8": "A-09.calcChain",
+    "K9": "A-09.tableName",
     "K10": "A-09.sharedFormula", "args": "A-09.missingArgument",
 ]
 

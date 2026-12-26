@@ -96,6 +96,9 @@ final class PlaceWalk: XMLEventHandler {
     private var open: [Open] = []
     private var cell: CellAddress?
     private var isCell = false
+    /// Of the open row; nil: it says none, or no number.
+    private var row: Int?
+    private var isRowUnknown = false
     private var isWorksheet = false
 
     init(minimum: Int, visit: @escaping (NamePlace, String, PlaceSite) -> Void) {
@@ -130,10 +133,16 @@ final class PlaceWalk: XMLEventHandler {
         }
         if isWorksheet, Self.cellIDs.contains(name) {
             // millions of them, and no attribute of theirs has a name
+            if name == Self.known.row, open.count == 3 {
+                let written = Self.attribute.address.map { element.integer($0) } ?? .absent
+                (row, isRowUnknown) = (written.value, written == .invalid)
+            }
             if name == Self.known.cell, open.count == 4, open[1].name == Self.known.data {
                 isCell = true
                 cell = Self.attribute.address.flatMap { element.cellAddress($0).value }
                     .flatMap { CellAddress(row: $0.row, column: $0.column) }
+                // an edit could not find it there
+                if isRowUnknown || row != nil && row != cell?.row { cell = nil }
             }
             return .proceed
         }

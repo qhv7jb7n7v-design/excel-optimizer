@@ -59,11 +59,17 @@ extension RepairRun {
         return try read(part, pass) ? pass.texts : nil
     }
 
-    /// How many shared strings there are; nil: the part cannot be read.
-    func stringCount() throws -> Int? {
-        guard let part = stringPart else { return 0 }
+    /// How many shared strings there are, or why nobody can tell: a text is lost only when no list of strings is
+    /// anywhere else in the file, and this one is read to its last item.
+    func stringCount() throws -> (count: Int?, reason: ContentLeftover.Reason) {
+        let part = stringPart
+        if let reason = try search.look(for: .strings, besides: Set([part].compactMap { $0 })).reason {
+            return (nil, reason)
+        }
+        guard let part else { return (0, .ambiguous) }
         let pass = StringTextPass([])
-        return try read(part, pass) ? pass.count : nil
+        guard try read(part, pass) else { return (nil, .unreadable) }
+        return (pass.isClear ? pass.count : nil, .ambiguous)
     }
 }
 
@@ -107,7 +113,7 @@ struct LongText {
 
 /// An empty run with another run after it. The last run may be empty.
 private final class RunPass: RepairPass {
-    private static let shared = RepairNames(["sst", "si", "r", "t"])
+    private static let shared = RepairNames(["sst", "si", "r", "rPr", "t"])
 
     private let part: PartName
     private let readsTexts: Bool
@@ -152,6 +158,8 @@ private final class RunPass: RepairPass {
             }
             (empty, hasText) = (nil, false)
         case (3, "t"): isInText = self.key(at: 2) == "r"
+        // what a run of nothing we know holds is not for us to throw away
+        case (3, let key) where key != "rPr" && self.key(at: 2) == "r": hasText = true
         default: break
         }
         if key == "t" { bytes.removeAll(keepingCapacity: true) }
@@ -234,12 +242,14 @@ private final class StringUsePass: RepairPass {
 }
 
 private final class StringTextPass: RepairPass {
-    private static let shared = RepairNames(["sst", "si", "r", "t"])
+    private static let shared = RepairNames(["sst", "si", "r", "t", "extLst"])
 
     private let wanted: Set<Int>
     private(set) var texts: [Int: String] = [:]
     private var number = -1
     var count: Int { number + 1 }
+    /// Nothing in the list is of a name we do not know: it may be a string.
+    private(set) var isClear = true
     private var isWanted = false
 
     init(_ wanted: Set<Int>) {
@@ -248,6 +258,7 @@ private final class StringTextPass: RepairPass {
     }
 
     override func opened(_ element: borrowing XMLStartElement, _ key: String) -> XMLDirective {
+        if element.depth < 2, key != (element.depth == 0 ? "sst" : "si"), key != "extLst" { isClear = false }
         if element.depth == 1, key == "si" {
             number += 1
             isWanted = wanted.contains(number)

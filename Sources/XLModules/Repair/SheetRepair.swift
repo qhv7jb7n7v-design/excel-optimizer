@@ -33,17 +33,31 @@ extension RepairRun {
     }
 
     private mutating func repairSheet(_ part: PartName) async throws {
-        let taken = take(Self.rulesOfSheets, of: part)
+        var taken = take(Self.rulesOfSheets, of: part)
         guard !taken.isEmpty else { return }
+        var questions = RepairQuestions()
+        if let cause = taken["missingRuleFormat"] {
+            let formats = try await formatCount()
+            questions.formatCount = formats.count
+            if formats.count == nil {
+                leaveAll(cause, formats.reason)
+                taken["missingRuleFormat"] = nil
+            }
+        }
+        if let cause = taken["lostString"] {
+            let strings = try stringCount()
+            questions.stringCount = strings.count
+            if strings.count == nil {
+                leaveAll(cause, strings.reason)
+                taken["lostString"] = nil
+            }
+        }
         let rules = Set(taken.keys)
         let hasHeadings = !rules.isDisjoint(with: ["emptyHeading", "otherHeading", "lostString", "notNumber"])
         let needsTables = hasHeadings || !rules.isDisjoint(with: ["totalsRow", "emptyFilterValue", "filterOrder"])
         let tables = needsTables ? try self.tables(of: part) : []
 
-        var questions = RepairQuestions()
         questions.rules = rules
-        questions.formatCount = try await StyleOpening.load(from: package, context: context).formatCount
-        if rules.contains("lostString") { questions.stringCount = try stringCount() }
         for table in tables {
             if hasHeadings { questions.watched.formUnion(headings(of: table).map(\.at)) }
             guard rules.contains("totalsRow"), table.hasTotals, let row = table.area?.lastRow else { continue }
@@ -53,6 +67,11 @@ extension RepairRun {
         let pass = SheetRepairPass(part: part, questions)
         guard try read(part, pass) else {
             for cause in taken.values { leaveAll(cause, .unreadable) }
+            return
+        }
+        // where a cell stands is not sure, and an edit names it by its address
+        guard !pass.isMalformed else {
+            for cause in taken.values { leaveAll(cause, .ambiguous) }
             return
         }
 
@@ -210,6 +229,9 @@ extension RepairRun {
         let cells = headings.map { pass.cells[$0.at] ?? RepairCell() }
         let numbers = cells.filter { $0.type == "s" && !$0.hasLostString }.compactMap { RepairTexts.index($0.value) }
         let texts = try strings(Set(numbers))
+        // a new cell needs a list of rows, and a part that is a sheet by its type too
+        let type = context.graph.contentTypes.contentType(of: part)?.lowercased()
+        let mayWrite = pass.hasData && type == Self.worksheetType
         // a formula there is no cause: what Excel does with it is not known, and it stays as it is
         for (heading, cell) in zip(headings, cells) where !cell.hasFormula {
             guard let text = Self.shownText(of: cell, texts) else { continue }
@@ -221,14 +243,18 @@ extension RepairRun {
             if cell.hasLostString { counts.add("lostString") }
             if cell.isNoNumber { counts.add("notNumber") }
             let place = place(heading.at.area, on: part)
-            guard !pass.repeated.contains(heading.at) else {
+            guard mayWrite, !pass.repeated.contains(heading.at) else {
                 found.leave(.opening(rule), .ambiguous, [place])
                 continue
             }
+            // a cell that shows a blank text does hold one
+            let isBlank = cell.hasLostString || text.isEmpty && !cell.hasValue
             found.add(
                 RepairDraft(
-                    kind: isEmpty ? .emptyHeading : .otherHeading, place: place,
-                    before: isEmpty ? nil : .content(text), after: .content(heading.name), loss: .noticeable,
+                    kind: isBlank ? .emptyHeading : .otherHeading,
+                    place: place,
+                    before: isBlank ? nil : .content(text), after: .content(heading.name),
+                    loss: .noticeable,
                     edits: [
                         ContentEdit(
                             part: part, site: .cell(heading.at, .content), operation: .setInlineString(heading.name))

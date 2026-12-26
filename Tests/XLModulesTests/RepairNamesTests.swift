@@ -597,3 +597,76 @@ func roundingIsJudged(_ formula: String, _ wanted: String) {
         }
     #expect(text == wanted)
 }
+
+// MARK: what cannot be told is left, before a list is shown
+
+@Test(
+    "The root is the first tag, whatever stands before it",
+    arguments: [
+        ("<sst/>", "sst"), ("\u{FEFF}<?xml version=\"1.0\"?>\n<!-- <a> -->\n<x:sst xmlns:x=\"u\">", "sst"),
+        ("<theme", nil), ("<!DOCTYPE a><a/>", nil), ("text", nil), ("", nil), ("<!-- open <sst/>", nil),
+        ("<?open <sst/>", nil),
+    ] as [(String, String?)])
+func rootIsRead(_ text: String, _ root: String?) {
+    #expect(PackageSearch.root(of: Array(text.utf8)) == root)
+    let units = text.utf16.flatMap { [UInt8($0 & 0xFF), UInt8($0 >> 8)] }
+    #expect(PackageSearch.root(of: units) == root)
+}
+
+@Test(
+    "A cell whose place is not sure is not corrected",
+    arguments: [
+        "<row r=\"1\"><c r=\"A1\"><c r=\"B1\"/><f>FLOOR(1,2,3)</f></c></row>",
+        "<row r=\"x\"><c r=\"A1\"><f>FLOOR(1,2,3)</f></c></row>",
+    ])
+func strangePlaceIsLeft(_ rows: String) async throws {
+    let repaired = try await repair(book("One", rows: rows))
+    #expect(repaired.proposal.fixes.isEmpty && left(repaired) == ["A-09.argumentCount ambiguous"])
+}
+
+@Test func nameOutsideItsListIsLeft() async throws {
+    let repaired = try await repair(
+        book("One", names: "</definedNames><definedName name=\"Rate\"/><definedNames>"))
+    #expect(repaired.proposal.fixes.isEmpty)
+}
+
+@Test func formulaInRowWithoutNumberKeepsTheSheetName() async throws {
+    let rows = "<row r=\"x\"><c r=\"A1\"><f>'\(old)'!B2+1</f><v>1</v></c></row>"
+    #expect(try await left(repair(book(rows: rows))) == ["A-09.longSheetName unknownMention"])
+}
+
+/// The diagnosis could not tell whether the copy is sound, so the list must not promise one.
+@Test func unreadableDrawingIsLeftOnlyNextToARepair() async throws {
+    let drawing = PackagePart("xl/drawings/drawing1.xml", "<not closed")
+    let merge = "<mergeCell ref=\"A1:B2\"/>"
+    let repaired = try await repair(
+        book("One", after: "<mergeCells count=\"2\">\(merge)\(merge)</mergeCells>", more: [drawing]))
+    #expect(left(repaired) == ["A-09.damagedPart unreadable"])
+    #expect(try await left(repair(book("One", more: [drawing]))).isEmpty)
+}
+
+@Test("A heading with a blank text of the list is another heading", arguments: ["", " "])
+func blankHeadingIsShown(_ text: String) async throws {
+    let strings = PackagePart("xl/sharedStrings.xml", "<sst xmlns=\"\(main)\"><si><t>\(text)</t></si></sst>")
+    let table = PackagePart(
+        "xl/tables/table1.xml",
+        "<table xmlns=\"\(main)\" id=\"1\" name=\"T\" displayName=\"T\" ref=\"A1:A2\">"
+            + "<tableColumns count=\"1\"><tableColumn id=\"1\" name=\"Qty\"/></tableColumns></table>")
+    let rels = PackagePart(
+        "xl/worksheets/_rels/sheet1.xml.rels",
+        "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
+            + "<Relationship Id=\"r1\" Type=\"\(office)/table\" Target=\"../tables/table1.xml\"/></Relationships>")
+    var parts = book(
+        "One", rows: "<row r=\"1\"><c r=\"A1\" t=\"s\"><v>0</v></c></row>",
+        after: "<tableParts count=\"1\"><tablePart xmlns:r=\"\(office)\" r:id=\"r1\"/></tableParts>",
+        more: [strings, table, rels],
+        links: "<Relationship Id=\"r9\" Type=\"\(office)/sharedStrings\" Target=\"sharedStrings.xml\"/>")
+    #expect(try await left(repair(parts)) == ["A-09.emptyHeading ambiguous"])
+    let sheet =
+        "<Override PartName=\"/xl/worksheets/sheet1.xml\" ContentType=\"application/"
+        + "vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>"
+    let types = String(decoding: parts[0].data, as: UTF8.self)
+    parts[0] = PackagePart("[Content_Types].xml", types.replacing("</Types>", with: sheet + "</Types>"))
+    let fix = try #require(try await repair(parts).proposal.fixes.first)
+    #expect(fix.kind == .otherHeading && fix.before?.value == text && fix.after?.value == "Qty")
+}
