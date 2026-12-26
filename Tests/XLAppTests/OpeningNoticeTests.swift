@@ -95,7 +95,7 @@ import Testing
         guard case .report(let result) = session.state else { throw ExportError.noReport }
         let screen = ReportPresenter(language: language).screen(result)
         let modules = screen.findingGroups.flatMap(\.rows).map(\.module)
-        #expect(modules.contains(language == .ru ? "Книга из Google Sheets" : "Workbook from Google Sheets"))
+        #expect(modules.contains(language == .ru ? "Книга из Google Таблиц" : "Workbook from Google Sheets"))
         #expect(!modules.contains("GSHEET-001") && !modules.contains("A-08"))
         #expect(screen.problems.first?.topic == .opening)
     }
