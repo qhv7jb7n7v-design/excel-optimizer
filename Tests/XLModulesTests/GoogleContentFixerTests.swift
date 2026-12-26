@@ -263,6 +263,74 @@ private func cell(_ address: String, _ formula: String, _ value: String?, type: 
         #expect(found.edits(of: "A2") == ["formula remove"] && found.edits(of: "A4").isEmpty)
     }
 
+    /// The group is not written the way we know: a formula Excel opens stays and is shown, another one is a leftover.
+    @Test(arguments: [
+        " t=\"shared\" si=\"3\"", " t=\"array\"", " t=\"array\" ref=\"A1\"", " t=\"array\" ref=\"B1:B2\"",
+        " t=\"array\" ref=\"B:B\"", " t=\"dataTable\" ref=\"B2\"", " ref=\"B2\"",
+    ])
+    func aGroupOfUnknownCells(mark: String) async throws {
+        let open = try await answer(export(row(2, cell("B2", "MINIFS(D1:D3,E1:E3,1)", "1", f: mark)))).proposal
+        #expect(open.fixes.isEmpty && open.leftovers.isEmpty)
+        #expect(Self.lines(open.notes) == ["B2 formula unreadable"])
+        let closed = try await answer(export(row(2, cell("B2", "SORT(D1:D3)", "1", f: mark)))).proposal
+        #expect(closed.fixes.isEmpty && closed.leftovers.map(\.reason) == [.unreadable] && closed.notes.isEmpty)
+    }
+
+    /// The cells of an array are the same, whatever corner is written first.
+    @Test func theCornersOfAnArray() async throws {
+        func book(_ area: String) -> [UInt8] {
+            export(
+                row(1, cell("A1", "UNIQUE(D1:D3)", "1", f: " t=\"array\" ref=\"\(area)\""), "<c r=\"B1\"><v>2</v></c>")
+                    + row(2, "<c r=\"A2\"><v>3</v></c><c r=\"B2\"><v>4</v></c>"))
+        }
+        let usual = try await answer(book("A1:B2")).proposal
+        #expect(usual.fixes.map(\.kind) == [.functionPrefix])
+        for area in ["B2:A1", "B1:A2", "A2:B1", "$A$1:$B$2"] {
+            #expect(try await answer(book(area)).proposal.fixes == usual.fixes, "\(area)")
+        }
+    }
+
+    /// `{A1:B`: Excel does not open the workbook, and a value would hide that the file is damaged.
+    @Test func aFormulaWithoutItsEnd() async throws {
+        let found = try await answer(
+            export(row(1, cell("A1", "SUM({D1:E", "1"), cell("B1", "SORT(D1:D3)", "1")))
+        ).proposal
+        #expect(found.fixes.map(\.kind) == [.functionPrefix] && !found.canStart)
+        #expect(found.leftovers.map(\.reason) == [.unreadable] && found.notes.isEmpty)
+        // no reason for Excel to refuse it is known
+        let open = try await answer(export(row(1, cell("A1", "SUM((D1", "1")))).proposal
+        #expect(open.leftovers.isEmpty && Self.lines(open.notes) == ["A1 formula unreadable"])
+        let rule =
+            "<conditionalFormatting sqref=\"A1\"><cfRule type=\"expression\" priority=\"1\">"
+            + "<formula>SUM({D1:E</formula></cfRule></conditionalFormatting>"
+        #expect(try await answer(export("", behind: rule)).proposal.leftovers.map(\.reason) == [.notSupported])
+    }
+
+    /// Which cell is meant nobody can tell, and the core would change another one.
+    @Test func cellsThatCannotBeFound() async throws {
+        let sort = cell("A1", "SORT(D1:D3)", "1")
+        for cells in [
+            row(1, "<c r=\"A1\"><v>1</v></c>", sort), row(1, sort, "<c r=\"A1\"><v>1</v></c>"),
+            row(1, sort) + row(1, sort), row(2, sort), row(1, sort) + row(2, "<c r=\"zz\"><v>1</v></c>"),
+            row(1, "<c r=\"A1\"><f>SUM(D1)</f><f>SORT(D1:D3)</f><v>1</v></c>"),
+        ] {
+            let found = try await answer(export(cells)).proposal
+            #expect(found.fixes.isEmpty && found.leftovers.map(\.cause.rawValue) == ["GSHEET-002.unreadableSheet"])
+        }
+        // in another order each of them is still the only one
+        let apart = row(2, "<c r=\"A2\"><v>1</v></c>") + row(1, "<c r=\"B1\"><v>1</v></c>", sort)
+        #expect(try await answer(export(apart)).proposal.canStart)
+        #expect(try await answer(export(row(1, sort), names: "")).proposal.canStart)
+    }
+
+    /// Nothing is no number: there is no value to put in place of the formula.
+    @Test func anEmptyValueIsNone() async throws {
+        for value in ["", "x", "NaN"] {
+            let found = try await answer(export(row(1, cell("A1", "INDEX(D1:E1)", value)))).proposal
+            #expect(found.fixes.isEmpty && found.leftovers.map(\.reason) == [.noSavedValue], "\(value)")
+        }
+    }
+
     @Test func theRestIsOneRowPerSheet() async throws {
         let found = try await answer(
             export(

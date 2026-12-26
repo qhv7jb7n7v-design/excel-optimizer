@@ -30,9 +30,15 @@ public struct GoogleContentFixer: ContentFixer {
 
         var policy = policy
         var places = GooglePlaces()
-        _ = try withoutActuallyEscaping(
-            { (name: NameTable.Definition) in places.add(name, isExport: isExport) },
-            do: { try NameTable.read(package.stream(workbook), limits: context.limits, each: $0) })
+        do {
+            _ = try withoutActuallyEscaping(
+                { (name: NameTable.Definition) in places.add(name, isExport: isExport) },
+                do: { try NameTable.read(package.stream(workbook), limits: context.limits, each: $0) })
+        } catch let error as PartReadError {
+            if case .io = error { throw error }
+            // whose workbook it is nobody can tell; the part itself is the matter of REPAIR-001
+            return ContentProposal(fixes: [])
+        }
         // a function of the workbook may answer to the name of the stand-in: then its result is not the constant
         let search = PackageSearch(package, context)
         if try places.namesStandIn || MacroPresence.isLikely(in: context) || search.mayHoldMacros() {
@@ -52,7 +58,15 @@ public struct GoogleContentFixer: ContentFixer {
                 let pass = GoogleSheetPass(policy: effective, isExport: isExport, isRepair: isRepair)
                 _ = try readXML(
                     package.stream(part), vocabulary: GoogleSheetPass.vocabulary, limits: limits, handler: pass)
-                return pass.finish()
+                var sheet = pass.finish()
+                let suspects = sheet.suspects
+                if !suspects.isEmpty {
+                    let counter = RepeatedCells(among: suspects)
+                    _ = try readXML(
+                        package.stream(part), vocabulary: RepeatedCells.vocabulary, limits: limits, handler: counter)
+                    if counter.isFound { sheet.isUnclear = true }
+                }
+                return sheet
             }
         }
 
@@ -61,7 +75,12 @@ public struct GoogleContentFixer: ContentFixer {
         if !asked.isAnywhere, sheets.contains(where: { $0?.hasFrozen == true }) {
             // a table, a chart, a sheet nothing leads to
             for part in try search.markup() where !seen.contains(part) {
-                if try GoogleAsked.mayAsk(package.stream(part)) { asked.isAnywhere = true }
+                do {
+                    if try GoogleAsked.mayAsk(package.stream(part)) { asked.isAnywhere = true }
+                } catch let error as PartReadError {
+                    if case .io = error { throw error }
+                    asked.isAnywhere = true
+                }
             }
         }
         var list = GoogleFixList(asked: asked)
@@ -245,8 +264,17 @@ struct GooglePlaces {
             guard !change.closes else { return .closes }
             // `MINIFS` in a rule: the workbook opens, the rule does not work
             return .opens(Set(change.notices.map(Remark.init)).union([Remark(.formula, .outsideCells)]))
-        case .unchanged(let notices): return .opens(Set(notices.map(Remark.init)))
+        case .unchanged(let notices):
+            return keepsClosed(formula, notices) ? .closes : .opens(Set(notices.map(Remark.init)))
         }
+    }
+
+    /// Whether the diagnosis says that Excel does not open a workbook with this formula, though we leave it: its braces
+    /// do not end, or it is too deep to be read.
+    fileprivate static func keepsClosed(_ formula: String, _ notices: Set<GoogleNotice>) -> Bool {
+        guard !notices.isEmpty else { return false }
+        let verdict = GoogleForms.verdict(FormulaLexer.tokens(of: formula), Array(formula.utf8), isExport: true)
+        return !verdict.marks.isDisjoint(with: .wontOpen)
     }
 }
 
@@ -292,11 +320,22 @@ struct GoogleSheet: Sendable {
     /// The other cells of frozen results, each with its saved value; no reason to list them one by one.
     fileprivate(set) var rest: [CellAddress] = []
     fileprivate(set) var impossible: [CellAddress] = []
+    /// Excel does not accept the formula, and we cannot tell what it is or which cells it is for.
+    fileprivate(set) var unfit: [CellAddress] = []
     fileprivate(set) var asked = GoogleAsked()
-    /// A formula to change stands in a cell without a readable address.
+    /// A formula to change stands in a cell without a readable address or in one of two cells with the same address,
+    /// some cell has two formulas, or there is something to change in a sheet with a cell in the wrong row.
     fileprivate(set) var isUnclear = false
     /// A rule or a data validation with a formula Excel does not accept.
     fileprivate(set) var hasClosedPlace = false
+    /// Cells that come after one with a greater address: only among them may be the second one of an address.
+    fileprivate(set) var late: Set<CellAddress> = []
+
+    /// The late cells whose formula is to be changed.
+    fileprivate var suspects: Set<CellAddress> {
+        guard !late.isEmpty, !isUnclear else { return [] }
+        return late.intersection(rest).union(found.flatMap { late.intersection($0.cells) })
+    }
 
     fileprivate var hasFrozen: Bool {
         !rest.isEmpty
@@ -315,7 +354,7 @@ private struct GoogleFixList {
     init(asked: GoogleAsked) { self.asked = asked }
 
     func leftover(_ reason: ContentLeftover.Reason, _ place: ContentPlace) -> ContentLeftover {
-        // Excel may well open a sheet that we fail to read
+        // Excel may well open a sheet that we fail to read, or a group with a mark we do not understand
         let cause = reason == .unreadable ? "GSHEET-002.unreadableSheet" : "GSHEET-001.mayNotOpen"
         return ContentLeftover(cause: FindingCode(rawValue: cause), reason: reason, place: place)
     }
@@ -337,6 +376,10 @@ private struct GoogleFixList {
         if let area = CellArea(around: sheet.impossible) {
             leftovers.append(
                 leftover(.noSavedValue, .cells(sheet: key, name: name, range: area, count: sheet.impossible.count)))
+        }
+        if let area = CellArea(around: sheet.unfit) {
+            leftovers.append(
+                leftover(.unreadable, .cells(sheet: key, name: name, range: area, count: sheet.unfit.count)))
         }
 
         var rows: [(first: CellAddress, fix: ContentFix)] = []
@@ -505,8 +548,29 @@ extension ContentEdit {
 
 // MARK: - the sheet
 
+/// Whether one of a few addresses stands in the sheet twice: which of the two cells is meant nobody can tell.
+private final class RepeatedCells: XMLEventHandler {
+    private static let (cell, reference) = (XMLName(.spreadsheetML, "c"), XMLName(nil, "r"))
+    static let vocabulary = XMLVocabulary([cell, reference])
+    private static let (cellID, referenceID) = (vocabulary.id(of: cell), vocabulary.id(of: reference))
+
+    private var left: Set<CellAddress>
+    private let wanted: Set<CellAddress>
+    private(set) var isFound = false
+
+    init(among wanted: Set<CellAddress>) { (self.wanted, left) = (wanted, wanted) }
+
+    func start(_ element: borrowing XMLStartElement) -> XMLDirective {
+        guard element.name == Self.cellID, let id = Self.referenceID, let found = element.cellAddress(id).value,
+            let address = CellAddress(row: found.row, column: found.column), wanted.contains(address)
+        else { return .proceed }
+        if left.remove(address) == nil { isFound = true }
+        return .proceed
+    }
+}
+
 private final class GoogleSheetPass: XMLEventHandler {
-    private static let cell = XMLName(.spreadsheetML, "c")
+    private static let (row, cell) = (XMLName(.spreadsheetML, "row"), XMLName(.spreadsheetML, "c"))
     private static let formula = XMLName(.spreadsheetML, "f")
     private static let value = XMLName(.spreadsheetML, "v")
     private static let others =
@@ -514,10 +578,11 @@ private final class GoogleSheetPass: XMLEventHandler {
     private static let (reference, type, index, area) = (
         XMLName(nil, "r"), XMLName(nil, "t"), XMLName(nil, "si"), XMLName(nil, "ref")
     )
-    static let vocabulary = XMLVocabulary([cell, formula, value, reference, type, index, area] + others)
-    private static let (cellID, formulaID, valueID) = (
-        vocabulary.id(of: cell), vocabulary.id(of: formula), vocabulary.id(of: value)
+    static let vocabulary = XMLVocabulary([row, cell, formula, value, reference, type, index, area] + others)
+    private static let (rowID, cellID, formulaID, valueID) = (
+        vocabulary.id(of: row), vocabulary.id(of: cell), vocabulary.id(of: formula), vocabulary.id(of: value)
     )
+    private static let marks = [area, index]
     private static let otherIDs = Set(others.compactMap(vocabulary.id(of:)))
 
     private enum Group {
@@ -531,6 +596,7 @@ private final class GoogleSheetPass: XMLEventHandler {
         let cell: CellAddress?
         let formula: String
         let saved: GoogleSaved?
+        let hasArea: Bool
         var cells: [CellAddress] = []
         var values = FirstValues()
         /// Every cell of the group has a value to keep.
@@ -579,6 +645,11 @@ private final class GoogleSheetPass: XMLEventHandler {
     private var edits = 0
 
     private var address: CellAddress?
+    private var row = 0
+    /// `<row r="2"><c r="A1">`, `<c r="zz">`: the core looks for a cell in its row.
+    private var hasStrayCell = false
+    /// The greatest address so far.
+    private var last: CellAddress?
     private var cellType: String?
     private var group = Group.none
     /// nil: the cell has no formula.
@@ -597,21 +668,29 @@ private final class GoogleSheetPass: XMLEventHandler {
             Self.vocabulary.id(of: name).flatMap { element.attribute($0) }
         }
         switch name {
+        case Self.rowID:
+            row = Self.vocabulary.id(of: Self.reference).flatMap { element.integer($0).value } ?? row + 1
         case Self.cellID:
             address = nil
             if let id = Self.vocabulary.id(of: Self.reference), let found = element.cellAddress(id).value {
                 address = CellAddress(row: found.row, column: found.column)
             }
+            if address.map({ $0.row != row }) ?? (attribute(Self.reference) != nil) { hasStrayCell = true }
+            if let address, let last, address <= last { sheet.late.insert(address) } else { last = address ?? last }
             cellType = attribute(Self.type)
             (text, saved, group) = (nil, nil, .none)
         case Self.formulaID:
+            if text != nil { sheet.isUnclear = true }
             text = ""
             switch attribute(Self.type) {
-            case nil, "normal": group = .none
+            // `<f ref="A1">`: a mark of a group without the group
+            case nil, "normal": group = Self.marks.allSatisfy { attribute($0) == nil } ? .none : .array(nil)
             case "shared":
                 group = .shared(attribute(Self.index) ?? "", hasArea: attribute(Self.area) != nil)
             // the reference of a data table has no text
-            default: group = .array(attribute(Self.area).flatMap(KeepAreas.area))
+            default:
+                let isArray = attribute(Self.type) == "array"
+                group = .array(isArray ? attribute(Self.area).flatMap(arrayArea) : nil)
             }
             return .collectText
         case Self.valueID where text != nil || array != nil: return .collectText
@@ -645,6 +724,18 @@ private final class GoogleSheetPass: XMLEventHandler {
         return .proceed
     }
 
+    /// The cells of an array, in whatever order its corners are written; nil: the cell with the formula is not the
+    /// first of them, or `A:A`. Whose result such a formula is nobody can tell.
+    private func arrayArea(_ text: String) -> CellArea? {
+        guard let address, let area = KeepAreas.area(text), area.firstRow == address.row,
+            area.firstColumn == address.column,
+            text.split(separator: ":").allSatisfy({
+                $0.utf8.contains { 0x30...0x39 ~= $0 } && $0.utf8.contains { $0 | 0x20 > 0x60 }
+            })
+        else { return nil }
+        return area
+    }
+
     /// The array that is waiting for the value of this cell.
     private var array: Int? {
         guard !arrays.isEmpty, let address, let index = arrayColumns[address.column],
@@ -658,7 +749,9 @@ private final class GoogleSheetPass: XMLEventHandler {
         arrays[index].values.add(cell, savedValue.flatMap(ContentValue.init))
         // a text of the list of strings is a value too, only not at hand
         let isInOrder = arrays[index].last.map { $0 < cell } ?? true
-        if saved == nil || cellType == "e" || !isInOrder { arrays[index].isWhole = false }
+        if saved == nil || cellType == "e" || cellType != "str" && saved?.isEmpty == true || !isInOrder {
+            arrays[index].isWhole = false
+        }
         arrays[index].last = cell
     }
 
@@ -681,7 +774,7 @@ private final class GoogleSheetPass: XMLEventHandler {
         case .shared(let number, let hasArea) where formula.isEmpty || hasArea || open[number] == nil:
             if !formula.isEmpty {
                 open[number] = shared.count
-                shared.append(Shared(cell: address, formula: formula, saved: value))
+                shared.append(Shared(cell: address, formula: formula, saved: value, hasArea: hasArea))
                 sheet.asked.add(formula, isFixed: false)
             }
             // a cell without its group has no formula anyone knows
@@ -699,20 +792,22 @@ private final class GoogleSheetPass: XMLEventHandler {
         case .none, .array, .shared:
             guard !formula.isEmpty else { return }
             var area: CellArea?
-            var isGroup = true
+            var (isGroup, isFit) = (true, false)
             switch group {
-            case .none: isGroup = false
-            case .array(let found): area = found
+            case .none: (isGroup, isFit) = (false, true)
+            case .array(let found): (area, isFit) = (found, found != nil)
+            // the text of a cell in a group that has another one: the core does not change it
             case .shared: break
             }
             sheet.asked.add(formula, isFixed: true)
-            judge(formula, value, at: address, isGroup: isGroup, area: area)
+            judge(formula, value, at: address, isGroup: isGroup, isFit: isFit, area: area)
         }
     }
 
+    /// - Parameter isFit: the group is written as it should be: the cells of an array, the area of a shared formula.
     private func judge(
-        _ formula: String, _ value: GoogleSaved?, at address: CellAddress?, isGroup: Bool, area: CellArea? = nil,
-        cells: [CellAddress]? = nil, isSaved: Bool = true, values: [ContentValue] = []
+        _ formula: String, _ value: GoogleSaved?, at address: CellAddress?, isGroup: Bool, isFit: Bool,
+        area: CellArea? = nil, cells: [CellAddress]? = nil, isSaved: Bool = true, values: [ContentValue] = []
     ) {
         guard isExport || formula.contains("DUMMYFUNCTION"), edits <= ContentEdit.maximumCount else { return }
         if !isExport, GoogleFrozenFormula(formula) == nil {
@@ -725,7 +820,19 @@ private final class GoogleSheetPass: XMLEventHandler {
         var answer = GoogleFormulaAdapter.answer(to: formula, saved: value, isGroup: isGroup, policy: policy)
         // the workbook opens with it, so the repair has nothing to say of it
         if isRepair, case .change(let change) = answer, !change.closes { answer = .unchanged(change.notices) }
-        if case .unchanged(let notices) = answer {
+        var isUnfit = false
+        switch answer {
+        case .unchanged(let notices): isUnfit = isExport && GooglePlaces.keepsClosed(formula, notices)
+        case .change(let change) where !isFit:
+            isUnfit = change.closes
+            answer = .unchanged(change.notices.union([.unreadable]))
+        default: break
+        }
+        if isUnfit, let address {
+            sheet.unfit.append(address)
+            return
+        }
+        if case .unchanged(let notices) = answer, !isUnfit {
             note(notices, formula, cells ?? [address].compactMap(\.self), area)
             return
         }
@@ -779,10 +886,12 @@ private final class GoogleSheetPass: XMLEventHandler {
     /// A shared string is not looked up: Google and Excel write the text of a formula into the cell itself.
     private var savedValue: GoogleSaved? {
         guard let saved else { return nil }
+        // `<v/>` and `x` are no numbers
+        let word = saved.filter { !" \t\r\n".contains($0) }
         return switch cellType {
-        case nil, "n": .number(saved)
+        case nil, "n": Double(word).flatMap { $0.isFinite ? .number(saved) : nil }
         case "str": .text(saved)
-        case "b": .boolean(saved == "1" || saved == "true")
+        case "b": ["0", "1", "false", "true"].contains(word) ? .boolean(word == "1" || word == "true") : nil
         case "e": .error(saved)
         default: nil
         }
@@ -791,7 +900,8 @@ private final class GoogleSheetPass: XMLEventHandler {
     func finish() -> GoogleSheet {
         for group in shared {
             judge(
-                group.formula, group.saved, at: group.cell, isGroup: true, cells: group.cells, isSaved: group.isSaved,
+                group.formula, group.saved, at: group.cell, isGroup: true, isFit: group.hasArea, cells: group.cells,
+                isSaved: group.isSaved,
                 values: group.values.all)
         }
         for array in arrays {
@@ -804,6 +914,7 @@ private final class GoogleSheetPass: XMLEventHandler {
             sheet.found.append(found)
         }
         sheet.found.sort { $0.cell < $1.cell }
+        if hasStrayCell, !sheet.found.isEmpty || !sheet.rest.isEmpty { sheet.isUnclear = true }
         return sheet
     }
 }

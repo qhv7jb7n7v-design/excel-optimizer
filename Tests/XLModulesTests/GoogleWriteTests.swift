@@ -191,6 +191,40 @@ private final class CellLines: XMLEventHandler {
         }
     }
 
+    /// The corners in another order go through; a formula that stands outside of its cells does not, whatever is said.
+    @Test func theAreaOfAnArray() async throws {
+        func array(_ address: String, _ area: String) throws -> URL {
+            try made(
+                "<row r=\"1\"><c r=\"A1\"><f t=\"array\" ref=\"\(area)\">UNIQUE(D1:D3)</f><v>1</v></c></row>"
+                    .replacing("A1\"><f", with: "\(address)\"><f").replacing(
+                        "r=\"1\"", with: "r=\"\(address.dropFirst())\""))
+        }
+        let honest = try await Book(array("A1", "A3:A1"))
+        #expect(try await honest.write().passed)
+        var places: [ContentPlace] = []
+        for (address, area) in [("A1", "A1"), ("A1", "A1:A2"), ("A2", "A2"), ("A2", "A3:A2")] {
+            places += try await Book(array(address, area)).proposal.fixes.map(\.place)
+        }
+        #expect(places.count == 4)
+        for area in ["A1", "A1:A2", "B2"] {
+            var book = try await Book(array("A2", area))
+            #expect(book.proposal.fixes.isEmpty)
+            let address = try #require(CellAddress(row: 2, column: 1))
+            for place in places {
+                book.proposal = ContentProposal(
+                    fixes: honest.proposal.fixes.map { fix in
+                        ContentFix(
+                            id: fix.id, place: place, before: fix.before, after: fix.after, loss: fix.loss,
+                            consequences: fix.consequences,
+                            edits: fix.edits.map {
+                                ContentEdit(part: $0.part, site: .cell(address, .formula), operation: $0.operation)
+                            })
+                    })
+                #expect(try await !book.write().passed, "\(area)")
+            }
+        }
+    }
+
     /// The words of another checkbox: a formula that became a value was shown as a formula that was rewritten.
     @Test func theKindHasToBeTheRightOne() async throws {
         for (name, _) in try Self.books() {

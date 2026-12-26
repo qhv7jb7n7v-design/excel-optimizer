@@ -143,6 +143,10 @@ final class ContentRules {
         else { return .wrong }
         let group = before.attributes["t"] == "shared" ? source.sharedFormula(at: address, of: sheet) : nil
         guard before.attributes["t"] != "shared" || group != nil else { return .wrong }
+        // the line names the cells of the array: the one that is changed has to be the first of them
+        if before.attributes["t"] == "array", ContentBook.arrayArea(before.attributes["ref"], at: address) == nil {
+            return .wrong
+        }
         if let after = new.formula {
             guard changesFormulaAlone(edits), before.attributes == after.attributes,
                 let rewrite = GoogleFormulaCheck.rewrite(from: before.text, to: after.text), let step = rewrite.step
