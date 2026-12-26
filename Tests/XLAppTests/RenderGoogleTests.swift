@@ -12,7 +12,7 @@ import XLReport
 private enum GoogleSamples {
     static func fix(
         _ kind: FixKind, _ row: Int, _ before: String?, _ after: String?, to last: Int? = nil,
-        loss: ContentLoss? = nil
+        loss: ContentLoss? = nil, consequences: Set<ContentConsequence> = [], values: [ContentValue] = []
     ) -> ContentFix {
         let formula = CellAddress(row: row, column: 3).map {
             ContentEdit(
@@ -23,7 +23,7 @@ private enum GoogleSamples {
             id: FixID(kind, row), place: RepairSamples.cell(row, 3, to: last),
             before: before.map(RepairSamples.content),
             after: after.map(RepairSamples.content), loss: loss ?? RepairSamples.loss(of: kind), recalculates: true,
-            edits: [formula].compactMap(\.self))
+            consequences: consequences, values: values, edits: [formula].compactMap(\.self))
     }
 
     static func note(
@@ -38,16 +38,24 @@ private enum GoogleSamples {
         fix(.missingArgument, 3, "ROUND(C2)", "ROUND(C2,0)", loss: ContentLoss.none),
         fix(.frozenResult, 4, nil, nil, to: 40),
         fix(
-            .functionPrefix, 5, "UNIQUE(B2:B70)", "_xlfn.UNIQUE(B2:B70)", loss: .noticeable),
+            .functionPrefix, 5, "UNIQUE(B2:B70)", "_xlfn.UNIQUE(B2:B70)", loss: .noticeable,
+            consequences: [.letterCase]),
         fix(
-            .sortOrder, 6, "SORT(A2:C70,2,FALSE)", "_xlfn._xlws.SORT(A2:C70,2,-1)"),
+            .sortOrder, 6, "SORT(A2:C70,2,FALSE)", "_xlfn._xlws.SORT(A2:C70,2,-1)",
+            consequences: [.textOrder, .fixedArea]),
         fix(
-            .arrayLiteral, 7, "SUM({A2:A9;A20:A29})", "SUM(_xlfn.VSTACK(A2:A9,A20:A29))"),
-        fix(.unsupportedFormula, 8, "INDEX(C2:C70)", "10"),
+            .arrayLiteral, 7, "SUM({A2:A9;A20:A29})", "SUM(_xlfn.VSTACK(A2:A9,A20:A29))",
+            consequences: [.blankIsZero]),
+        fix(
+            .unsupportedFormula, 8, "INDEX(C2:C70)", nil, to: 40,
+            values: [.number("10.5"), .number("46382"), .boolean(true), .text(RepairSamples.content("Tea"))]),
         fix(
             .frozenFormula, 9,
-            "IFERROR(__xludf.DUMMYFUNCTION(\"QUERY(A2:C70,\"\"select A, sum(C) group by A\"\")\"),25.5)", "25.5"),
-        fix(.frozenError, 10, "IFERROR(__xludf.DUMMYFUNCTION(\"FILTER(A2:A70,B2:B70>9)\"),\"#N/A\")", "#N/A"),
+            "IFERROR(__xludf.DUMMYFUNCTION(\"QUERY(A2:C70,\"\"select A, sum(C) group by A\"\")\"),25.5)", "25.5",
+            values: [.number("25.5")]),
+        fix(
+            .frozenError, 10, "IFERROR(__xludf.DUMMYFUNCTION(\"FILTER(A2:A70,B2:B70>9)\"),\"#N/A\")", "#N/A",
+            values: [.error("#N/A")]),
     ]
     static let notes =
         (0..<8).map { note(.textFormat, .dependsOnLanguage, 2 + $0, "TEXT(A\(2 + $0),\"yyyy-mm-dd\")") } + [

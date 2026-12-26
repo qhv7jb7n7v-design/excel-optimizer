@@ -27,31 +27,33 @@ extension ContentWording {
         let fixes = all.filter { $0.kind.mode == .adapt }
         guard !fixes.isEmpty else { return [] }
         func has(_ kinds: FixKind...) -> Bool { fixes.contains { kinds.contains($0.kind) } }
-        let formulas = fixes.compactMap { fix in fix.edits.contains(where: Self.isFormula) ? fix.after?.value : nil }
-        // a word inside of a text says the same once too often, which does no harm
-        func calls(_ names: String...) -> Bool {
-            formulas.contains { text in names.contains { text.range(of: $0 + "(", options: .caseInsensitive) != nil } }
-        }
+        // the core knows them of every formula, L2 checks that none is kept back
+        let consequences = fixes.reduce(into: Set<ContentConsequence>()) { $0.formUnion($1.consequences) }
         let conditions: [(name: String, isNeeded: Bool)] = [
             // beside the fixes of a repair, the text of the checkbox says already what comes without them
             ("names", has(.functionPrefix) && fixes.count == all.count),
             ("rest", has(.frozenResult)),
             ("frozen", has(.frozenFormula)),
-            ("sort", calls("_xlws.SORT")),
-            ("unique", calls("_xlfn.UNIQUE")),
-            ("numbersInText", calls("_xlfn.TEXTJOIN", "_xlfn.CONCAT")),
-            ("formulaText", calls("_xlfn.FORMULATEXT")),
-            (
-                "blanks",
-                has(.arrayLiteral)
-                    || calls(
-                        "_xlfn.VSTACK", "_xlfn.HSTACK", "_xlfn.TOCOL", "_xlfn.TOROW", "_xlfn.WRAPROWS", "_xlfn.WRAPCOLS"
-                    )
-            ),
-            ("emptyText", fixes.contains { $0.kind == .missingArgument && $0.loss == .formula }),
-            ("newExcel", formulas.contains { $0.contains("_xlfn.") }),
         ]
-        return conditions.filter(\.isNeeded).map { "ui.google.q.also.\($0.name)" }
+        let isNew = fixes.contains {
+            $0.edits.contains(where: Self.isFormula) && $0.after?.value.contains("_xlfn.") == true
+        }
+        return
+            (conditions.filter(\.isNeeded).map(\.name)
+            + ContentConsequence.allCases.filter(consequences.contains).map(name)
+            + (isNew ? ["newExcel"] : [])).map { "ui.google.q.also.\($0)" }
+    }
+
+    private static func name(_ consequence: ContentConsequence) -> String {
+        switch consequence {
+        case .emptyText: "emptyText"
+        case .blankIsZero: "blanks"
+        case .textOrder: "sort"
+        case .letterCase: "unique"
+        case .numbersInText: "numbersInText"
+        case .formulaLanguage: "formulaText"
+        case .fixedArea: "fixedArea"
+        }
     }
 
     private static func isFormula(_ edit: ContentEdit) -> Bool {

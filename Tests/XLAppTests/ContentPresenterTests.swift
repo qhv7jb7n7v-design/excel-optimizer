@@ -118,6 +118,38 @@ import XLCore
         #expect(try hint(.argumentCount, "FLOOR(A1)", .en) == nil)
     }
 
+    /// "Will be" is what the cell shows. What a number is, only the format of the cell knows, and the screen says so.
+    @Test func aValueLooksAsInTheCell() throws {
+        let text = { ContentValue.text(RepairSamples.content($0)) }
+        func shown(
+            _ values: [ContentValue], to last: Int? = nil, kind: FixKind = .frozenFormula, after: String? = "raw",
+            _ language: ReportLanguage = .ru
+        ) throws -> (after: String?, hint: String?) {
+            let fix = RepairSamples.fix(
+                kind, at: RepairSamples.cell(2, 3, to: last), before: "QUERY", after: after, values: values)
+            let screen = try choice(
+                RepairSamples.input(.choosing(ContentProposal(fixes: [fix])), accepted: []), language)
+            return (screen.rows.first?.list.rows.first?.after, screen.formulas)
+        }
+        let number = try shown([.number("25.300000000000001")])
+        #expect(number.after == "25,3" && number.hint == words(.googleListNumbers, .ru))
+        #expect(try shown([.number("25.300000000000001")], .en).after == "25.3")
+        #expect(try shown([.number("46382")]).after == "46382")
+        #expect(try shown([.number("1e-7")]).after == "1E-07")
+        let truth = try shown([.boolean(true)])
+        #expect(truth.after == "ИСТИНА" && truth.hint == nil)
+        #expect(try shown([.boolean(false)], .en).after == "FALSE")
+        #expect(try shown([.error("#N/A")]).after == "#Н/Д" && shown([.error("#N/A")], .en).after == "#N/A")
+        #expect(try shown([text("Tea")]).after == "raw")
+        let area = try shown([.number("1.5"), text(""), text("Tea"), .boolean(false)], to: 9)
+        #expect(area.after == "1,5; \(words(.googleListEmptyText, .ru)); Tea; ЛОЖЬ; \u{2026}")
+        #expect(try shown([.boolean(true), .boolean(false)], to: 3).after == "ИСТИНА; ЛОЖЬ")
+        #expect(try shown([text(String(repeating: "x", count: 50))], to: 9).after?.count == 41 + 3)
+        // the repair gives no kind of the value
+        #expect(
+            try shown([], kind: .badAddress, after: "46382").hint?.hasSuffix(words(.googleListNumbers, .ru)) == true)
+    }
+
     @Test func aTextOnSeveralSheetsNamesThemAll() throws {
         let input = try RepairSamples.input(.choosing(RepairSamples.spread))
         let rows = try choice(input).rows

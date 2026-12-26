@@ -147,14 +147,15 @@ enum RepairSamples {
     /// A fix as a module gives it: with a text wherever the kind has no words, and a loss its checkbox owns up to.
     static func fix(
         _ kind: FixKind, _ ordinal: Int = 0, at place: ContentPlace? = nil, alsoAt: [ContentPlace] = [],
-        before: String? = nil, after: String? = nil, recalculates: Bool = false, mentions: [ContentMention] = []
+        before: String? = nil, after: String? = nil, recalculates: Bool = false, mentions: [ContentMention] = [],
+        values: [ContentValue] = []
     ) -> ContentFix {
         let loss = loss(of: kind)
         return ContentFix(
             id: FixID(kind, ordinal), place: place ?? cell(ordinal + 2, 3), alsoAt: alsoAt,
             before: before.map(content) ?? (kind.beforeWords == nil ? content("=OLD(\(ordinal))") : nil),
             after: after.map(content) ?? (kind.afterWords == nil ? content("=NEW(\(ordinal))") : nil), loss: loss,
-            recalculates: recalculates, mentions: mentions, edits: [])
+            recalculates: recalculates, mentions: mentions, values: values, edits: [])
     }
 
     /// The name of a sheet is too long; `answers` as the module takes them.

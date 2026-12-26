@@ -329,16 +329,19 @@ public struct ContentPresenter: Sendable {
             save: canSave ? saveButton : nil)
     }
 
-    /// Why the formulas do not look as they do in Excel: the language, and the prefixes of the file.
+    /// Why the changes do not look as they do in Excel: the language, the prefixes and the numbers of the file.
     private func formulas(_ changes: some Sequence<RepairChange>) -> String? {
         var isForeign = false
         var hasPrefix = false
+        var hasNumber = false
         for change in changes {
             isForeign = isForeign || localizer.language == .ru && Self.showsFormula(change)
             hasPrefix = hasPrefix || [change.before, change.after].contains(where: Self.showsPrefix)
+            hasNumber = hasNumber || Self.showsNumber(change)
         }
         let words = [
             isForeign ? string(.repairListAsInFile) : nil, hasPrefix ? string(.googleListPrefix) : nil,
+            hasNumber ? string(.googleListNumbers) : nil,
         ].compactMap(\.self)
         return words.isEmpty ? nil : words.joined(separator: " ")
     }
@@ -371,7 +374,7 @@ public struct ContentPresenter: Sendable {
             guard case .sheet(let sheet, _) = change.place, wrong.contains(sheet) else { return change }
             return RepairChange(
                 id: change.id, place: change.place, alsoAt: change.alsoAt, before: change.before,
-                after: .content("\u{2014}"), loss: change.loss, references: change.references)
+                after: .content("\u{2014}"), loss: change.loss, references: change.references, values: change.values)
         }
     }
 
@@ -382,12 +385,61 @@ public struct ContentPresenter: Sendable {
 
     /// The value of a cell as Excel of this language shows it; the file has the English one.
     private func shownAfter(_ change: RepairChange) -> String {
+        if let values = shownValues(change) { return values }
         if localizer.language == .ru, [.notNumber, .badAddress, .frozenError].contains(change.id.kind),
             case .content(let text) = change.after, let error = Self.russianErrors[text]
         {
             return error
         }
         return shown(change.after)
+    }
+
+    /// The values as cells show them: `TRUE` and the point of the file are other signs in another language. A number is
+    /// that of the file: whether it is a date, only the format of the cell knows.
+    private func shownValues(_ change: RepairChange) -> String? {
+        guard !change.values.isEmpty else { return nil }
+        // one text is shown like any other: with all of it at hand
+        if change.values.count == 1, Self.cells(CollectionOfOne(change.place)) == 1, case .text = change.values[0] {
+            return nil
+        }
+        let shown = change.values.map(cellText)
+        let isAll = shown.count >= Self.cells(CollectionOfOne(change.place))
+        return shown.joined(separator: "; ") + (isAll ? "" : "; \u{2026}")
+    }
+
+    private func cellText(_ value: ContentValue) -> String {
+        let isRussian = localizer.language == .ru
+        switch value {
+        case .number(let text): return numberText(text)
+        case .boolean(let value):
+            return isRussian ? (value ? "ИСТИНА" : "ЛОЖЬ") : (value ? "TRUE" : "FALSE")
+        case .error(let text): return isRussian ? Self.russianErrors[text] ?? text : text
+        case .text(let text):
+            guard !text.value.isEmpty else { return string(.googleListEmptyText) }
+            let head = text.value.prefix(Self.valueLimit)
+            return TextSafety.line(String(head)) + (head.endIndex < text.value.endIndex ? "\u{2026}" : "")
+        }
+    }
+
+    /// Of one of several values in a row.
+    private static let valueLimit = 40
+
+    /// `25.300000000000001` of a file is 25.3: the same number, written in the fewest digits.
+    private func numberText(_ text: String) -> String {
+        guard let number = Double(text), number.isFinite else { return sanitized(text) }
+        var shown = "\(number)".uppercased()
+        if shown.hasSuffix(".0") { shown.removeLast(2) }
+        return localizer.language == .ru ? shown.replacing(".", with: ",") : shown
+    }
+
+    /// A number in place of a formula may be a date or a sum of money.
+    private static func showsNumber(_ change: RepairChange) -> Bool {
+        if !change.values.isEmpty {
+            return change.values.contains { if case .number = $0 { true } else { false } }
+        }
+        // the repair does not say what the value is
+        guard change.id.kind == .badAddress, case .content(let text) = change.after else { return false }
+        return Double(text) != nil
     }
 
     private func row(_ change: RepairChange, notes: Bool) -> RepairListRow {

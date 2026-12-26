@@ -55,6 +55,7 @@ extension RealRepairTests {
         }
 
         /// Causes of both modules: one list, one copy, the words of the repair and those of Google by their checkboxes.
+        /// What Excel opens the workbook with is offered for the copy.
         @Test(arguments: [ViewMode.simple, .advanced]) func bothTroublesAreOneRoad(mode: ViewMode) async throws {
             let walk = try await RepairWalk("MIXED-001/pos_two_modules.xlsx", mode: mode)
             let before = try sha(walk.file)
@@ -80,7 +81,7 @@ extension RealRepairTests {
             again.open([copy])
             await again.task?.value
             await again.adaptation?.task?.value
-            #expect(again.repair == nil && !again.canAdapt && again.optimization?.opening.isEmpty == true)
+            #expect(again.repair == nil && again.canAdapt && again.optimization?.opening.isEmpty == true)
             again.close()
             await walk.finish()
         }
@@ -124,6 +125,33 @@ extension RealRepairTests {
             #expect(again.repair == nil && again.canAdapt)
             again.close()
             await walk.finish()
+        }
+
+        /// What an adapted formula shows otherwise is said at its checkbox, whatever its kind; and the values of real
+        /// books look as in their cells.
+        @Test func whatDiffersIsSaid() async throws {
+            func choice(_ book: String) async throws -> RepairChoiceScreen {
+                let walk = try await RepairWalk("GSHEET-002/\(book).xlsx")
+                let repair = try #require(walk.session?.repair ?? walk.session?.adaptation)
+                let screen = ContentPresenter(language: .ru, mode: .adapt).screen(
+                    repair.input(fileName: "Book.xlsx", causes: []))
+                await walk.finish()
+                guard case .choice(let choice)? = screen else { throw ContentError.proposalFailed(nil) }
+                return choice
+            }
+            func russian(_ key: UIKey) -> String { Localizer(language: .ru).t(key) }
+            // `IFERROR(SORT(…,FALSE))` and `IFERROR({…})`: not of the kind of a missing argument
+            let empty = try #require(try await choice("pos_without_argument").rows.first { $0.id == .formulaRewritten })
+            for key in [UIKey.googleQAlsoEmptyText, .googleQAlsoBlanks, .googleQAlsoSort] {
+                #expect(empty.text.contains(russian(key)))
+            }
+            #expect(empty.text.components(separatedBy: russian(.googleQAlsoEmptyText)).count == 2)
+            let sorted = try await choice("pos_sort_forms").rows.map(\.text).joined()
+            #expect(sorted.contains(russian(.googleQAlsoFixedArea)))
+            let frozen = try await choice("pos_frozen_values")
+            let values = try #require(frozen.rows.first { $0.id == .formulaToValue }?.list.rows.map(\.after))
+            // a number and a text
+            #expect(values == ["25,5", "1;2"] && frozen.formulas?.contains(russian(.googleListNumbers)) == true)
         }
 
         /// Nobody waits in silence, and nobody is promised what we cannot do.

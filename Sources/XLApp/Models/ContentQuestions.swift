@@ -47,7 +47,7 @@ public enum ContentQuestions {
         guard let before, let after else { throw .proposalFailed(nil) }
         return RepairChange(
             id: fix.id, place: fix.place, alsoAt: fix.alsoAt, before: before, after: after, loss: fix.loss,
-            references: fix.renamedReferences)
+            references: fix.renamedReferences, values: fix.values)
     }
 
     // MARK: Names of sheets

@@ -174,10 +174,12 @@ public struct RepairChange: Sendable, Equatable, Identifiable {
     public let loss: ContentLoss
     /// Of a new sheet name: the other places that get it.
     public let references: Int
+    /// `ContentFix.values`: what the first cells show when the formula is gone; empty: `after` says it.
+    public let values: [ContentValue]
 
     public init(
         id: FixID, place: ContentPlace, alsoAt: [ContentPlace] = [], before: RepairText, after: RepairText,
-        loss: ContentLoss, references: Int = 0
+        loss: ContentLoss, references: Int = 0, values: [ContentValue] = []
     ) {
         self.id = id
         self.place = place
@@ -186,6 +188,7 @@ public struct RepairChange: Sendable, Equatable, Identifiable {
         self.after = after
         self.loss = loss
         self.references = references
+        self.values = values
     }
 }
 

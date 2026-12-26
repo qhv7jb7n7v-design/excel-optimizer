@@ -833,12 +833,44 @@
         }
       }
     },
+    "ui.google.list.emptyText": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "empty text"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "пустой текст"
+          }
+        }
+      }
+    },
+    "ui.google.list.numbers": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Numbers in place of formulas are shown as they are stored in the file. The cell keeps its format, so a date stays a date."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Числа вместо формул показаны так, как хранятся в файле. Формат ячейки сохранится, поэтому дата останется датой."
+          }
+        }
+      }
+    },
     "ui.google.list.prefix": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The prefixes _xlfn., _xlws. and _xlpm. belong to the file: that is how Excel stores newer functions and names. You will not see them in Excel."
+            "value": "The marks _xlfn., _xlws. and _xlpm. belong to the file: that is how Excel stores newer functions and names. You will not see them in Excel."
           }
         },
         "ru": {
@@ -1222,13 +1254,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Blank cells of the joined ranges become zeros."
+            "value": "Blank cells of the data become zeros in the result."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Пустые ячейки соединённых диапазонов станут нулями."
+            "value": "Пустые ячейки исходных данных в результате станут нулями."
           }
         }
       }
@@ -1245,6 +1277,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Там, где Google скрывает ошибку пустой ячейкой, будет пустой текст. Если прибавить к нему число, Excel покажет ошибку."
+          }
+        }
+      }
+    },
+    "ui.google.q.also.fixedArea": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A formula that fills several cells stays in the same cells: if the data grows, new rows will not get into the result."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Формула, которая заполняет сразу несколько ячеек, останется в этих же ячейках: если данных прибавится, новые строки в результат не попадут."
           }
         }
       }

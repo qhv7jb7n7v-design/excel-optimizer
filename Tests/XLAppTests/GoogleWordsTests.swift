@@ -18,7 +18,9 @@ import Testing
                 #expect(!text.localizedCaseInsensitiveContains(word), "\(key.rawValue): \(word)")
             }
             for word in ["_xl", "DUMMYFUNCTION", "Google Sheets"] where language == .ru || word != "Google Sheets" {
-                #expect(!text.contains(word), "\(key.rawValue): \(word)")
+                // the only words that say what the marks in the formulas of the list are
+                let isExplained = word == "_xl" && key == .googleListPrefix
+                #expect(text.contains(word) == isExplained, "\(key.rawValue): \(word)")
             }
             #expect(!text.contains("SheetSlim") || key.rawValue.hasPrefix("ui.google.failed."), "\(key.rawValue)")
             #expect(text.firstMatch(of: try Regex("[A-Z]+-[0-9]{3}")) == nil, "\(key.rawValue)")
