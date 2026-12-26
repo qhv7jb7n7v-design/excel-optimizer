@@ -576,6 +576,54 @@ private struct Case {
         }
     }
 
+    /// `SUM(UNIQUE(…)*2)` from Google: an ordinary formula would answer with the first item, so the copy has an array
+    /// formula of this very cell.
+    @Test func arrayFormulaOfOneCell() async throws {
+        let address = try #require(CellAddress(row: 1, column: 1))
+        func reasons(
+            _ old: String, _ new: String, _ attributes: String, _ operation: (String) -> ContentOperation,
+            _ consequences: Set<ContentConsequence> = [.letterCase, .blankIsZero, .fixedArea]
+        ) async throws -> [ContentL2Failure.Reason] {
+            func rows(_ formula: String) -> String { "<row r=\"1\"><c r=\"A1\"><f\(formula)</f><v>6</v></c></row>" }
+            let books = try PairFiles.books(
+                Case.parts(rows: rows(">" + old)), Case.parts(rows: rows(attributes + ">" + new)))
+            let edit = ContentEdit(
+                part: PartName(zipEntryName: Case.sheet), site: .cell(address, .formula), operation: operation(new))
+            let fix = ContentFix(
+                id: FixID(.functionPrefix, 1), place: .workbook, loss: .noticeable, consequences: consequences,
+                edits: [edit])
+            return try await ContentL2.check(try await withTrueLines([fix], in: books), in: books).failures.map(
+                \.reason)
+        }
+        let (old, new) = ("SUM(UNIQUE(B1:B3)*2)", "SUM(_xlfn.UNIQUE(B1:B3)*2)")
+        let own = " t=\"array\" ref=\"A1\""
+        #expect(try await reasons(old, new, own, ContentOperation.setArrayFormula).isEmpty)
+        for attributes in [
+            "", " t=\"array\"", " t=\"array\" ref=\"A2\"", " t=\"array\" ref=\"A1:A2\"",
+            " t=\"shared\" ref=\"A1\" si=\"0\"",
+            own + " ca=\"1\"",
+        ] {
+            for operation in [ContentOperation.setArrayFormula, ContentOperation.setText, ContentOperation.setFormula] {
+                #expect(try await !reasons(old, new, attributes, operation).isEmpty, "\(attributes)")
+            }
+        }
+        // one number is the answer, so there is nothing that could grow
+        let told: Set<ContentConsequence> = [.letterCase, .blankIsZero]
+        #expect(try await reasons(old, new, own, ContentOperation.setArrayFormula, told).isEmpty)
+        // here the answer is an array, and the list has to say that the cell shows its first item for good
+        let (wide, first) = ("UNIQUE(ABS(UNIQUE(B1:B3)))", "_xlfn.UNIQUE(ABS(_xlfn.UNIQUE(B1:B3)))")
+        #expect(try await reasons(wide, first, own, ContentOperation.setArrayFormula).isEmpty)
+        #expect(try await !reasons(wide, first, own, ContentOperation.setArrayFormula, told).isEmpty)
+        // nothing is lost in an ordinary formula
+        let (whole, same) = ("SUM(UNIQUE(B1:B3))", "SUM(_xlfn.UNIQUE(B1:B3))")
+        #expect(try await reasons(whole, same, "", ContentOperation.setText).isEmpty)
+        #expect(try await !reasons(whole, same, own, ContentOperation.setArrayFormula).isEmpty)
+        // which cell of the range Google took is not known
+        let (range, both) = ("SUM(UNIQUE(B1:B3)*C1:C3)", "SUM(_xlfn.UNIQUE(B1:B3)*C1:C3)")
+        #expect(try await !reasons(range, both, own, ContentOperation.setArrayFormula).isEmpty)
+        #expect(try await !reasons(range, both, "", ContentOperation.setText).isEmpty)
+    }
+
     /// The address stands twice, or in a row of another number: nobody can say which cell the list means.
     @Test func cellsThatAreNotTheOnlyOnes() async throws {
         let address = try #require(CellAddress(row: 1, column: 1))

@@ -100,6 +100,7 @@ extension ContentEdit {
         switch (site, operation) {
         case (.cell(_, .formula), .setText(let text)): better(text).map { .setText($0) }
         case (.cell(_, .formula), .setFormula(let text)): better(text).map { .setFormula($0) }
+        case (.cell(_, .formula), .setArrayFormula(let text)): better(text).map { .setArrayFormula($0) }
         case (.node(let steps), .setText(let text)) where steps.last.map { Self.formulas.contains($0.name) } == true:
             better(text).map { .setText($0) }
         case (_, .insert(let element, let index)) where Self.formulas.contains(element.name.localName):

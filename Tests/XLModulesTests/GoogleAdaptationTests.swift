@@ -9,12 +9,14 @@ private struct Expected {
     let formula: String
     let saved: GoogleSaved?
     let isGroup: Bool
+    let isShared: Bool
     let answer: GoogleAnswer
     let consequences: Set<ContentConsequence>
 
     init(_ json: [String: Any], isGroup: Bool) throws {
         formula = try #require(json["f"] as? String)
         self.isGroup = isGroup
+        isShared = json["kind"] as? String == "shared" || json["shared"] as? Bool == true
         saved = Self.saved(json["t"] as? String ?? "n", json["v"] as? String)
         let notices = Set(try (json["notices"] as? [String] ?? []).map { try #require(GoogleNotice(rawValue: $0)) })
         let reasons = Set(try (json["reasons"] as? [String] ?? []).map { try #require(GoogleReason(rawValue: $0)) })
@@ -26,7 +28,10 @@ private struct Expected {
         ]
         func change(_ result: GoogleAnswer.Change.Result) throws -> GoogleAnswer {
             let loss = try #require(losses[json["loss"] as? String ?? ""])
-            return .change(.init(result: result, loss: loss, reasons: reasons, notices: notices, closes: closes))
+            return .change(
+                .init(
+                    result: result, loss: loss, reasons: reasons, notices: notices, closes: closes,
+                    isArray: json["array"] as? Bool ?? false, isWide: json["wide"] as? Bool ?? false))
         }
         answer =
             switch json["result"] as? String {
@@ -93,12 +98,13 @@ private func fixtures() throws -> [String: Any] {
 @Suite struct GoogleAdaptationTests {
     @Test func everyFormulaOfTheFixtures() throws {
         let books = try #require(try fixtures()["books"] as? [String: [String: Any]])
-        #expect(books.count == 25)
+        #expect(books.count == 27)
         var count = 0
         for (name, book) in books where book["workbook"] == nil {
             for json in try #require(book["cells"] as? [[String: Any]]) {
                 let want = try Expected(json, isGroup: json["kind"] as? String != "normal")
-                let answer = GoogleFormulaAdapter.answer(to: want.formula, saved: want.saved, isGroup: want.isGroup)
+                let answer = GoogleFormulaAdapter.answer(
+                    to: want.formula, saved: want.saved, isGroup: want.isGroup, isShared: want.isShared)
                 #expect(answer == want.answer, "\(name): \(want.formula)")
                 if case .change(let change) = want.answer {
                     #expect(want.proof == change.loss.checked, "\(name): \(want.formula)")
@@ -106,6 +112,12 @@ private func fixtures() throws -> [String: Any] {
                     if case .formula(let new) = change.result {
                         let rewrite = GoogleFormulaCheck.rewrite(from: want.formula, to: new)
                         #expect(rewrite?.consequences == want.consequences, "\(name): \(want.formula)")
+                        if !want.isGroup {
+                            let need = GoogleArrayCheck.need(of: new)
+                            #expect(
+                                need == (change.isArray ? .array(isWide: change.isWide) : .none),
+                                "\(name): \(want.formula)")
+                        }
                     }
                 }
                 count += 1
@@ -195,6 +207,7 @@ private func fixtures() throws -> [String: Any] {
         var random = Seeded(state: 20_251_225)
         var changed = 0
         var kept = 0
+        var arrays = 0
         for _ in 0..<4_000 {
             let formula = expression(3, [], &random)
             let answer = GoogleFormulaAdapter.answer(to: formula, saved: .number("1"))
@@ -206,6 +219,11 @@ private func fixtures() throws -> [String: Any] {
                 continue
             }
             changed += 1
+            if case .change(let change) = GoogleFormulaAdapter.answer(to: formula, saved: .number("1")) {
+                if change.isArray { arrays += 1 }
+                let need = GoogleArrayCheck.need(of: new)
+                #expect(need == (change.isArray ? .array(isWide: change.isWide) : .none), "\(formula) → \(new)")
+            }
             #expect(
                 GoogleFormulaCheck.rewrite(from: formula, to: new)?.loss == change.loss.checked, "\(formula) → \(new)")
             let left = GoogleForms.verdict(FormulaLexer.tokens(of: new), Array(new.utf8), isExport: true).marks
@@ -222,7 +240,7 @@ private func fixtures() throws -> [String: Any] {
             let damaged = String(decoding: bytes, as: UTF8.self)
             #expect(GoogleFormulaCheck.rewrite(from: formula, to: damaged)?.loss == nil, "\(formula) → \(damaged)")
         }
-        #expect(changed > 1_000 && kept > 200)
+        #expect(changed > 1_000 && kept > 200 && arrays > 100)
     }
 
     private func expression(_ depth: Int, _ names: [String], _ random: inout Seeded) -> String {
@@ -233,13 +251,18 @@ private func fixtures() throws -> [String: Any] {
         func inner(_ more: [String] = []) -> String { expression(depth - 1, names + more, &random) }
         let space = pick(["", "", " "])
         let range = pick(["A1:C6", "Data!A1:C6", "UNIQUE(A1:C6)"])
-        switch Int.random(in: 0..<14, using: &random) {
+        switch Int.random(in: 0..<19, using: &random) {
         case 0: return "SUM(\(inner()),\(space)\(inner()))"
         case 1: return "\(inner())\(space)+\(inner())"
         case 2: return "MINIFS(\(inner()),\(inner()),1)"
         case 3: return pick(["ROUND", "CEILING", "IFERROR", "ROUNDUP"]) + "(\(inner())\(space))"
         case 4: return "SORT(\(range),\(space)2,\(pick(["TRUE", "FALSE", "0", "1"])))"
         case 5: return "SORT(\(range),2,\(pick(["TRUE", "FALSE"])),3,\(pick(["TRUE", "FALSE"]))\(space))"
+        case 14: return pick(["ABS", "SUMPRODUCT", "COUNTA", "UNIQUE", "TRANSPOSE"]) + "(\(inner()))"
+        case 15: return "INDEX(\(inner()),\(pick(["1", "2,1", "0", "A1", ",2"])))"
+        case 16: return "BYROW(\(inner()),LAMBDA(k,\(inner(["k"]))))"
+        case 17: return "SUM(REDUCE(\(leaf),\(inner()),LAMBDA(s,i,\(inner(["s", "i"])))))"
+        case 18: return "SUM(IF(\(inner())>1,\(inner()),\(inner())))"
         case 6: return "SUM({A1:A2;\(space)B1:B2})"
         case 7: return "{A1,B1:C1;D1:E1\(space),F1}"
         case 8:
@@ -267,7 +290,8 @@ private func fixtures() throws -> [String: Any] {
         for line in try Data(contentsOf: URL(fileURLWithPath: path)).split(separator: 10) {
             let json = try #require(JSONSerialization.jsonObject(with: line) as? [String: Any])
             let want = try Expected(json, isGroup: json["group"] as? Bool ?? false)
-            let answer = GoogleFormulaAdapter.answer(to: want.formula, saved: want.saved, isGroup: want.isGroup)
+            let answer = GoogleFormulaAdapter.answer(
+                to: want.formula, saved: want.saved, isGroup: want.isGroup, isShared: want.isShared)
             var isRight = answer == want.answer
             if case .change(let change) = answer, want.proof != change.loss.checked { isRight = false }
             count += 1

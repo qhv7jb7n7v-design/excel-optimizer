@@ -258,7 +258,8 @@ struct GooglePlaces {
     /// Whether Excel would refuse the formula in a cell. `SORT` in a rule was seen to do the same (GSHEET-001); the
     /// other forms and places follow it.
     static func verdict(on formula: String) -> Verdict {
-        switch GoogleFormulaAdapter.answer(to: formula, saved: nil) {
+        // Excel calculates whole arrays in a rule and in a name, as it does in a group
+        switch GoogleFormulaAdapter.answer(to: formula, saved: nil, isGroup: true) {
         case .impossible: return .closes
         case .change(let change):
             guard !change.closes else { return .closes }
@@ -505,7 +506,7 @@ extension GoogleSheet.Found {
     /// Of a value nothing of the formula stays.
     fileprivate var consequences: Set<ContentConsequence> {
         guard case .formula = change.result else { return [] }
-        return change.consequences.union(area == nil ? [] : [.fixedArea])
+        return change.consequences.union(area == nil && !change.isWide ? [] : [.fixedArea])
     }
 
     fileprivate var shown: [ContentValue] {
@@ -518,7 +519,11 @@ extension GoogleSheet.Found {
 
     fileprivate func edits(in part: PartName) -> [ContentEdit] {
         switch change.result {
-        case .formula(let text): [ContentEdit(part: part, site: .cell(cell, .formula), .setText(text))]
+        case .formula(let text):
+            [
+                ContentEdit(
+                    part: part, site: .cell(cell, .formula), change.isArray ? .setArrayFormula(text) : .setText(text))
+            ]
         case .savedValue: cells.map { ContentEdit(part: part, site: .cell($0, .formula), .remove) }
         case .savedError:
             [
@@ -791,6 +796,8 @@ private final class GoogleSheetPass: XMLEventHandler {
             }
         case .none, .array, .shared:
             guard !formula.isEmpty else { return }
+            // it stays in the group, so the formula of the group cannot go
+            if case .shared(let number, _) = group, let index = open[number] { shared[index].isSaved = false }
             var area: CellArea?
             var (isGroup, isFit) = (true, false)
             switch group {
@@ -817,7 +824,8 @@ private final class GoogleSheetPass: XMLEventHandler {
             }
             return
         }
-        var answer = GoogleFormulaAdapter.answer(to: formula, saved: value, isGroup: isGroup, policy: policy)
+        var answer = GoogleFormulaAdapter.answer(
+            to: formula, saved: value, isGroup: isGroup, isShared: isGroup && cells != nil, policy: policy)
         // the workbook opens with it, so the repair has nothing to say of it
         if isRepair, case .change(let change) = answer, !change.closes { answer = .unchanged(change.notices) }
         var isUnfit = false
@@ -840,9 +848,9 @@ private final class GoogleSheetPass: XMLEventHandler {
             sheet.isUnclear = true
             return
         }
-        if let cells, cells.count > 1 {
+        if let cells {
             // the ranges of the other cells may differ in size from those of the first one: `{$A$1:A1;B1}`
-            if case .change(let change) = answer, change.reasons.contains(.braces) {
+            if cells.count > 1, case .change(let change) = answer, change.reasons.contains(.braces) {
                 answer = .change(.init(result: .savedValue, loss: .formula, reasons: [.noEquivalent], closes: true))
             }
             if case .change(let change) = answer, change.result == .savedValue, !isSaved {

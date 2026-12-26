@@ -73,7 +73,7 @@ private func cell(_ address: String, _ formula: String, _ value: String?, type: 
         let data = try Data(contentsOf: Fixtures.url("GSHEET-002/expected.json"))
         let json = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
         let books = try #require(json["books"] as? [String: [String: Any]])
-        #expect(books.count == 25)
+        #expect(books.count == 27)
         for (file, book) in books {
             let answer = try await Answer(Fixtures.url("GSHEET-002/\(file)"))
             let proposal = answer.proposal
@@ -86,7 +86,9 @@ private func cell(_ address: String, _ formula: String, _ value: String?, type: 
                 switch result {
                 case "formula":
                     let after = try #require(cell["after"] as? String)
-                    #expect(answer.edits(of: address) == ["formula \(ContentOperation.setText(after))"], note)
+                    let isAlone = cell["array"] as? Bool == true
+                    let edit: ContentOperation = isAlone ? .setArrayFormula(after) : .setText(after)
+                    #expect(answer.edits(of: address) == ["formula \(edit)"], note)
                 case "value": #expect(answer.edits(of: address) == ["formula remove"], note)
                 case "error":
                     #expect(
@@ -103,7 +105,8 @@ private func cell(_ address: String, _ formula: String, _ value: String?, type: 
                 #expect(fix.kind == Self.kind(reasons), note)
                 #expect("\(fix.loss)" == cell["loss"] as? String, note)
                 // that the result does not grow is a matter of the cell and not of the text
-                let isArray = result == "formula" && cell["kind"] as? String == "array"
+                let isArray =
+                    result == "formula" && (cell["kind"] as? String == "array" || cell["wide"] as? Bool == true)
                 let told = Set(cell["consequences"] as? [String] ?? []).union(isArray ? ["fixedArea"] : [])
                 #expect(Set(fix.consequences.map(\.rawValue)) == told, note)
                 let hasValue = [.frozenFormula, .frozenError, .unsupportedFormula].contains(fix.kind)
@@ -237,6 +240,16 @@ private func cell(_ address: String, _ formula: String, _ value: String?, type: 
         let part = try await answer(book(nil)).proposal
         #expect(part.fixes.isEmpty && part.leftovers.map(\.reason) == [.noSavedValue])
         #expect(!part.canStart)
+        // the last cell has a text of its own and stays, so the group cannot lose the formula of the first one
+        for area in ["A1", "A1:A2"] {
+            let shared = " t=\"shared\" si=\"7\""
+            let odd = try await answer(
+                export(
+                    row(1, cell("A1", "INDEX(B1:C1)", "1", f: shared + " ref=\"\(area)\""))
+                        + row(2, cell("A2", "SUM(B2)", "1", f: shared)))
+            ).proposal
+            #expect(odd.fixes.isEmpty && odd.leftovers.map(\.reason) == [.noSavedValue])
+        }
     }
 
     /// `$A$1:A1` grows from cell to cell, so what fits in the first cell need not fit in the others.

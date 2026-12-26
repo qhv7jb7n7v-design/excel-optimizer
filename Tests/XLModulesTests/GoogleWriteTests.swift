@@ -284,6 +284,17 @@ private final class CellLines: XMLEventHandler {
                 let after = SensitiveText(value: new, sensitivity: .content)
                 found.append((what, changed(fix, after: after, edits: [value(.formula, .setText(new))])))
             }
+            // of an array of one cell it would be the same thing
+            if !fix.consequences.contains(.fixedArea) {
+                found.append(("an array", changed(fix, edits: [value(.formula, .setArrayFormula(text))])))
+            }
+        } else if case .setArrayFormula(let text) = first.operation {
+            found.append(("no array", changed(fix, edits: [value(.formula, .setText(text))])))
+            found.append(("no array, no attributes", changed(fix, edits: [value(.formula, .setFormula(text))])))
+            for (what, new) in [("one more", text + "+1"), ("another", "1+1")] {
+                let after = SensitiveText(value: new, sensitivity: .content)
+                found.append((what, changed(fix, after: after, edits: [value(.formula, .setArrayFormula(new))])))
+            }
         } else if fix.kind != .frozenError {
             let after = fix.after.map { _ in SensitiveText(value: "#N/A", sensitivity: .content) }
             found.append(("an error", changed(fix, after: after, edits: fix.edits + [value(.type, .setText("e"))])))

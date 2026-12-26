@@ -297,6 +297,170 @@ class Conversion:
         return ("" if prefix else "_xlfn.") + n.text + "(" + ",".join(out + [body]) + ")"
 
 
+# ------------------------------------------------------------------ section 2.3b: arrays in an ordinary formula
+
+WHOLE = set("""SUM COUNT COUNTA AVERAGE AVERAGEA MIN MAX MINA MAXA PRODUCT MEDIAN MODE MODE.SNGL MODE.MULT STDEV STDEVP STDEVA
+STDEVPA STDEV.S STDEV.P VAR VARP VARA VARPA VAR.S VAR.P SUMSQ DEVSQ AVEDEV GEOMEAN HARMEAN KURT SKEW GCD LCM MULTINOMIAL AND
+OR XOR CONCAT TEXTJOIN SUMPRODUCT MMULT TRANSPOSE MINVERSE MDETERM FREQUENCY CORREL COVAR COVARIANCE.S COVARIANCE.P PEARSON RSQ
+SLOPE INTERCEPT STEYX SUMX2MY2 SUMX2PY2 SUMXMY2 ROWS COLUMNS ROW COLUMN NPV TREND GROWTH LINEST LOGEST UNIQUE SORT SORTBY FILTER
+TOCOL TOROW VSTACK HSTACK CHOOSECOLS CHOOSEROWS COUNTBLANK ISFORMULA FORMULATEXT ISREF AREAS""".split())
+PARTLY = {name: rule for names, rule in {
+    """INDEX LARGE SMALL PERCENTILE PERCENTILE.INC PERCENTILE.EXC QUARTILE QUARTILE.INC QUARTILE.EXC TRIMMEAN ZTEST PERCENTRANK
+    COUNTIF OFFSET IRR MIRR TAKE DROP WRAPROWS WRAPCOLS EXPAND BYROW BYCOL""": lambda i: i == 0,
+    "SUMIF AVERAGEIF": lambda i: i in (0, 2), "XIRR": lambda i: i < 2, "NETWORKDAYS WORKDAY": lambda i: i == 2,
+    "VLOOKUP HLOOKUP MATCH XMATCH RANK RANK.EQ RANK.AVG CELL REDUCE SCAN": lambda i: i == 1,
+    "LOOKUP XLOOKUP FORECAST FORECAST.LINEAR XNPV": lambda i: i in (1, 2),
+    "SUBTOTAL": lambda i: i > 0, "AGGREGATE": lambda i: i > 1, "MAP": lambda i: True, "COUNTIFS": lambda i: i % 2 == 0,
+    "SUMIFS AVERAGEIFS MINIFS MAXIFS": lambda i: i == 0 or i % 2 == 1}.items() for name in names.split()}
+DYNAMIC = set("""SORT SORTBY UNIQUE FILTER SEQUENCE RANDARRAY VSTACK HSTACK TAKE DROP CHOOSECOLS CHOOSEROWS TOCOL TOROW WRAPROWS
+WRAPCOLS EXPAND TEXTSPLIT MAP BYROW BYCOL SCAN MAKEARRAY""".split())
+ARRAYS = DYNAMIC | set("TRANSPOSE MMULT MINVERSE MUNIT FREQUENCY LINEST LOGEST TREND GROWTH MODE.MULT".split())
+ONE, OPEN, RANGE, ARRAY, NAMED, KEPT, CUT = range(7)
+KEEPING = set("""ABS ROUND ROUNDUP ROUNDDOWN INT TRUNC MOD SIGN SQRT POWER EXP LN LOG LOG10 CEILING FLOOR LEN LEFT RIGHT MID UPPER LOWER
+TRIM SUBSTITUTE FIND SEARCH VALUE EXACT TEXT YEAR MONTH DAY WEEKDAY HOUR MINUTE DATE ISNUMBER ISTEXT ISBLANK ISERROR ISNA N COUNTIF
+COUNTIFS SUMIF SUMIFS""".split())
+
+
+class Arrays:
+    """What a formula hands on, and whether Excel drops all but the first item where all are asked for."""
+    def __init__(self):
+        self.lost = self.sure = self.doubt = False
+
+    def nodes(self, nodes, names=None, typed=False, spill=False, whole=False, product=False):
+        names, parts, signs, before = names or {}, [ONE], 0, None
+        for i, n in enumerate(nodes):
+            t = n.text
+            if n.kind == "text" and re.fullmatch(r"[-+*/^&=<>%]+", t):
+                parts.append(ONE)
+                signs += 1
+                before = None
+                continue
+            got = ONE
+            if n.kind == "call":
+                name = bare(t)
+                if name == "LAMBDA":
+                    before = n
+                    continue
+                got = self.call(n, name, names, spill, whole, product)
+            elif n.kind == "paren":
+                if before:
+                    given = [self.nodes(x, names, False, spill, whole, product) for x in n.items]
+                    own = {**names, **{key(p): bound(v) for p, v in zip(before.items[:-1], given)}}
+                    got, before = self.nodes(before.items[-1], own, False, spill, whole, product), None
+                else:
+                    got = max([self.nodes(x, names, typed, spill, whole, product) for x in n.items] + [RANGE] * (len(n.items) > 1))
+            elif n.kind == "brace":
+                if live(n):
+                    got = RANGE if len(n.items) == len(n.items[0]) == 1 else ARRAY
+            elif t == ":" or t == ",":
+                got = RANGE
+            elif t.startswith("["):
+                got = OPEN
+            elif re.fullmatch(WORD, t) and not (nodes[i + 1:i + 2] and nodes[i + 1].text == "!"):
+                got = names.get(t.lower().removeprefix("_xlpm."))
+                if got is None:
+                    got = ONE if CELL.fullmatch(t.replace("$", "")) or re.match("[0-9.]", t) or t.upper() in ("TRUE", "FALSE") else OPEN
+            elif AREA.fullmatch(t):
+                got = RANGE if ":" in t else ONE
+            parts[-1] = max(parts[-1], got)
+        if not signs:
+            return parts[0]
+        return max(ARRAY if typed and OPEN <= x <= ARRAY else self.one(x, spill, whole, product) for x in parts)
+
+    def one(self, x, spill, whole, keeps):
+        if x >= ARRAY:
+            return KEPT if keeps and x in (ARRAY, KEPT) else CUT
+        if x == RANGE and whole:
+            self.lost = True
+            self.sure |= not keeps
+            return KEPT if keeps else CUT
+        self.doubt |= x > ONE
+        if x == RANGE and spill:
+            self.lost = self.sure = True
+        return ONE
+
+    def call(self, n, name, names, spill, whole, product):
+        args, got, rest, on = n.items, [], ONE, ONE
+        if name == "LET":
+            own = dict(names)
+            for i in range(0, len(args) - 1, 2):
+                own[key(args[i])] = bound(self.nodes(args[i + 1], own, False, spill, whole, product))
+            return self.nodes(args[-1], own, False, spill, whole, product) if args else ONE
+        spill, whole = spill or name in DYNAMIC, whole or name in ("FILTER", "SORT", "SUMPRODUCT", "INDEX")
+        typed = name in ("SUMPRODUCT", "MMULT", "MDETERM", "MINVERSE", "LOOKUP", "INDEX", "FILTER")
+        product = product or name == "SUMPRODUCT"
+        first = {"IF": 1, "CHOOSE": 1, "IFS": 0, "SWITCH": 1}.get(name, 999)
+        for i, a in enumerate(args):
+            inner = [x for x in a if x.text.strip() or x.kind != "text"]
+            if i == len(args) - 1 and len(inner) == 1 and inner[0].kind == "call" and bare(inner[0].text) == "LAMBDA":
+                got.append(self.each(inner[0], name, got, names, spill, whole, product))
+                continue
+            array = name in WHOLE or name in PARTLY and PARTLY[name](i)
+            x = self.nodes(a, names, typed and array, spill, whole, product and (not array or name == "SUMPRODUCT"))
+            got.append(x)
+            if array:
+                bad = x == CUT or name == "TRANSPOSE" and x != ONE
+                self.lost |= bad or x == KEPT
+                self.sure |= bad
+            elif i >= first and x in (OPEN, RANGE):
+                on = max(on, x)
+            else:
+                rest = max(rest, self.one(x, spill, whole, product and name in KEEPING))
+        if rest in (KEPT, CUT):
+            return rest
+        if name in ARRAYS:
+            return ARRAY
+        if name == "INDEX":
+            numbers = [0 if blank(a) else int(plain(a)) if re.fullmatch("[0-9]+", plain(a) or "") else None for a in args[1:]]
+            if not got or got[0] == ONE or 0 in numbers:
+                return got[0] if got else ONE
+            return ONE if got[0] < ARRAY or len(numbers) > 1 and None not in numbers else got[0]
+        if name == "REDUCE":
+            x = max(got[:1] + got[-1:] + [ONE])
+            return {NAMED: ARRAY, KEPT: CUT}.get(x, x)
+        return OPEN if name in ("OFFSET", "INDIRECT") else on
+
+    def each(self, n, name, got, names, spill, whole, product):
+        own = dict(names)
+        inside = makes(n)
+        for i, p in enumerate(n.items[:-1]):
+            sums = name in ("REDUCE", "SCAN") and i == 0 and (not got or got[0] != ONE or inside)
+            own[key(p)] = NAMED if name in ("BYROW", "BYCOL") or sums else ONE
+        return self.nodes(n.items[-1], own, False, spill, whole, product) if n.items else ONE
+
+
+def bound(x):
+    return {ARRAY: NAMED, KEPT: CUT}.get(x, x)
+
+
+def live(brace):
+    """Not only constants."""
+    return any(x.kind != "text" or not re.fullmatch(r"[-+0-9.\sE]*|\"[^\"]*\"|TRUE|FALSE|#.*", x.text, re.I)
+               for row in brace.items for cell in row for x in cell)
+
+
+def makes(n):
+    """Whether an array is made somewhere inside."""
+    if n.kind == "call" and bare(n.text) in ARRAYS or n.kind == "brace" and live(n) and len(sum(n.items, [])) > 1:
+        return True
+    inner = [x for row in n.items for cell in row for x in cell] if n.kind == "brace" else [x for a in n.items for x in a]
+    return any(map(makes, inner))
+
+
+def bare(name):
+    return re.sub(r"^(?:_xl\w*?\.)*", "", name, flags=re.I).upper()
+
+
+def key(nodes):
+    return (plain(nodes) or "").lower().removeprefix("_xlpm.")
+
+
+def arrays(nodes):
+    a = Arrays()
+    wide = a.nodes(nodes) >= ARRAY
+    return ("unclear" if a.doubt else "array" if a.sure else "precaution") if a.lost else None, wide
+
+
 def constant(text):
     if re.fullmatch(r'"(?:[^"]|"")*"', text, re.S):
         return "str", text[1:-1].replace('""', '"')
@@ -307,12 +471,12 @@ def constant(text):
     return None
 
 
-def answer(formula, kind, value, group=False):
+def answer(formula, kind, value, group=False, shared=False):
     """The answer of the card with the working decisions 1 = A, 2 = A, 3 = only show. value None: no saved value."""
-    def out(result, after=None, loss=None, reasons=(), notices=(), closes=False):
+    def out(result, after=None, loss=None, reasons=(), notices=(), closes=False, array=False, wide=False):
         means = {word for r in reasons for word in MEANS.get(r, ())} if result == "formula" else ()
         return {"result": result, "after": after, "loss": loss, "reasons": sorted(reasons), "notices": sorted(notices),
-                "closes": closes, "consequences": sorted(means)}
+                "closes": closes, "consequences": sorted(means), "array": array, "wide": wide}
 
     m = FROZEN.fullmatch(formula)
     fallback = m and constant(m[2])
@@ -328,8 +492,15 @@ def answer(formula, kind, value, group=False):
     c = Conversion()
     try:
         after = c.nodes(parse(formula), frozenset())
+        use, wide = arrays(parse(formula)) if not group or shared else (None, False)
     except Broken:
         return out("unchanged", notices=["unreadable"])
+    if use == "precaution" and not c.reasons:
+        use = None
+    array = use in ("array", "precaution") and not shared and bool(c.reasons)
+    if use and not array:
+        c.unsure = True
+        c.notices.add("unreadable")
     if c.unsure:
         if c.names_unsure:
             c.notices.add("parameters")
@@ -338,7 +509,7 @@ def answer(formula, kind, value, group=False):
         return out("impossible") if value is None or kind == "e" else out("value", loss="formula", reasons=["noEquivalent"], closes=True)
     if c.unsure or not c.reasons:
         return out("unchanged", notices=c.notices)
-    return out("formula", after, LOSS[c.loss], c.reasons, c.notices, c.closing)
+    return out("formula", after, LOSS[c.loss], c.reasons, c.notices, c.closing, array, array and wide)
 
 
 # ------------------------------------------------------------------ the formulas of real workbooks
@@ -347,7 +518,7 @@ MAC = ("urn:schemas-microsoft-com:mac:vml", "http://schemas.microsoft.com/office
 
 
 def cells(path):
-    """(formula, type, value, group) of the formulas of an export."""
+    """(formula, type, value, group, shared) of the formulas of an export."""
     with zipfile.ZipFile(path) as z:
         names = z.namelist()
         head = z.open("xl/workbook.xml").read(8192).decode("utf-8", "replace")
@@ -368,18 +539,19 @@ def cells(path):
                 name = tag.rsplit("}", 1)[-1]
                 if name == "c":
                     state.clear()
-                    state.update(t=attrs.get("t", "n"), v=None, f=None, g=False)
+                    state.update(t=attrs.get("t", "n"), v=None, f=None, g=False, s=False)
                 elif name in ("f", "v") and "t" in state:
                     state["text"] = []
                     if name == "f":
                         state["g"] = attrs.get("t", "normal") != "normal"
+                        state["s"] = attrs.get("t") == "shared"
 
             def end(tag):
                 name = tag.rsplit("}", 1)[-1]
                 if name in ("f", "v") and "text" in state:
                     state[name] = "".join(state.pop("text"))
                 elif name == "c" and state.get("f"):
-                    found.append((state["f"], state["t"], state["v"], state["g"]))
+                    found.append((state["f"], state["t"], state["v"], state["g"], state["s"]))
 
             p.StartDoctypeDeclHandler, p.StartElementHandler, p.EndElementHandler = doctype, start, end
             p.CharacterDataHandler = lambda s: state["text"].append(s) if "text" in state else None
@@ -406,7 +578,7 @@ def main():
             if f in seen:
                 continue
             seen.add(f)
-            print(json.dumps({"f": f[0], "t": f[1], "v": f[2], "group": f[3], **answer(*f)}, ensure_ascii=False))
+            print(json.dumps({"f": f[0], "t": f[1], "v": f[2], "group": f[3], "shared": f[4], **answer(*f)}, ensure_ascii=False))
     print(f"books read {len(paths) - refused}, with formulas {books}, not read {refused}; formulas {count}, different {len(seen)}",
           file=sys.stderr)
 

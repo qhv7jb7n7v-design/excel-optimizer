@@ -187,7 +187,7 @@ struct ElementShape {
             guard case .written(let old) = name, !isSameText(old.uri, uri) else { return false }
             name = .written(ObservedName(uri: uri, local: old.local))
             return true
-        case .setFormula, .setInlineString, .remove, .reorder, .insert: return false
+        case .setFormula, .setArrayFormula, .setInlineString, .remove, .reorder, .insert: return false
         }
     }
 
@@ -254,7 +254,9 @@ struct ElementShape {
                 continue
             }
             let isNew = fields.insert(field).inserted
-            guard isNew, old != nil || field == .content, shape.apply(field, operation) else { throw Misfit(id: id) }
+            guard isNew, old != nil || field == .content, shape.apply(field, operation, at: address) else {
+                throw Misfit(id: id)
+            }
         }
         if clearsValue || fields.contains(.value) && shape.child("f") != nil && shape.child("v") == nil {
             if let value = shape.child("v") { shape.children.remove(at: value) }
@@ -267,13 +269,19 @@ struct ElementShape {
         children.firstIndex { $0.isNamed(local) }
     }
 
-    private mutating func apply(_ field: CellField, _ operation: ContentOperation) -> Bool {
+    private mutating func apply(_ field: CellField, _ operation: ContentOperation, at address: CellAddress) -> Bool {
         let type = XMLName(nil, "t")
         switch (field, operation) {
         case (.formula, .setFormula(let text)):
             guard let index = child("f") else { return false }
             guard !children[index].attributes.isEmpty || !isSameText(children[index].text, text) else { return false }
             children[index].attributes = []
+            children[index].text = text
+        case (.formula, .setArrayFormula(let text)):
+            guard let index = child("f") else { return false }
+            children[index].attributes = [
+                (.given(type), "array"), (.given(XMLName(nil, "ref")), address.description),
+            ]
             children[index].text = text
         case (.formula, .setText(let text)):
             guard let index = child("f"), children[index].apply(.setText(text), isNew: false) else { return false }

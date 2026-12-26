@@ -61,7 +61,7 @@ public enum ContentSite: Sendable, Hashable {
 }
 
 /// Which operation goes with which site:
-/// - `.cell(_, .formula)`: `setFormula`, `setText`, `remove`;
+/// - `.cell(_, .formula)`: `setFormula`, `setArrayFormula`, `setText`, `remove`;
 /// - `.cell(_, .value)`, `.cell(_, .type)`: `setText`, `remove`;
 /// - `.cell(_, .content)`: `setInlineString`, `remove`;
 /// - `.node`: `setText`, `setAttribute`, `remove`, `reorder`, `insert`, `setNamespace`.
@@ -70,6 +70,8 @@ public enum ContentSite: Sendable, Hashable {
 public enum ContentOperation: Sendable, Hashable {
     /// The whole `f` becomes an ordinary formula without attributes: how a shared group is written out.
     case setFormula(String)
+    /// The whole `f` becomes an array formula of this one cell: `t="array"` and `ref`.
+    case setArrayFormula(String)
     /// New text of the element, or a new value of the type; the attributes of the element stay.
     case setText(String)
     /// The cell holds this text itself (`t="inlineStr"`). A cell that the sheet does not have is added.

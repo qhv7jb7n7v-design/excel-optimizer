@@ -164,6 +164,8 @@ struct GoogleFormulaOutline {
         return (abs(a.column - b.column) + 1, abs(a.row - b.row) + 1)
     }
 
+    func isCell(_ token: Int) -> Bool { cell(token) != nil }
+
     private func cell(_ token: Int) -> (column: Int, row: Int)? {
         guard tokens[token].kind == .reference, FormulaLexer.isCell(bytes[tokens[token].range]) else { return nil }
         var column = 0

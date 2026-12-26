@@ -61,6 +61,10 @@ struct ContentCutterTests {
                 [(try cell("A2", .formula), .setFormula("1<2"))],
                 "<c r=\"A2\" s='4' t=\"n\" ><f>1&lt;2</f><v>NaN</v></c>"
             ),
+            (
+                [(try cell("A2", .formula), .setArrayFormula("1<2"))],
+                "<c r=\"A2\" s='4' t=\"n\" ><f t=\"array\" ref=\"A2\">1&lt;2</f><v>NaN</v></c>"
+            ),
             ([(try cell("A2", .formula), .remove)], "<c r=\"A2\" s='4' t=\"n\" ><v>NaN</v></c>"),
             (
                 [(try cell("A2", .value), .setText("#NUM!")), (try cell("A2", .type), .setText("e"))],

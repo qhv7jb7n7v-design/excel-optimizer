@@ -453,7 +453,7 @@ private func edits(of parts: [PackagePart]) -> [ContentEdit] {
                 }
                 cell(.value, .setText("1"), .setText("#NUM!"), .remove)
                 cell(.type, .setText("e"), .remove)
-                cell(.formula, .setFormula("1+1"), .setText("1+1"), .remove)
+                cell(.formula, .setFormula("1+1"), .setArrayFormula("1+1"), .setText("1+1"), .remove)
                 cell(.content, .setInlineString("1"), .remove)
             }
         }
@@ -719,13 +719,18 @@ extension ContentEdit {
     fileprivate var formula: String? {
         guard case .cell(_, .formula) = site else { return nil }
         switch operation {
-        case .setText(let text), .setFormula(let text): return text
+        case .setText(let text), .setFormula(let text), .setArrayFormula(let text): return text
         default: return nil
         }
     }
 
     fileprivate func saying(_ text: String) -> ContentEdit {
-        let operation: ContentOperation = if case .setFormula = operation { .setFormula(text) } else { .setText(text) }
+        let operation: ContentOperation =
+            switch operation {
+            case .setFormula: .setFormula(text)
+            case .setArrayFormula: .setArrayFormula(text)
+            default: .setText(text)
+            }
         return ContentEdit(part: part, site: site, operation: operation)
     }
 }
