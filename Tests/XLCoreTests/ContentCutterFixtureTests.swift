@@ -303,7 +303,7 @@ private struct Comparison {
 struct ContentCutterFixtureTests {
     @Test func theCutterMakesTheBytesOfTheReference() async throws {
         let books = try Expected.all().filter { !$0.value.changed.isEmpty }
-        #expect(books.count == 85)
+        #expect(books.count == 87)
         var parts = 0
         for (name, expected) in books.sorted(by: { $0.key < $1.key }) {
             do {
@@ -312,7 +312,7 @@ struct ContentCutterFixtureTests {
                 Issue.record("\(name): \(error)")
             }
         }
-        #expect(parts == 113)
+        #expect(parts == 115)
     }
 
     /// How many parts were compared.
