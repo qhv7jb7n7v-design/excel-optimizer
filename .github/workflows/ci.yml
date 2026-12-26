@@ -21,7 +21,7 @@ jobs:
     timeout-minutes: 60  # with the release build of xlopt and the release files
     env:
       HEAVY_TESTS: "HeavyNamesTests|CombinationTests"
-      CLOCK_TESTS: "AnalyzerLoadTests|LinearTime"
+      CLOCK_TESTS: "AnalyzerLoadTests|LinearTime|RepairClockTests"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Toolchain

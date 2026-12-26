@@ -166,6 +166,114 @@ private func harmlessFix(_ context: AnalysisContext) throws -> ContentProposal {
         fixes: [ContentFix(id: FixID(.elementOrder, 0), place: .workbook, loss: .none, edits: [edit])])
 }
 
+// What is stopped and how: `RepairSessionTests` look at what is left, `RepairClockTests` at the time.
+
+/// Cancels the repair at a phase; the time until it has stopped.
+private func cancelling(_ phase: RepairPhase) async throws -> Duration {
+    let desk = try Desk()
+    let session = try await desk.session()
+    let progress = Progress(cancelAt: phase)
+    let clock = ContinuousClock()
+    let start = clock.now
+    await #expect(throws: ContentError.cancelled) { try await session.repairAll(progress: progress) }
+    let taken = clock.now - start
+    #expect(progress.all.last?.phase == phase)
+    #expect(desk.leftovers.isEmpty)
+    // the checkboxes are as they were: the next one goes through
+    _ = try await session.repairAll()
+    return taken
+}
+
+/// Cancels the task that waits for the list; the time until it has heard.
+private func cancellingTheCaller() async throws -> Duration {
+    let desk = try Desk()
+    let started = Mutex(false)
+    let session = try await desk.session(
+        ScriptedFixer { _ in
+            started.withLock { $0 = true }
+            await holdUntilCancelled()
+            try Task.checkCancellation()
+            return ContentProposal(fixes: [])
+        })
+    let task = Task { () -> ContentError? in
+        do throws(ContentError) { _ = try await session.proposal(ContentAnswers()) } catch { return error }
+        return nil
+    }
+    while !started.withLock({ $0 }) { try await Task.sleep(for: .milliseconds(2)) }
+    let clock = ContinuousClock()
+    let cancelled = clock.now
+    task.cancel()
+    #expect(await task.value == .cancelled)
+    return clock.now - cancelled
+}
+
+/// Discards the session in the middle of a write; the time that took.
+private func discardingAWrite() async throws -> Duration {
+    let started = Mutex(false)
+    let writer = Writer { _ in
+        started.withLock { $0 = true }
+        await holdUntilCancelled()
+    }
+    let desk = try Desk(writer: writer)
+    let session = try await desk.session()
+    let task = Task { () -> ContentError? in
+        do throws(ContentError) { _ = try await session.repairAll() } catch { return error }
+        return nil
+    }
+    while !started.withLock({ $0 }) { try await Task.sleep(for: .milliseconds(2)) }
+    #expect(!desk.leftovers.isEmpty)
+    let clock = ContinuousClock()
+    let start = clock.now
+    await session.discard()
+    let taken = clock.now - start
+    #expect(desk.leftovers.isEmpty)
+    #expect(await task.value == .cancelled)
+    return taken
+}
+
+/// Cancels or discards while the write does not listen; the time until the caller is free.
+private func givingUpWork(byDiscard: Bool) async throws -> Duration {
+    let started = Mutex(false)
+    let mayGoOn = Mutex(false)
+    let tried = Mutex(false)
+    let writer = Writer { file in
+        guard !started.withLock({ $0 }) else { return }
+        started.withLock { $0 = true }
+        while !mayGoOn.withLock({ $0 }) { try? await Task { try await Task.sleep(for: .milliseconds(2)) }.value }
+        #expect(throws: (any Error).self) { try Data([1]).write(to: file) }
+        tried.withLock { $0 = true }
+    }
+    let desk = try Desk(writer: writer)
+    let session = try await desk.session()
+    let progress = Progress()
+    let task = Task { () -> ContentError? in
+        do throws(ContentError) { _ = try await session.repairAll(progress: progress) } catch { return error }
+        return nil
+    }
+    while !started.withLock({ $0 }) { try await Task.sleep(for: .milliseconds(2)) }
+    let clock = ContinuousClock()
+    let start = clock.now
+    if byDiscard { await session.discard() } else { task.cancel() }
+    #expect(await task.value == .cancelled)
+    let taken = clock.now - start
+    #expect(desk.leftovers.isEmpty)
+    #expect(progress.temporaryFiles.last == .some(nil))
+    let heard = progress.all.count
+
+    // the next one waits until the first is really over
+    async let next = session.repairAll()
+    try await Task.sleep(for: .milliseconds(20))
+    #expect(desk.writer.writes == 1)
+    mayGoOn.withLock { $0 = true }
+    let book = try await next
+    #expect(tried.withLock { $0 })
+    #expect(progress.all.count == heard)
+    _ = try await desk.save(book)
+    await session.discard()
+    #expect(desk.leftovers.isEmpty)
+    return taken
+}
+
 @Suite struct RepairSessionTests {
     // MARK: The chain
 
@@ -334,104 +442,21 @@ private func harmlessFix(_ context: AnalysisContext) throws -> ContentProposal {
     }
 
     @Test(arguments: RepairPhase.allCases) func cancellingAPhaseLeavesNothing(_ phase: RepairPhase) async throws {
-        let desk = try Desk()
-        let session = try await desk.session()
-        let progress = Progress(cancelAt: phase)
-        let clock = ContinuousClock()
-        let start = clock.now
-        await #expect(throws: ContentError.cancelled) { try await session.repairAll(progress: progress) }
-        #expect(clock.now - start < .seconds(5))
-        #expect(progress.all.last?.phase == phase)
-        #expect(desk.leftovers.isEmpty)
-        // the checkboxes are as they were: the next one goes through
-        _ = try await session.repairAll()
+        _ = try await cancelling(phase)
     }
 
     @Test func cancellingTheCallerReachesTheList() async throws {
-        let desk = try Desk()
-        let started = Mutex(false)
-        let session = try await desk.session(
-            ScriptedFixer { _ in
-                started.withLock { $0 = true }
-                await holdUntilCancelled()
-                try Task.checkCancellation()
-                return ContentProposal(fixes: [])
-            })
-        let task = Task { () -> ContentError? in
-            do throws(ContentError) { _ = try await session.proposal(ContentAnswers()) } catch { return error }
-            return nil
-        }
-        while !started.withLock({ $0 }) { try await Task.sleep(for: .milliseconds(2)) }
-        let clock = ContinuousClock()
-        let cancelled = clock.now
-        task.cancel()
-        #expect(await task.value == .cancelled)
-        #expect(clock.now - cancelled < .seconds(1))
+        _ = try await cancellingTheCaller()
     }
 
     /// Another workbook or the end of the program, in the middle of a write.
     @Test func discardStopsWhatRunsAndWaitsForIt() async throws {
-        let started = Mutex(false)
-        let writer = Writer { _ in
-            started.withLock { $0 = true }
-            await holdUntilCancelled()
-        }
-        let desk = try Desk(writer: writer)
-        let session = try await desk.session()
-        let task = Task { () -> ContentError? in
-            do throws(ContentError) { _ = try await session.repairAll() } catch { return error }
-            return nil
-        }
-        while !started.withLock({ $0 }) { try await Task.sleep(for: .milliseconds(2)) }
-        #expect(!desk.leftovers.isEmpty)
-        let clock = ContinuousClock()
-        let start = clock.now
-        await session.discard()
-        #expect(clock.now - start < .seconds(1))
-        #expect(desk.leftovers.isEmpty)
-        #expect(await task.value == .cancelled)
+        _ = try await discardingAWrite()
     }
 
     /// A large part is being compressed and does not listen: nobody waits for it, and it has nowhere to write.
     @Test(arguments: [false, true]) func workThatCannotBeStoppedIsGivenUp(byDiscard: Bool) async throws {
-        let started = Mutex(false)
-        let mayGoOn = Mutex(false)
-        let tried = Mutex(false)
-        let writer = Writer { file in
-            guard !started.withLock({ $0 }) else { return }
-            started.withLock { $0 = true }
-            while !mayGoOn.withLock({ $0 }) { try? await Task { try await Task.sleep(for: .milliseconds(2)) }.value }
-            #expect(throws: (any Error).self) { try Data([1]).write(to: file) }
-            tried.withLock { $0 = true }
-        }
-        let desk = try Desk(writer: writer)
-        let session = try await desk.session()
-        let progress = Progress()
-        let task = Task { () -> ContentError? in
-            do throws(ContentError) { _ = try await session.repairAll(progress: progress) } catch { return error }
-            return nil
-        }
-        while !started.withLock({ $0 }) { try await Task.sleep(for: .milliseconds(2)) }
-        let clock = ContinuousClock()
-        let start = clock.now
-        if byDiscard { await session.discard() } else { task.cancel() }
-        #expect(await task.value == .cancelled)
-        #expect(clock.now - start < .seconds(1))
-        #expect(desk.leftovers.isEmpty)
-        #expect(progress.temporaryFiles.last == .some(nil))
-        let heard = progress.all.count
-
-        // the next one waits until the first is really over
-        async let next = session.repairAll()
-        try await Task.sleep(for: .milliseconds(20))
-        #expect(desk.writer.writes == 1)
-        mayGoOn.withLock { $0 = true }
-        let book = try await next
-        #expect(tried.withLock { $0 })
-        #expect(progress.all.count == heard)
-        _ = try await desk.save(book)
-        await session.discard()
-        #expect(desk.leftovers.isEmpty)
+        _ = try await givingUpWork(byDiscard: byDiscard)
     }
 
     // MARK: The second write
@@ -676,5 +701,25 @@ private func harmlessFix(_ context: AnalysisContext) throws -> ContentProposal {
         let book = try await session.repairAll()
         #expect(book.preflight.policy.writeBlockers.isEmpty)
         _ = try await desk.save(book, await book.optimization.proposals().defaultSelection)
+    }
+}
+
+/// The limits of time of design 7.1 §2. CI runs them apart from the other suites (`CLOCK_TESTS` in `ci.yml`): beside
+/// them it is the load of the machine that is measured.
+@Suite(.serialized) struct RepairClockTests {
+    @Test(arguments: RepairPhase.allCases) func aPhaseStopsSoon(_ phase: RepairPhase) async throws {
+        #expect(try await cancelling(phase) < .seconds(5))
+    }
+
+    @Test func theListStopsAtOnce() async throws {
+        #expect(try await cancellingTheCaller() < .seconds(1))
+    }
+
+    @Test func aWriteIsDiscardedAtOnce() async throws {
+        #expect(try await discardingAWrite() < .seconds(1))
+    }
+
+    @Test(arguments: [false, true]) func workThatDoesNotListenHoldsNobody(byDiscard: Bool) async throws {
+        #expect(try await givingUpWork(byDiscard: byDiscard) < .seconds(1))
     }
 }
